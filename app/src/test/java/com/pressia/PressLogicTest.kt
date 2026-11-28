@@ -2,6 +2,7 @@ package com.pressia
 
 import com.pressia.data.favScopeArg
 import com.pressia.data.isSyncFresh
+import com.pressia.data.allSessionsDead
 import com.pressia.data.readCapped
 import com.pressia.data.chunkByHtmlSize
 import com.pressia.data.toSubscriptionList
@@ -165,6 +166,17 @@ class PressLogicTest {
         // Jamais synchronisé : à faire. Fréquence manuelle (0) : toujours à faire.
         assertFalse(isSyncFresh(lastMs = 0L, nowMs = 1000L, windowMin = 10))
         assertFalse(isSyncFresh(lastMs = 1000L, nowMs = 1000L + 60_000L, windowMin = 0))
+    }
+    @Test fun `toutes les sessions mortes arretent la passe`() {
+        // Un seul compte, expiré, aucun flux local : la suite (images, tableau, favicons)
+        // n'a rien à récupérer.
+        assertTrue(allSessionsDead(listOf("inoreader#a"), setOf("inoreader#a"), hasLocalFeeds = false))
+        // Un flux local nourrit les images même sans compte cloud vivant.
+        assertFalse(allSessionsDead(listOf("inoreader#a"), setOf("inoreader#a"), hasLocalFeeds = true))
+        // Un compte vivant suffit.
+        assertFalse(allSessionsDead(listOf("inoreader#a", "feedly#b"), setOf("inoreader#a"), hasLocalFeeds = false))
+        // Aucun compte cloud : les flux locaux sont la seule source, on continue.
+        assertFalse(allSessionsDead(emptyList(), emptySet(), hasLocalFeeds = false))
     }
     @Test fun `jeu favoris app mappe sur starred`() {
         assertEquals("starred", favScopeArg("app"))

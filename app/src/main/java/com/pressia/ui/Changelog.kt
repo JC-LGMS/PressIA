@@ -46,6 +46,22 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.32",
+        listOf(
+            ChangelogItem(
+                "2026-11-28",
+                "Session expirée : la synchro s'arrête, et la reconnexion n'en lance plus deux",
+                "- Compte déconnecté : une fois le refus reçu, la passe ne poursuit plus les " +
+                    "images, le « Read later » et les favicons — elle s'arrête sur les articles et " +
+                    "le bandeau annonce la reconnexion, au lieu de sembler continuer pour rien.\n\n" +
+                "- Reconnexion : la passe en cours (lancée avec l'ancien jeton) est arrêtée avant " +
+                    "de lancer la nouvelle, qui attend le verrou de synchronisation ; l'écran " +
+                    "Comptes rouvert ne déclenche plus une troisième passe par-dessus.",
+                time = "01:55"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.31",
         listOf(
             ChangelogItem(

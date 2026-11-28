@@ -1083,7 +1083,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Une passe déjà en cours n'est **pas** annulée par une actualisation : elle tiendrait
         // encore le verrou le temps de s'arrêter, la nouvelle demande échouerait alors
         // (« déjà en cours ») et plus rien ne tournait. La déconnexion, elle, annule exprès.
-        if (syncJob?.isActive == true) {
+        // La passe de connexion/reconnexion compte comme une passe en cours : elle est
+        // lancée hors de [syncJob] (voir [connectAccount]).
+        if (syncJob?.isActive == true || backfillJob?.isActive == true) {
             syncMsg = "Synchronisation déjà en cours"
             return
         }
@@ -1174,9 +1176,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * que lorsqu'elle est ouverte : pas d'autre déclencheur concurrent).
      */
     fun syncOnLaunch() {
-        // Un travail déjà en cours (synchro manuelle, ou synchro du lancement précédent) :
-        // le relancer l'annulerait au milieu — il recule lui-même `LAST_SYNC_AT` à sa fin.
-        if (syncJob?.isActive == true) return
+        // Un travail déjà en cours (synchro manuelle, synchro du lancement précédent, ou
+        // passe de connexion/reconnexion) : le relancer l'annulerait au milieu — il recule
+        // lui-même `LAST_SYNC_AT` à sa fin.
+        if (syncJob?.isActive == true || backfillJob?.isActive == true) return
         launchSync {
             repo.withSyncLock {
                 // Restauration Google d'abord : la base n'est pas revenue, donc les garde-fous
@@ -1875,11 +1878,18 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             val connected = repo.addAccount(service, token, name, refreshToken)
             val reconnected = connected.id in known
             refreshNow()
+            // La passe en cours a été lancée avec l'ancien jeton : elle est condamnée.
+            // L'arrêter évite deux synchros visibles en même temps, et l'attente du verrou
+            // qu'elle tient encore.
+            syncJob?.cancel()
+            syncJob?.join()
             lockSync()
             try {
                 syncMsg = try {
                     if (!repo.isOnline()) "Pas de réseau : synchronisation impossible"
-                    else if (reconnected && lastSyncIsRecent()) finishSync(repo.syncPipeline())
+                    // Verrou partagé : une passe concurrente (lancement, worker) ne doit pas
+                    // tourner en même temps que celle de la reconnexion.
+                    else if (reconnected && lastSyncIsRecent()) finishSync(repo.withSyncLock { repo.syncPipeline() })
                     else finishSync(repo.initialSync(connected.id))
                 } catch (e: CancellationException) {
                     // Déconnexion pendant la passe : ne pas annoncer d'échec, juste s'arrêter.

@@ -77,6 +77,15 @@ fun isSyncFresh(lastMs: Long, nowMs: Long, windowMin: Int): Boolean =
     lastMs > 0L && windowMin > 0 && nowMs - lastMs < windowMin * 60_000L
 
 /**
+ * Toutes les sessions cloud sont-elles expirées, sans un flux local pour prendre le relais ?
+ * Vrai : les étapes d'après la réception (images, « Read later », favicons) n'ont rien à
+ * récupérer, la passe s'arrête là. Au moins un flux local, ou aucun compte cloud : faux
+ * (les flux locaux se nourrissent sans compte).
+ */
+fun allSessionsDead(accountIds: List<String>, expiredIds: Set<String>, hasLocalFeeds: Boolean): Boolean =
+    accountIds.isNotEmpty() && !hasLocalFeeds && accountIds.all { it in expiredIds }
+
+/**
  * Rafraîchissement périodique des favicons : une passe complète par mois (30 jours). Les icônes
  * ne changent presque jamais, et un passage sur tous les abonnements à chaque synchronisation
  * coûtait des dizaines de requêtes pour rien.
@@ -1871,6 +1880,22 @@ class PressRepository(
     suspend fun hasSources(): Boolean = cloudAccounts().isNotEmpty() || dao.subscriptions().isNotEmpty()
 
     /**
+     * Toutes les sessions cloud sont-elles marquées expirées, sans un seul flux local pour
+     * prendre le relais ? Les étapes qui suivent la réception (images, « Read later »,
+     * favicons) n'auraient alors rien à récupérer : le tableau répondrait 401 à nouveau.
+     * Le passage par les articles, lui, reste fait — c'est lui qui lève le drapeau quand le
+     * service répond de nouveau.
+     */
+    private suspend fun allCloudSessionsExpired(): Boolean {
+        val accounts = cloudAccounts()
+        return allSessionsDead(
+            accountIds = accounts.map { it.id },
+            expiredIds = expiredAccounts(),
+            hasLocalFeeds = dao.subscriptions().any { isLocalProvider(it.provider) }
+        )
+    }
+
+    /**
      * Pipeline de synchronisation complet, commun à tous les déclencheurs : file
      * montante, articles (+ taille), puis miniatures et « Read later » en parallèle,
      * et favicons — **quand la passe est due** (voir [faviconsDue] : première fois, abonnement
@@ -1906,9 +1931,13 @@ class PressRepository(
         syncStep.value = "Réception des articles…"
         val n = syncDown(withThumbs = false, onSource = { src -> syncStep.value = "Réception des articles… ($src)" })
         val tImg = System.currentTimeMillis()
-        val withThumbs = imagesAllowed()
+        // Session morte et rien de local : les images, le tableau « Read later » et les
+        // favicons ne récupéreraient rien (le tableau répondrait 401 à nouveau). La passe
+        // s'arrête sur les articles, et le bandeau annonce la reconnexion.
+        val deadSession = allCloudSessionsExpired()
+        val withThumbs = !deadSession && imagesAllowed()
         if (withThumbs) syncStep.value = "Téléchargement des images…"
-        supervisorScope {
+        if (!deadSession) supervisorScope {
             val thumbs = async {
                 if (withThumbs) syncImagesSafely { done, total -> syncStep.value = "Téléchargement des images… $done/$total" }
             }

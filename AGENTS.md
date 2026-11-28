@@ -808,6 +808,20 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   (plus de 12 s) : il tient tant que la session n'est pas rétablie, et revient sur les écrans de
   contenu s'il a été fermé pour ouvrir la page de connexion (`LaunchedEffect(current,
   expiredIds)`). C'est le retour à zéro d'`expiredAccounts` qui le ferme.
+  **La passe s'arrête après les articles quand plus rien n'est joignable** :
+  `allSessionsDead` (pur, testé) est vrai si **tous** les comptes cloud sont marqués expirés
+  et qu'aucun flux local ne prend le relais ; `syncPipeline` saute alors les images, le
+  « Read later » et les favicons (le tableau répondrait 401 de plus, et les images
+  faisaient durer une passe qui ne pouvait rien rendre). Le passage par les articles reste
+  fait : c'est lui qui lève le drapeau quand le service répond de nouveau, une panne
+  passagère se répare donc sans reconnexion.
+- **Reconnecter ne lance pas une seconde synchro par-dessus la première** :
+  `connectAccount` (et donc `connectFreshRss`) annule la passe en cours — elle tourne avec
+  l'ancien jeton — et attend sa fin, puis exécute sa propre passe **sous `withSyncLock`**
+  (le chemin « reconnexion récente » appelait `syncPipeline` sans verrou). `sync()` et
+  `syncOnLaunch()` comptent aussi la passe de connexion (`backfillJob`, distinct de
+  `syncJob`) comme « déjà en cours » : le `ON_RESUME` du retour à l'écran Comptes ne
+  déclenche plus une troisième passe.
 - **Le registre des comptes est sous `accountMutex`** : `addAccount`, `renewInoreaderToken`,
   `replaceAccountToken`, `deleteAccount` et `migrateLegacyAccount` font tous
   `cloudAccounts()` → mutation → `prefs.set(ACCOUNTS)` ; deux séquences simultanées perdaient la
