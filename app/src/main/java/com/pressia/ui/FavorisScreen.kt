@@ -164,7 +164,8 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                 articles.isEmpty() && vm.loaded && !vm.syncing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         when (set) {
-                            "later" -> "Rien dans le tableau « Read later » — touchez l'actualisation pour le recharger."
+                            "later", "later_ino", "later_fr" ->
+                                "Rien dans « ${favSetLabel(set)} » — touchez l'actualisation pour le recharger."
                             "all" -> "Aucun favori dans ce périmètre : ni étoile PressIA, ni article dans « Read later »."
                             else -> "Aucun favori PressIA dans ce périmètre."
                         },

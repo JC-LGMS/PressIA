@@ -301,6 +301,20 @@ interface PressDao {
     /** Vide les articles d'un flux désabonné. */
     @Query("DELETE FROM articles WHERE feedId = :feedId")
     suspend fun deleteArticlesOfFeed(feedId: String)
+    /**
+     * Répare un flux local dont l'URL était sale **sans perdre ses articles** : l'identifiant
+     * d'un article local commence par l'URL du flux ; seuls le préfixe et le feedId changent,
+     * le suffixe (titre + lien) reste. [from] = longueur de l'ancienne URL + 1, position du
+     * « : » qui sépare l'URL du suffixe (SQLite compte à partir de 1).
+     */
+    @Query("UPDATE articles SET feedId = :clean, id = :clean || substr(id, :from) WHERE feedId = :dirty")
+    suspend fun rewriteArticlesFeed(dirty: String, clean: String, from: Int)
+    @Query("UPDATE reading_events SET feedId = :clean, articleId = CASE WHEN articleId LIKE :dirty || ':%' THEN :clean || substr(articleId, :from) ELSE articleId END WHERE feedId = :dirty")
+    suspend fun rewriteReadingEventsFeed(dirty: String, clean: String, from: Int)
+    @Query("UPDATE extract_events SET feedId = :clean, articleId = CASE WHEN articleId LIKE :dirty || ':%' THEN :clean || substr(articleId, :from) ELSE articleId END WHERE feedId = :dirty")
+    suspend fun rewriteExtractEventsFeed(dirty: String, clean: String, from: Int)
+    @Query("UPDATE sync_queue SET feedId = :clean, articleId = CASE WHEN articleId LIKE :dirty || ':%' THEN :clean || substr(articleId, :from) ELSE articleId END WHERE feedId = :dirty")
+    suspend fun rewriteQueueFeed(dirty: String, clean: String, from: Int)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertArticles(a: List<ArticleEntity>)
     @Query("UPDATE articles SET unread = :unread, readAt = :readAt WHERE id = :id")
@@ -323,9 +337,15 @@ interface PressDao {
      */
     @Query("SELECT id, content FROM articles WHERE id IN (:ids) AND fullFetched = 1")
     suspend fun extractedContentOf(ids: List<String>): List<ArticleContent>
-    /** Oublie le « Read later » des flux d'un compte, avant d'y replonger le contenu à jour. */
-    @Query("UPDATE articles SET laterSaved = 0 WHERE feedId IN (:feedIds)")
-    suspend fun clearLater(feedIds: List<String>)
+    /**
+     * Oublie le « Read later » **d'un seul service** pour les flux d'un compte, avant d'y
+     * replonger son tableau. Un flux peut être suivi par deux services : l'effacement global
+     * emportait les marques de l'autre, et sa passe « inchangée » ne les réimportait pas.
+     * Les lignes d'avant la provenance (vider) sont aussi effacées : la passe qui suit repose
+     * la provenance des articles encore dans le tableau.
+     */
+    @Query("UPDATE articles SET laterSaved = 0, laterProvider = '' WHERE feedId IN (:feedIds) AND (laterProvider = :service OR laterProvider = '')")
+    suspend fun clearLater(feedIds: List<String>, service: String)
     /**
      * Oublie le « Read later » d'un service pour les articles des flux qui ne sont plus abonnés
      * du tout. Le tableau garde justement des articles de flux qu'on ne suit pas : sans cette
@@ -582,7 +602,9 @@ interface PressDao {
      * empêcher les autres comptes d'être poussés. [skipEmpty] = 1 quand [skipFeeds] est vide
      * (`NOT IN ()` est invalide en SQLite).
      */
-    @Query("SELECT * FROM sync_queue WHERE (:skipEmpty = 1 OR COALESCE(feedId, '') NOT IN (:skipFeeds)) ORDER BY createdAt LIMIT 100")
+    // `rowId` départage deux lignes de la même milliseconde : l'ordre de la file (et donc
+    // l'ordre des actions d'un même article) doit rester celui de l'insertion.
+    @Query("SELECT * FROM sync_queue WHERE (:skipEmpty = 1 OR COALESCE(feedId, '') NOT IN (:skipFeeds)) ORDER BY createdAt, rowId LIMIT 100")
     suspend fun pendingSyncExcept(skipFeeds: List<String>, skipEmpty: Int): List<SyncActionEntity>
     /**
      * Articles avec une action lu/non-lu en attente, **toute la file** : la réconciliation
@@ -602,10 +624,13 @@ interface PressDao {
     @Query("SELECT COUNT(*) FROM sync_queue WHERE kind = 'markAllRead'")
     suspend fun pendingMarkAllCount(): Int
     /** Étoiles « Read later » en attente, toute la file (même remarque que [pendingReadIds]). */
-    @Query("SELECT articleId FROM sync_queue WHERE kind = 'save'")
-    suspend fun pendingSavedIds(): List<String>
-    @Query("SELECT articleId FROM sync_queue WHERE kind = 'unsave'")
-    suspend fun pendingUnsavedIds(): List<String>
+    /**
+     * Actions « save » / « unsave » de la file, dans l'ordre d'insertion : après une
+     * replongée du tableau, la **dernière** action par article l'emporte, y compris une
+     * étoile posée pendant le téléchargement (lue après l'import, pas avant).
+     */
+    @Query("SELECT rowId, articleId, kind, createdAt FROM sync_queue WHERE kind IN ('save','unsave') ORDER BY createdAt, rowId")
+    suspend fun pendingLaterActions(): List<QueuedAction>
     /** Retire plusieurs lignes d'un coup (une requête par paquet au lieu d'une par ligne). */
     @Query("DELETE FROM sync_queue WHERE rowId IN (:rowIds)")
     suspend fun dequeueAll(rowIds: List<Long>)

@@ -60,6 +60,7 @@ fun LoginScreen(
     var instaUser by remember { mutableStateOf("") }
     var instaPass by remember { mutableStateOf("") }
     var instaBusy by remember { mutableStateOf(false) }
+    var confirmInsta by remember { mutableStateOf(false) }
     val instaConnected by vm.instapaperUser.collectAsState()
     val instaMode by vm.instapaperMode.collectAsState()
     var localFeeds by remember { mutableStateOf<List<SubscriptionEntity>>(emptyList()) }
@@ -379,11 +380,9 @@ fun LoginScreen(
                     "Instapaper · $instaConnected", modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                TextButton({
-                    vm.disconnectInstapaper()
-                    instaUser = ""; instaPass = ""
-                    toast(ctx, "Instapaper déconnecté")
-                }) { Text("Déconnecter", color = MaterialTheme.colorScheme.error) }
+                TextButton({ confirmInsta = true }) {
+                    Text("Déconnecter", color = MaterialTheme.colorScheme.error)
+                }
             }
             if ("instapaper" in expired) {
                 Text(
@@ -486,6 +485,27 @@ fun LoginScreen(
             dismissButton = { TextButton({ removing = null }) { Text("Annuler") } }
         )
     }
+    if (confirmInsta) {
+        AlertDialog(
+            onDismissRequest = { confirmInsta = false },
+            title = { Text("Déconnecter Instapaper ?") },
+            text = {
+                Text(
+                    "L'identifiant, le mot de passe et la session web seront effacés ; " +
+                        "il faudra les ressaisir pour envoyer un article."
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    confirmInsta = false
+                    vm.disconnectInstapaper()
+                    instaUser = ""; instaPass = ""
+                    toast(ctx, "Instapaper déconnecté")
+                }) { Text("Déconnecter", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ confirmInsta = false }) { Text("Annuler") } }
+        )
+    }
     if (showInoreaderIds) {
         InoreaderIdsDialog(
             appId = inoAppId,
@@ -498,33 +518,59 @@ fun LoginScreen(
                     // Un identifiant égal à la valeur par défaut est stocké **vide** : la
                     // valeur par défaut reste ainsi vivante (elle peut être mise à jour) et
                     // l'écran montre toujours la même chose.
-                    vm.repo.prefs.set(
-                        Prefs.INOREADER_APP_ID,
-                        if (appId == BuildConfig.INOREADER_APP_ID) "" else appId
-                    )
-                    vm.repo.prefs.set(
-                        Prefs.INOREADER_APP_KEY,
-                        if (appKey == BuildConfig.INOREADER_APP_KEY) "" else appKey
-                    )
-                    // Publication immédiate : l'API Inoreader exige ces en-têtes sur chaque
-                    // appel, y compris la synchronisation qui suit.
-                    vm.repo.refreshInoreaderAppAuth()
+                    fun rawId(v: String) = if (v == BuildConfig.INOREADER_APP_ID) "" else v
+                    fun rawKey(v: String) = if (v == BuildConfig.INOREADER_APP_KEY) "" else v
+                    val before = vm.repo.prefs.data.first()
+                    val prevId = before[Prefs.INOREADER_APP_ID].orEmpty()
+                    val prevKey = before[Prefs.INOREADER_APP_KEY].orEmpty()
+                    suspend fun writeAppAuth(id: String, key: String) {
+                        vm.repo.prefs.set(Prefs.INOREADER_APP_ID, id)
+                        vm.repo.prefs.set(Prefs.INOREADER_APP_KEY, key)
+                        // Publication immédiate : l'API Inoreader exige ces en-têtes sur chaque
+                        // appel, y compris la validation qui suit.
+                        vm.repo.refreshInoreaderAppAuth()
+                    }
+                    writeAppAuth(rawId(appId), rawKey(appKey))
+                    val acc = inoAccount
+                    val newToken = auth.trim().takeIf { it.isNotBlank() && acc != null && it != acc.token }
+                    // Un identifiant d'application faux est **global** à tous les comptes
+                    // Inoreader : on le valide avec un vrai appel avant de le garder. Jeton
+                    // nouveau → ce jeton ; sinon le jeton courant si la session n'est pas
+                    // déjà marquée expirée (une session morte ne prouve rien sur les clés).
+                    val accepted = when {
+                        acc == null -> true
+                        newToken != null -> runCatching {
+                            vm.repo.replaceAccountToken(acc.id, newToken)
+                        }.getOrNull() != null
+                        // Session déjà marquée morte : un profil échouerait pour elle, pas pour
+                        // les clés. On enregistre sans prétendre les avoir validées.
+                        acc.id in vm.expiredAccounts.value -> true
+                        else -> vm.repo.probeAccount(acc.id)
+                    }
+                    if (!accepted) {
+                        // Rien n'est conservé : ni le jeton (s'il était nouveau), ni les
+                        // identifiants d'application. Un App ID/Key refusé cassait sinon tous
+                        // les comptes Inoreader, avec un message qui accusait le jeton.
+                        writeAppAuth(prevId, prevKey)
+                        inoAppId = prevId.ifBlank { BuildConfig.INOREADER_APP_ID }
+                        inoAppKey = prevKey.ifBlank { BuildConfig.INOREADER_APP_KEY }
+                        toast(
+                            ctx,
+                            if (newToken != null) "Jeton refusé par Inoreader : l'ancien jeton et " +
+                                "les anciens identifiants d'application sont conservés"
+                            else "Identifiants d'application refusés (ou service injoignable) : " +
+                                "les anciens sont conservés"
+                        )
+                        return@launch
+                    }
                     // Le miroir affiche toujours la valeur **effective** : les préférences
                     // stockent "" pour une valeur par défaut, mais rouvrir la boîte doit montrer
                     // l'identifiant réellement utilisé, pas des champs vides.
                     inoAppId = appId.ifBlank { BuildConfig.INOREADER_APP_ID }
                     inoAppKey = appKey.ifBlank { BuildConfig.INOREADER_APP_KEY }
-                    // L'AUTH (jeton de session) n'est remplacé que s'il a changé **et** que
-                    // le service l'accepte pour ce compte — sinon l'ancien est conservé.
-                    val acc = inoAccount
-                    if (acc != null && auth.isNotBlank() && auth != acc.token) {
-                        val label = vm.repo.replaceAccountToken(acc.id, auth)
-                        if (label == null) {
-                            toast(ctx, "Jeton refusé par Inoreader : l'ancien est conservé")
-                        } else {
-                            vm.loadAccount()
-                            toast(ctx, "Jeton de session mis à jour")
-                        }
+                    if (newToken != null) {
+                        vm.loadAccount()
+                        toast(ctx, "Jeton de session mis à jour")
                     } else {
                         toast(ctx, "Identifiants Inoreader mis à jour")
                     }

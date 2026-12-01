@@ -12,7 +12,7 @@ import com.pressia.data.SEARCH_PAGE
 import com.pressia.data.STREAM_PAGE
 import com.pressia.data.imageFailureNote
 import com.pressia.data.providerBase
-import com.pressia.data.remote.providerUsesSaved
+import com.pressia.data.remote.savedByAccount
 import com.pressia.data.isSyncFresh
 import com.pressia.data.movedFolderOrder
 import com.pressia.data.rateLimitMessage
@@ -216,6 +216,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Cache feedId → provider des abonnements, pour `isSavedInAccount` (voir `providersFor`). */
     private var feedProviders: Map<String, String> = emptyMap()
     private var providersFor: List<SubscriptionEntity>? = null
+    /** Services des comptes connectés, pour les articles d'un flux non suivi (voir `savedByAccount`). */
+    private var services: Set<String> = emptySet()
+    private var servicesFor: List<com.pressia.data.CloudAccount>? = null
     /** Dernier résultat de synchronisation (affiché en snackbar, puis effacé). */
     var syncMsg by mutableStateOf<String?>(null)
     /**
@@ -1236,6 +1239,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Écran Doublons visible : le groupe doit suivre (l'article lu sort du groupe), sinon la
         // ligne et le compteur restent affichés comme si l'appui avait échoué.
         if (dupsActive && !unread) dups = repo.duplicateGroups()
+        // Compteurs du titre, du tiroir et des pastilles : `unreads` est un instantané, et
+        // `repo.setRead` n'émet pas `listsChanged`. Sans ce rappel, le nombre restait à sa
+        // valeur d'avant la lecture jusqu'à la synchronisation suivante.
+        refreshNow()
     }
     fun setStar(id: String, star: Boolean) = viewModelScope.launch {
         repo.setStarred(id, star)
@@ -1260,7 +1267,15 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             feedProviders = list.associate { it.id to it.provider }
             providersFor = list
         }
-        return feedProviders[a.feedId]?.let { providerUsesSaved(it) } == true
+        // Article du tableau d'un flux qu'on ne suit plus : la provenance posée sur l'article
+        // décide (voir `savedByAccount`) — sans elle, il s'affichait sans étoile et son
+        // marquage ne pouvait jamais être retiré.
+        val accountList = accounts
+        if (servicesFor !== accountList) {
+            services = accountList.mapTo(HashSet()) { it.service }
+            servicesFor = accountList
+        }
+        return savedByAccount(feedProviders[a.feedId], a.laterProvider, services)
     }
     /** Étoile affichée : étoile locale, ou « Read later » du compte. */
     fun starState(a: ArticleEntity): Boolean = a.starred || (isSavedInAccount(a) && a.laterSaved)

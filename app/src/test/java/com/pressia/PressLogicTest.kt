@@ -44,12 +44,16 @@ import com.pressia.data.remote.inoreaderAuthHeader
 import com.pressia.data.remote.inoreaderCookieCandidates
 import com.pressia.data.remote.inoreaderCookieHasSession
 import com.pressia.data.remote.providerUsesSaved
+import com.pressia.data.remote.savedByAccount
+import com.pressia.data.remote.laterActionTarget
 import com.pressia.data.remote.cleanTitle
 import com.pressia.data.escapeLike
 import com.pressia.data.searchText
 import com.pressia.data.searchNeedsApostropheNormalization
 import com.pressia.data.queueRefusalIsPermanent
 import com.pressia.data.feedSurvivor
+import com.pressia.data.feedKeeper
+import com.pressia.data.FeedKeeper
 import com.pressia.data.autoBackupReadSince
 import com.pressia.data.historyCutoffMs
 import com.pressia.data.remote.movedFeedlyCategoryIds
@@ -1236,6 +1240,29 @@ class PressLogicTest {
         assertEquals("7d", com.pressia.data.StatsPeriod.of("7d").id)
         assertEquals(com.pressia.data.StatsPeriod.WEEK, com.pressia.data.StatsPeriod.of("inconnu"))
     }
+
+    @Test fun `periode stats en jours calendaires malgre l heure d ete`() {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris"))
+            // 28 octobre 2026, 12:00 heure de Paris : la fenetre de 7 jours traverse le
+            // retour a l'heure d'hiver (25 octobre). Elle doit commencer le 22 a 00:00,
+            // pas a 01:00 comme le faisait la soustraction de 6 x 24 h.
+            val c = java.util.Calendar.getInstance()
+            c.clear(); c.set(2026, java.util.Calendar.OCTOBER, 28, 12, 0, 0)
+            val now = c.timeInMillis
+            c.add(java.util.Calendar.DAY_OF_YEAR, -6)
+            val expected = com.pressia.data.startOfDay(c.timeInMillis)
+            assertEquals(
+                expected,
+                com.pressia.data.statsRange(com.pressia.data.StatsPeriod.WEEK, now = now)[0]
+            )
+            val old = com.pressia.data.startOfDay(now) - 6L * 86_400_000L
+            assertEquals(expected + 3_600_000L, old)
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
+    }
     @Test fun `tri des flux par temps ou ouvertures`() {
         val f = listOf("a" to (10 to 1), "b" to (30 to 5), "c" to (20 to 3))
         assertEquals(listOf("b", "c", "a"), com.pressia.data.sortFeeds(f, com.pressia.data.FeedSort.TIME_DESC).map { it.first })
@@ -1948,6 +1975,17 @@ class PressLogicTest {
         assertTrue(com.pressia.data.markAllReadTargets(
             com.pressia.data.markAllReadPush(listOf(row(null))), emptyList()
         ).isEmpty())
+        // Compte déjà expiré : ne pas le viser (401 et ligne retenue à chaque passe), servir
+        // les autres. Tous expirés : aucune cible — la ligne attend la reconnexion.
+        assertEquals(
+            listOf(accounts[0], accounts[2]),
+            com.pressia.data.markAllReadTargets(
+                com.pressia.data.markAllReadPush(listOf(row(null))), accounts, setOf("b")
+            )
+        )
+        assertTrue(com.pressia.data.markAllReadTargets(
+            com.pressia.data.markAllReadPush(listOf(row(null))), accounts, setOf("a", "b", "c")
+        ).isEmpty())
     }
 
     @Test fun `tout marquer lu Feedly passe par les identifiants`() {
@@ -2280,11 +2318,20 @@ class PressLogicTest {
 
     @Test fun `identifiant de dossier apres renommage`() {
         // Feedly garde l'identifiant (POST sur le meme dossier, verifie en direct).
-        assertEquals("user/u/category/abc", renamedFolderId("feedly", "user/u/category/abc", "Nouveau"))
-        assertEquals("user/u/category/abc", renamedFolderId("feedly#ab12", "user/u/category/abc", "Nouveau"))
+        assertEquals("user/u/category/abc", renamedFolderId("feedly", "user/u/category/abc", "Ancien", "Nouveau"))
+        assertEquals("user/u/category/abc", renamedFolderId("feedly#ab12", "user/u/category/abc", "Ancien", "Nouveau"))
         // Google Reader nomme ses etiquettes : l'identifiant suit le nouveau nom.
-        assertEquals("user/1/label/Nouveau", renamedFolderId("inoreader", "user/1/label/Ancien", "Nouveau"))
-        assertEquals("user/-/label/Favoris", renamedFolderId("freshrss", "user/-/label/Read later", "Favoris"))
+        assertEquals("user/1/label/Nouveau", renamedFolderId("inoreader", "user/1/label/Ancien", "Ancien", "Nouveau"))
+        assertEquals("user/-/label/Favoris", renamedFolderId("freshrss", "user/-/label/Read later", "Read later", "Favoris"))
+        // Nom contenant « / » : l'identifiant porte le libelle entier, pas son dernier morceau.
+        assertEquals(
+            "user/1/label/Series",
+            renamedFolderId("inoreader", "user/1/label/TV / Films", "TV / Films", "Series")
+        )
+        assertEquals(
+            "user/1/label/TV / Documentaires",
+            renamedFolderId("inoreader", "user/1/label/TV / Films", "TV / Films", "TV / Documentaires")
+        )
     }
 
     @Test fun `identifiant de dossier a creer selon le service`() {
@@ -2461,6 +2508,41 @@ class PressLogicTest {
         // Choix portant un compte inconnu : le flux reste chez les deux.
         assertEquals("feedly#a", feedSurvivor(listOf(feedly, ino), setOf("autre#x")))
         assertNull(feedSurvivor(emptyList(), setOf("feedly#a")))
+    }
+
+    @Test fun `flux disparu - suivi connu, verifie impossible ou plus suivi`() {
+        // Un compte qui suit encore le flux de façon certaine le garde.
+        assertEquals(FeedKeeper.Account("b"), feedKeeper(listOf("a" to false, "b" to true)))
+        // Un compte injoignable interdit de conclure : la ligne est gardée, pas supprimée.
+        assertEquals(FeedKeeper.Unknown, feedKeeper(listOf("a" to false, "b" to null)))
+        // Un suivi connu l'emporte sur un compte injoignable (priorité au certain).
+        assertEquals(FeedKeeper.Account("a"), feedKeeper(listOf("a" to true, "b" to null)))
+        // Tous ont répondu et personne ne le suit : la ligne part.
+        assertEquals(FeedKeeper.Delete, feedKeeper(listOf("a" to false, "b" to false)))
+        assertEquals(FeedKeeper.Delete, feedKeeper(emptyList()))
+    }
+
+    @Test fun `etoile read later d un flux non suivi`() {
+        // Flux encore abonné : son compte décide, une provenance périmée ne change rien.
+        assertTrue(savedByAccount("inoreader#a", "feedly", setOf("feedly", "inoreader")))
+        assertFalse(savedByAccount("local", "feedly", setOf("feedly")))
+        // Flux non suivi : la provenance posée sur l'article décide, si le service est connecté.
+        assertTrue(savedByAccount(null, "feedly", setOf("feedly")))
+        assertFalse(savedByAccount(null, "feedly", emptySet()))
+        assertFalse(savedByAccount(null, "", setOf("feedly")))
+    }
+
+    @Test fun `cible de l etoile pour un flux partage`() {
+        val feedly = com.pressia.data.CloudAccount("feedly#a", "feedly", "t1")
+        val ino = com.pressia.data.CloudAccount("inoreader#b", "inoreader", "t2")
+        // Nouvelle etoile sur un flux abonne : le compte du flux.
+        assertEquals(feedly, laterActionTarget("feedly#a", false, "", listOf(feedly, ino)))
+        // Marquage importe d'Inoreader sur un flux possede par Feedly : Inoreader recoit le retrait.
+        assertEquals(ino, laterActionTarget("feedly#a", true, "inoreader", listOf(feedly, ino)))
+        // Flux non suivi : le service de la provenance.
+        assertEquals(ino, laterActionTarget(null, false, "inoreader", listOf(feedly, ino)))
+        // Aucun service connu : etoile locale.
+        assertNull(laterActionTarget(null, false, "", listOf(feedly, ino)))
     }
 
     @Test fun `deplacement feedly garde les autres collections`() {

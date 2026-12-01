@@ -1311,6 +1311,11 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     // Zoom de départ du double appui glissé, posé au premier mouvement.
     var dragFrom by remember { mutableStateOf<Float?>(null) }
+    // La copie locale (gabarit de l'écran) s'affiche d'abord : la visionneuse reste utilisable
+    // hors ligne. L'original n'est demandé que si l'utilisateur le veut, par le bouton.
+    val cached = remember(url) { ThumbStore.cachedFile(ctx, url) != null }
+    var original by remember(url) { mutableStateOf(false) }
+    var loading by remember(url) { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -1319,9 +1324,8 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
             coil.compose.AsyncImage(
                 // [thumbModel] plutôt que l'URL brute : une image déjà téléchargée (miniature
                 // locale à la synchronisation, ou simple présence dans le cache disque Coil pour
-                // les images du corps) s'ouvre en grand sans repartir sur le réseau. Le pincement
-                // zoome la copie locale, au gabarit de l'écran.
-                thumbModel(ctx, url), null,
+                // les images du corps) s'ouvre en grand sans repartir sur le réseau.
+                if (original) url else thumbModel(ctx, url), null,
                 Modifier.fillMaxSize()
                     .graphicsLayer(
                         scaleX = scale, scaleY = scale,
@@ -1359,7 +1363,40 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
                             }
                         )
                     },
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                onLoading = { loading = true },
+                onSuccess = { loading = false },
+                onError = {
+                    loading = false
+                    // L'original est peut-être hors ligne ou trop lourd : on revient à la
+                    // copie locale au lieu de laisser un écran noir.
+                    if (original) {
+                        original = false
+                        toast(ctx, "Image d'origine indisponible")
+                    }
+                }
+            )
+            // Bouton présent **seulement** dans la visionneuse plein écran, et seulement si
+            // l'image affichée est la copie locale : l'URL de l'image dans le corps est déjà
+            // l'originale (cache disque Coil).
+            if (cached && !original) {
+                IconButton(
+                    { loading = true; original = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f),
+                            MaterialTheme.shapes.small
+                        )
+                ) {
+                    Icon(
+                        Icons.Filled.OpenInNew, "voir l'image d'origine",
+                        tint = androidx.compose.ui.graphics.Color.White
+                    )
+                }
+            }
+            if (loading) CircularProgressIndicator(
+                Modifier.align(Alignment.Center).size(28.dp),
+                color = androidx.compose.ui.graphics.Color.White
             )
             ImageActionsMenu(url, menu) { menu = false }
         }

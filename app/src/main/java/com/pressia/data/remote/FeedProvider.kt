@@ -1,10 +1,12 @@
 package com.pressia.data.remote
 
+import com.pressia.data.CloudAccount
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.CategoryEntity
 import com.pressia.data.local.ReconcileState
 import com.pressia.data.local.SubscriptionEntity
 import com.pressia.data.providerBase
+import com.pressia.data.sameAccount
 
 /** Contrat commun — permet Feedly, Inoreader (API compatibles) et RSS local. */
 interface FeedProvider {
@@ -324,6 +326,49 @@ fun providerUsesSaved(provider: String?): Boolean =
     providerBase(provider) in setOf("feedly", "inoreader", "freshrss")
 
 /**
+ * L'étoile d'un article doit-elle agir sur un tableau « Read later » de compte ?
+ *
+ * [feedProvider] est le compte du flux quand il est encore abonné ; `null` sinon. Dans ce cas,
+ * c'est la provenance posée sur l'article ([laterProvider]) qui décide — mais seulement si un
+ * compte de ce service est encore connecté ([accountServices]) : sans lui, il n'y a rien à
+ * retirer, et l'étoile reste locale. Pur, testé.
+ */
+fun savedByAccount(
+    feedProvider: String?,
+    laterProvider: String,
+    accountServices: Set<String>
+): Boolean =
+    if (feedProvider != null) providerUsesSaved(feedProvider)
+    else providerUsesSaved(laterProvider) && laterProvider in accountServices
+
+/**
+ * Compte sur lequel l'étoile d'un article doit agir.
+ *
+ * Priorité au service qui porte **déjà** le marquage : un flux peut être suivi par deux
+ * services, la ligne `subscriptions` n'appartient qu'à l'un, et retirer l'étoile chez le
+ * propriétaire du flux laissait la marque de l'autre en place. Ensuite le compte du flux
+ * (nouvelle étoile), puis, pour un flux non suivi, le premier compte du service indiqué par
+ * la provenance. Null = aucune marque de compte possible, l'étoile reste locale.
+ * Pure et testée.
+ */
+fun laterActionTarget(
+    feedOwnerId: String?,
+    laterSaved: Boolean,
+    laterProvider: String,
+    accounts: List<CloudAccount>
+): CloudAccount? {
+    if (laterSaved && laterProvider.isNotBlank()) {
+        accounts.firstOrNull { providerUsesSaved(it.id) && it.service == laterProvider }
+            ?.let { return it }
+    }
+    feedOwnerId?.let { owner ->
+        accounts.firstOrNull { sameAccount(it.id, owner) }?.let { return it }
+    }
+    return laterProvider.takeIf { it.isNotBlank() }
+        ?.let { svc -> accounts.firstOrNull { providerUsesSaved(it.id) && it.service == svc } }
+}
+
+/**
  * Identifiant d'un dossier **à créer** chez le service, ou null quand il ne sait pas le faire.
  *
  * Aucun agrégateur n'a d'appel « créer un dossier » : le dossier naît en y rangeant un flux.
@@ -351,8 +396,17 @@ fun newFolderId(service: String, userId: String?, label: String): String? {
  * (`user/<uid>/label/<nom>`) : l'identifiant suit donc le nouveau nom, d'où le recalcul. Pure,
  * testée.
  */
-fun renamedFolderId(service: String, id: String, label: String): String =
-    if (providerBase(service) == "feedly") id else id.substringBeforeLast('/') + "/" + label
+fun renamedFolderId(service: String, id: String, oldLabel: String, label: String): String {
+    if (providerBase(service) == "feedly") return id
+    // L'identifiant porte le libellé **entier** : un nom contenant « / » (« TV / Films »)
+    // cassait `substringBeforeLast('/')`, qui ne retirait que le dernier morceau.
+    val prefix = if (oldLabel.isNotEmpty() && id.endsWith(oldLabel)) {
+        id.dropLast(oldLabel.length)
+    } else {
+        id.substringBeforeLast('/') + "/"
+    }
+    return prefix + label
+}
 
 /** Date limite de la fenêtre d'auto-lecture d'un service, ou null s'il n'en a pas. */
 fun autoReadCutoff(providerId: String, now: Long = System.currentTimeMillis()): Long? =

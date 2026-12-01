@@ -569,7 +569,7 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
      * vide (même chemin que le déplacement). FreshRSS hérite de ce comportement.
      */
     override suspend fun renameCategory(token: String?, feeds: List<String>, from: CategoryEntity, to: String) {
-        val newId = renamedFolderId(id, from.id, to)
+        val newId = renamedFolderId(id, from.id, from.label, to)
         if (newId == from.id) return
         val targets = feedsIn(token, from.id, feeds)
         if (targets.isEmpty()) return

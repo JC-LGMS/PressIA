@@ -255,11 +255,13 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   caractères de contrôle, ajout de `https://` si le schéma manque) et **à la requête** (un flux
   déjà enregistré reste donc exploitable) ; `isSupportedFeedUrl` refuse `ftp://` etc.
   `PressRepository.repairLocalFeeds` (début de `syncDown`) remplace une ligne sale par sa version
-  propre : la ligne et ses articles sont supprimés **sur l'identifiant exact** (SQLite compare les
-  octets, NUL inclus — Room préserve le NUL dans le binding, il n'y a pas de troncature), puis le
-  flux est réenregistré **dans une transaction** (une coupure entre les deux perdait le flux) ;
-  une ligne propre homonyme déjà présente n'est pas écrasée. Sans cette réparation, un flux sale
-  et son jumeau propre donnaient **deux fois les mêmes articles**.
+  propre : la ligne est supprimée **sur l'identifiant exact** (SQLite compare les octets, NUL
+  inclus — Room préserve le NUL dans le binding, il n'y a pas de troncature), ses articles sont
+  **réécrits** (préfixe d'identifiant et `feedId`, plus les évènements de lecture/extraction et la
+  file), puis le flux est réenregistré **dans une transaction** : lus, étoiles et « Read later »
+  des articles survivent. Une ligne propre homonyme déjà présente gagne (les articles de la ligne
+  sale partent, faute d'arbitrage article par article). Sans cette réparation, un flux sale et son
+  jumeau propre donnaient **deux fois les mêmes articles**.
 - `LocalProvider` ne doit interroger que les flux `provider = "local"` : les abonnements d'un
   compte portent une URL interne (`feed/…`) que le lecteur local ne sait pas interroger (il
   essayait, échouait, et le signalait à chaque synchro).
@@ -627,8 +629,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   image du corps de tout flux sans `enclosure`/`media:*`, puisque `LocalRssFetcher` prend alors la
   première `<img>` de la description (la miniature **est** la première image de l'article) —, cache
   disque Coil pour les autres. Vérifié en direct : une requête par image à la synchro, **zéro** à
-  l'ouverture. Reste : la visionneuse (appui) garde l'URL d'origine, c'est là qu'on récupère la
-  pleine qualité.
+  l'ouverture. La visionneuse (appui) affiche la **copie locale** (hors ligne) ; un bouton
+  « voir l'image d'origine », présent seulement en plein écran, charge l'original à la demande et
+  revient à la copie en cas d'échec.
 - `isSameImage` compare les noms de fichier **après nettoyage des variantes CDN**
   (`…-1024x495.webp`, `…__800_800__overflow.jpg`) : sans ça la vignette du flux (`imageUrl`)
   s'affichait en plus de la même image déjà présente dans le contenu (Les Numériques, Next).
@@ -733,7 +736,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
     service n'accepte pas ou qui appartient à un autre utilisateur. Une fois le jeton validé, il
     **lève aussi le drapeau « session expirée »** du compte, et vide le jeton de renouvellement
     quand le nouveau jeton est un cookie web (un renouvellement OAuth écraserait sinon le jeton
-    collé par l'utilisateur).
+    collé par l'utilisateur). Les App ID/Key saisis sont **validés avant enregistrement** (profil
+    avec le jeton courant, ou le jeton nouveau) : un refus annule l'écriture et rétablit les
+    anciens, au lieu de casser tous les comptes Inoreader avec un message qui accusait le jeton.
   - **Renouvellement du jeton OAuth** : le jeton d'accès expire vite (de l'ordre de l'heure chez
     Inoreader). `OAuth.inoreaderTokens` récupère les **deux** jetons (accès + renouvellement) ; le
     second accompagne le compte dans le registre (`CloudAccount.refreshToken`, sérialisé avec le
@@ -907,7 +912,10 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   boucles de pagination sont plafonnées (`LATER_MAX_PAGES`, 200) et suivent les continuations déjà
   vues : une réponse cyclique ne bloque plus la synchronisation.
   `providerUsesSaved` (pure, testée) dit quels services suivent ce chemin : `setStarred` et
-  `PressVM.starState` s'y réfèrent — ne pas remettre « feedly » en dur. Les favoris des flux
+  `PressVM.starState` s'y réfèrent — ne pas remettre « feedly » en dur. Sur un flux suivi par
+  **deux services**, l'étoile agit sur le service qui porte **déjà** le marquage
+  (`laterActionTarget`, pure, testée), pas sur le propriétaire de la ligne `subscriptions` ; la
+  ligne de file porte alors l'identifiant du compte, reconnu par `accountFor`. Les favoris des flux
   locaux restent locaux. Chez **FreshRSS**, la même étiquette `starred` est sa liste de
   **favoris** (son site ne parle pas de « Read later ») : même chemin, jeu `later_fr` et libellé
   « Favoris - FreshRSS » à part.
@@ -918,7 +926,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   l'étoile (`setStarred`) et à chaque import de tableau (`syncReadLater`), préservée par
   `mergeIncomingArticle` ; l'empreinte du tableau (`savedHash`) porte le **service**, ce qui force
   une réimportation unique après la migration 8→9 (sans elle, un tableau « inchangé » ne se
-  réattribuait jamais).
+  réattribuait jamais). L'effacement d'une replongée est **propre au service**
+  (`clearLater(feeds, service)`) : sur un flux partagé, l'autre service garde ses marques ; les
+  actions « save/unsave » encore en file sont relues **après** l'import, dans l'ordre.
   **Supprimer le compte efface ce marquage** (`deleteAccount` → `clearLaterOrphans(providerBase(id))`) :
   un article d'un flux encore abonné (autre compte du même service, flux local) **garde** son
   marquage ; seuls les articles dont le flux n'est plus abonné le perdent. Les articles qui n'étaient là que pour ce
@@ -1628,7 +1638,8 @@ articles et favoris du compte compris).
   vérifié en direct), Inoreader/FreshRSS par un `subscription/edit` **par flux** (`a` nouvelle
   étiquette, `r` ancienne), faute de renommage d'étiquette dans l'API Google Reader. L'identifiant
   d'un dossier Google Reader porte le nom (`user/<uid>/label/<nom>`) : `renamedFolderId` (pur,
-  testé) le recalcule et le dossier local est recréé avec ses flux. Un refus du compte laisse le
+  testé) le recalcule à partir de l'**ancien libellé** (un nom contenant « / », « TV / Films »,
+  serait sinon rogné au dernier morceau) et le dossier local est recréé avec ses flux. Un refus du compte laisse le
   nom en place et le dit (« Renommage refusé par le compte »). Un dossier fusionné n'est renommé
   que dans ses parties locales : les comptes gardent leur nom.
 - **Supprimer un dossier** part aussi chez le compte (`deleteFolder` → `FeedProvider.deleteCategory`) :

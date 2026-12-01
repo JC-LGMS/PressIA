@@ -46,6 +46,51 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.33",
+        listOf(
+            ChangelogItem(
+                "2026-12-02",
+                "Audit 3 : flux fantôme, Read later partagé et compteurs",
+                "- Désabonnement côté serveur : un flux n'est réaffecté à un autre compte que " +
+                    "s'il est **vérifié** qu'il le suit encore ; une vérification impossible garde " +
+                    "la ligne pour la passe suivante au lieu de supprimer ses articles et ses " +
+                    "étoiles. Fin des allers-retours entre deux comptes du même service (et du " +
+                    "VACUUM à chaque passe).\n\n" +
+                "- Étoile : un article « Read later » d'un flux qu'on ne suit plus s'affiche enfin " +
+                    "étoilé dans les listes et au détail, et son retrait part vers le bon compte " +
+                    "au lieu de rester local.\n\n" +
+                "- « Read later » : l'effacement d'une replongée est propre au service — un flux " +
+                    "suivi par Feedly et Inoreader ne perd plus les marques de l'autre, et le " +
+                    "retrait d'une étoile part vers le service qui porte le marquage. Les actions " +
+                    "encore en file sont relues **après** l'import, dans l'ordre (la dernière " +
+                    "gagne).\n\n" +
+                "- File : un « tout marquer lu » ne vise plus un compte déjà expiré (il retenait " +
+                    "la ligne et le bandeau « envoi des modifications » à chaque passe) ; deux " +
+                    "lignes de la même milliseconde gardent leur ordre d'insertion.\n\n" +
+                "- Lecture et étoile : la poussée de la file se fait hors du verrou des articles ; " +
+                    "la synchronisation et les images n'attendent plus le réseau.\n\n" +
+                "- Visionneuse : la copie locale (hors ligne) reste affichée ; un bouton « voir " +
+                    "l'image d'origine », présent uniquement en plein écran, charge l'original à " +
+                    "la demande et revient à la copie locale s'il est indisponible.\n\n" +
+                "- Compteurs : le titre, le tiroir et les pastilles suivent une lecture tout de " +
+                    "suite (instantané rafraîchi) au lieu d'attendre la synchronisation.\n\n" +
+                "- Identifiants Inoreader : validés avant d'être enregistrés ; un App ID/Key " +
+                    "refusé est annulé et les anciens sont conservés, au lieu de casser tous les " +
+                    "comptes avec un message qui accusait le jeton.\n\n" +
+                "- Dossiers Inoreader/FreshRSS : le renommage gère les noms contenant « / » " +
+                    "(« TV / Films ») sans créer un dossier au mauvais nom.\n\n" +
+                "- Stats : les fenêtres 7 et 30 jours sont en jours calendaires, sans décalage " +
+                    "d'une heure au changement d'heure.\n\n" +
+                "- Favoris : le message vide nomme le bon tableau (Inoreader, FreshRSS). " +
+                    "Instapaper : la déconnexion demande confirmation.\n\n" +
+                "- Flux local réparé : les articles, leurs lus et leurs étoiles sont conservés " +
+                    "(réécriture des identifiants) au lieu d'être retéléchargés à neuf.\n\n" +
+                "- Nettoyage : journal de diagnostic temporaire retiré.",
+                time = "00:28"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.32",
         listOf(
             ChangelogItem(
