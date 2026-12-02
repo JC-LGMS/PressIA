@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1148,7 +1149,7 @@ fun ArticleList(
                 state = listState,
                 // Remplit l'écran même si peu d'articles : la zone vide sous le dernier
                 // reste couverte par la liste, et le tirage vers le bas y est capté.
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().testTag("articleList"),
                 // Les boutons haut/bas flottent en bas au centre : en vues liste et compacte, un
                 // espace sous le dernier article l'empêche d'être masqué par eux.
                 contentPadding = PaddingValues(

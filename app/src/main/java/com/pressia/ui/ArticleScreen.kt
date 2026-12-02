@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.AnnotatedString
@@ -1138,7 +1139,7 @@ private fun ArticleImage(url: String, onOpen: () -> Unit, onDoubleTap: () -> Uni
     var menu by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         coil.compose.AsyncImage(thumbModel(ctx, url), null,
-            Modifier.fillMaxWidth().combinedClickable(
+            Modifier.fillMaxWidth().testTag("articleImage").combinedClickable(
                 onClick = onOpen,
                 onLongClick = { menu = true },
                 onDoubleClick = onDoubleTap
@@ -1326,7 +1327,7 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
                 // locale à la synchronisation, ou simple présence dans le cache disque Coil pour
                 // les images du corps) s'ouvre en grand sans repartir sur le réseau.
                 if (original) url else thumbModel(ctx, url), null,
-                Modifier.fillMaxSize()
+                Modifier.fillMaxSize().testTag("viewerImage")
                     .graphicsLayer(
                         scaleX = scale, scaleY = scale,
                         translationX = offset.x, translationY = offset.y

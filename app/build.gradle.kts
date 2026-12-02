@@ -115,6 +115,7 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // OAuth placeholders - surchargeables via local.properties ou variables d'env.
         // Utiles seulement au flux OAuth générique (Inoreader via OAuthWebViewScreen).
@@ -230,6 +231,15 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.compose.foundation:foundation")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // Tests instrumentés (androidTest) : navigation, retour, sélection, gestes.
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    // Espresso 3.8 : sur l'API 37 de l'émulateur, `InputManager.getInstance()` n'existe plus
+    // (NoSuchMethodException, Compose appelle Espresso.onIdle à chaque synchronisation) ; 3.8
+    // passe par `getSystemService`. Version alpha assujettie aux tests seulement.
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.8.0-alpha04")
 
     // Room (offline)
     implementation("androidx.room:room-runtime:2.6.1")

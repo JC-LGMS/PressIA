@@ -88,7 +88,11 @@ de passe. Un serveur en HTTP simple se saisit avec `http://`.
 ```powershell
 ./gradlew :app:assembleDebug          # APK debug
 ./gradlew :app:testDebugUnitTest      # tests unitaires (JVM)
+./gradlew :app:connectedDebugAndroidTest   # tests instrumentés (émulateur dédié)
 ```
+
+Les tests instrumentés **vident la base et les préférences de l'application** : les lancer sur un
+émulateur dédié, jamais sur celui qui porte vos comptes (voir `AGENTS.md`).
 
 Min SDK 26, target/compile 34. Kotlin 2.0, Compose 1.7.8 (BOM 2025.03.01),
 Material3 1.3.2, Room 2.6.1, DataStore 1.1, Coil 2.6 (SVG compris), WorkManager 2.9,

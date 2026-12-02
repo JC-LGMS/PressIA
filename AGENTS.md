@@ -15,8 +15,10 @@ aucun `res/layout`, aucun ViewHolder/Adapter, aucun `viewBinding`. Les 4 vues ar
   Compose 1.8+ exige `minCompileSdk=35`, Compose 1.12 exige 37 **et** AGP 9.1. Deux dépendances
   restent épinglées pour la même raison : `material-icons-extended:1.7.8` (plus publiée au-delà)
   et Kotlin/AGP (non touchés lors de la montée Compose).
-- tests unitaires dans `app/src/test/java/com/pressia/` (`PressLogicTest.kt`,
-  `FeedlyAutoReadTest.kt`, `ReconnectShortcutTest.kt`) ; **aucun androidTest**
+- tests unitaires en JVM dans `app/src/test/java/com/pressia/` (`PressLogicTest.kt`,
+  `FeedlyAutoReadTest.kt`, `ReconnectShortcutTest.kt`, `LocalFeedDateTest.kt`) et **tests
+  instrumentés** dans `app/src/androidTest/java/com/pressia/` (navigation, retour, tiroir,
+  sélection, gestes, visionneuse — voir « Tests instrumentés »)
 
 ## Chaîne d'outils (machine-specific)
 
@@ -74,7 +76,38 @@ le cache se complète, puis on revient au hors-ligne.
 & $g :app:assembleDebug     --console=plain --offline    # APK debug
 & $g :app:assembleRelease   --console=plain --offline    # APK release
 & $g :app:testDebugUnitTest --console=plain --offline    # tests unitaires
+& $g :app:connectedDebugAndroidTest --console=plain --offline   # tests instrumentés (émulateur)
 ```
+
+### Tests instrumentés (`app/src/androidTest`)
+
+- **AVD dédié obligatoire.** Les tests vident la base et les préférences de `com.pressia` avant
+  chacun (le dépôt n'a pas de point d'injection : on amorce le vrai Room + DataStore) : les lancer
+  sur l'émulateur du quotidien effacerait comptes et articles. L'AVD **`Pixel_Test`** a été créé à
+  la main (`avdmanager` absent du SDK) en recopiant `Pixel_10.ini`/`config.ini` dans
+  `~/.android/avd/Pixel_Test.*` ; il se lance sans fenêtre :
+  `emulator -avd Pixel_Test -port 5556 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot`,
+  puis `$env:ANDROID_SERIAL = "emulator-5556"` (sinon Gradle teste **tous** les appareils connectés).
+- **Espresso 3.8.0-alpha04 est imposé** dans `androidTestImplementation` : sur l'API 37 de
+  l'image, `InputManager.getInstance()` n'existe plus et Compose appelle `Espresso.onIdle()` à
+  chaque synchronisation (`NoSuchMethodException` sur tous les tests, y compris en 3.7.0).
+- Le socle (`AppTest`) amorce la base **avant** de lancer l'activité
+  (`createEmptyComposeRule()` + `ActivityScenario`, pas `createAndroidComposeRule` qui lance trop
+  tôt), coupe la synchro (`sync_interval_min = 0`) et écarte le rappel de sauvegarde.
+- **Le tiroir est toujours composé**, même fermé (hors cadre) : `exists()` voit « Accueil »,
+  « Réglages », « Favoris »… Une assertion d'écran passe donc par `awaitDisplayed` /
+  `awaitNotDisplayed` (visibilité), jamais par `awaitText` seul — sinon un retour raté reste vert.
+- Trois repères seulement dans le code : `testTag("articleList")` (la liste), `"articleImage"` (une
+  image d'article) et `"viewerImage"` (la visionneuse). Le reste se cible par texte, d'où des
+  assertions **exactes** : le compteur de recherche vaut `« 1 résultat(s) · Tous les articles »`.
+- Une image de test passe par un petit serveur HTTP de boucle locale (`startImageServer`) :
+  `abs()` et `heroUrl` n'acceptent que `http(s)`, une URL `file://` n'est jamais rendue.
+- L'œil lu/non-lu est mémorisé par périmètre dans DataStore : `resetApp` remet
+  `UNREAD_ONLY_BY_FEED` à vide, sinon un test laisse l'œil ouvert au suivant.
+- Un appui tactile sur une puce en bas de l'écran tombe dans la zone de geste système : après
+  `performScrollTo`, passer par `performSemanticsAction(OnClick)` (cas de « Vue des articles »).
+- Un corps d'article de moins de `MIN_ARTICLE_CHARS` (120) n'est pas « utilisable » : `feedHtml`
+  retombe sur l'extrait RSS (`isUsableFull`). Le corps amorcé doit donc être assez long.
 
 APK produits (nommage personnalisé dans `build.gradle.kts`) :
 - `app/build/outputs/apk/debug/PressIA-<version>-debug-<date>.apk`
@@ -136,6 +169,11 @@ Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `r
 - **Un commit qui ne touche ni `app/src/main` ni `app/build.gradle.kts`** (tests, documentation,
   outillage — ce fichier compris) **ne change ni la version ni le journal** : l'empreinte ne
   couvre que ces sources, et la page ne consigne que ce qui est livré dans l'APK.
+- **Ajouter des tests instrumentés ne crée pas de version.** `app/src/androidTest` n'est pas dans
+  l'empreinte, mais une **dépendance de test** passe par `app/build.gradle.kts`, qui l'est : le
+  build ouvrirait alors une mineure pour du code non livré. Dans ce cas seulement, laisser le build
+  réécrire `sourceHash`, puis remettre `versionName`/`versionCode` à leur valeur commitée (même
+  geste qu'une correction de journal, sans entrée au journal).
 - L'historique initial (208 commits, jusqu'au 2026-10-25) est dans `ui/ChangelogHistory.kt`,
   généré depuis `git log` : **ne plus le modifier**. Seuls les commits qui touchent `app/src/main`
   ou `app/build.gradle.kts` y figurent (ni tests, ni documentation, ni outillage).
@@ -1124,8 +1162,8 @@ les autres (chaque point a coûté un bug quand il manquait).
 10. **Vérification** : connexion réelle, synchro (dossiers, abonnements, articles, miniatures),
     lu/non-lu poussé, réconciliation, marquage de masse **et son annulation**, tableau « à lire
     plus tard » dans les deux sens, déconnexion (aucune trace restante), et session expirée
-    (bandeau + « Reconnecter »). Les tests unitaires ne couvrent que le pur : le reste se voit à
-    l'écran.
+    (bandeau + « Reconnecter »). Les tests unitaires ne couvrent que le pur, les instrumentés la
+    navigation et les gestes : le reste se voit à l'écran.
 
 ### FreshRSS (implémenté, exemple complet)
 
