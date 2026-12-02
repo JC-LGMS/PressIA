@@ -507,6 +507,25 @@ interface PressDao {
     )
     suspend fun articleHtmlSizesOfFeed(feedId: String): List<ArticleHtmlSize>
     /**
+     * Même relevé pour des articles **désignés** (rétention, orphelins) : les tailles seules,
+     * le HTML se lit ensuite par paquets qui tiennent sous la fenêtre de curseur Android.
+     */
+    @Query(
+        "SELECT id, LENGTH(COALESCE(content, '')) + LENGTH(COALESCE(summary, '')) AS size " +
+            "FROM articles WHERE id IN (:ids)"
+    )
+    suspend fun articleHtmlSizesOfIds(ids: List<String>): List<ArticleHtmlSize>
+    /**
+     * Articles sans flux, relevés **avant** leur suppression : leurs lignes parties, plus rien
+     * ne dit quelles images retirer du cache. `unsavedOnly = 1` applique le filtre de
+     * [deleteUnsavedOrphanArticles] (favoris et « Read later » conservés).
+     */
+    @Query(
+        "SELECT id FROM articles WHERE feedId NOT IN (SELECT id FROM subscriptions) " +
+            "AND (:unsavedOnly = 0 OR (starred = 0 AND laterSaved = 0))"
+    )
+    suspend fun orphanArticleIds(unsavedOnly: Int): List<String>
+    /**
      * Marque les articles dont **toutes** les images sont là. Le marquage suit l'article et non
      * l'URL : un article dont une seule image du corps manque doit rester en attente, sinon elle
      * ne serait jamais reprise.

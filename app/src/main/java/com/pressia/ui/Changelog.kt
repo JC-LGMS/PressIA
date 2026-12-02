@@ -46,6 +46,22 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.34",
+        listOf(
+            ChangelogItem(
+                "2026-12-02",
+                "Réglages : « Images hors-ligne » expliqué, et un article supprimé emporte ses images",
+                "- Le préchargement des images (miniatures et corps des articles) est décrit " +
+                    "sous son interrupteur ; coupé, les images ne viennent qu'à l'affichage et " +
+                    "restent en cache, sans rien de prêt hors-ligne pour le reste.\n\n" +
+                "- Un article retiré de la base (rétention, article sans flux, désabonnement, " +
+                    "compte supprimé) ne laisse plus sa miniature ni ses images sur l'appareil : " +
+                    "elles partent avec lui. Le texte et le HTML étaient déjà la ligne supprimée.",
+                time = "20:41"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.33",
         listOf(
             ChangelogItem(

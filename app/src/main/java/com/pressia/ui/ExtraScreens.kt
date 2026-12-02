@@ -1339,6 +1339,13 @@ fun SettingsScreen(vm: PressVM) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Images hors-ligne"); Spacer(Modifier.weight(1f)); Switch(imagesOffline, { imagesOffline = it; save() })
             }
+            Text(
+                "Télécharge d'avance les miniatures et les images des articles, pour les lire " +
+                    "sans réseau. Coupée, les images ne viennent qu'à l'affichage : celles qu'on " +
+                    "regarde restent en cache, mais rien n'est prêt hors-ligne pour le reste.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         SettingBox {
             Text("Articles conservés par flux : $maxItems (hors-ligne)")

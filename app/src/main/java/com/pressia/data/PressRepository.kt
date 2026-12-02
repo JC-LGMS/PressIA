@@ -872,10 +872,10 @@ class PressRepository(
         // Images des articles qui vont partir, relevées avant la suppression (même motif que
         // `purgeFeed`) : seules celles-là sont purgées du cache Coil, les autres flux gardent
         // leurs images hors-ligne (`imageCached` restant à 1, elles ne reviendraient jamais).
-        val images = feedsOfAccount.flatMap { feed ->
-            chunkByHtmlSize(dao.articleHtmlSizesOfFeed(feed).map { it.id to it.size })
-                .flatMap { dao.mediaOfIds(it) }
-        }.flatMap { m -> articleImageUrls(m.imageUrl, m.content, m.summary, m.url) }.distinct()
+        val images = feedsOfAccount.flatMap { feed -> imagesOf(dao.articleHtmlSizesOfFeed(feed)) }
+        // Les orphelins d'avant (flux retiré sans ses articles, résidu de passe interrompue)
+        // partent dans la même transaction : leurs images se relèvent aussi avant.
+        val orphanImages = imagesOf(dao.articleHtmlSizesOfIds(dao.orphanArticleIds(unsavedOnly = 0)))
         // Six écritures qui doivent aller ensemble : le registre (DataStore) est déjà vidé, donc
         // une coupure au milieu laisserait des flux et des articles qu'aucun compte ne réclame,
         // et que plus aucun nettoyage ne reprendrait.
@@ -926,9 +926,8 @@ class PressRepository(
         // Fichiers en dernier (lent, tuable sans casse) : ne restent au pire que des orphelins.
         // Miniatures devenues orphelines, puis images pleine taille des articles partis — les
         // URLs encore réclamées par un autre flux restent en cache.
-        gcThumbs()
-        val keptThumbs = dao.allThumbUrls().toHashSet()
-        purgeImages(images.filterNot { it in keptThumbs })
+        val keptThumbs = gcThumbs()
+        purgeImages((images + orphanImages).distinct().filterNot { it in keptThumbs })
         // Puis la base, dont les articles viennent de partir : sans VACUUM le fichier garde
         // les pages libérées et « Cache utilisé » ne bouge pas d'un octet.
         vacuum()
@@ -2109,13 +2108,15 @@ class PressRepository(
         replayRestoredRead()
         val msReplay = System.currentTimeMillis() - tTail
         tTail = System.currentTimeMillis()
-        pruneArticles()
+        val prunedImages = pruneArticles()
         val msPrune = System.currentTimeMillis() - tTail
         tTail = System.currentTimeMillis()
         // Articles sans flux (passe interrompue, flux retiré hors des chemins qui purgent) :
         // ils restaient visibles dans le global et les non-lus, sans compte pour les expliquer.
         // Favoris et « Read later » d'un flux non abonné sont exclus : le tableau d'un compte en
-        // contient, et ils n'ont pas à disparaître à la première synchronisation.
+        // contient, et ils n'ont pas à disparaître à la première synchronisation. Leurs images
+        // se relèvent avant la suppression : après, plus rien ne les réclame.
+        val orphanImages = imagesOf(dao.articleHtmlSizesOfIds(dao.orphanArticleIds(unsavedOnly = 1)))
         dao.deleteUnsavedOrphanArticles()
         val msOrphans = System.currentTimeMillis() - tTail
         tTail = System.currentTimeMillis()
@@ -2123,8 +2124,10 @@ class PressRepository(
         // interrompue, suppression faite hors des chemins qui purgent eux-mêmes) : la fin de
         // synchro est le moment où la table des articles est fraîche. **Seule** passe du
         // balayage ici : `pruneArticles` ne le fait plus (il listait le dossier deux fois de
-        // suite quand la taille avait supprimé quelque chose).
-        gcThumbs()
+        // suite quand la taille avait supprimé quelque chose). Les images pleine taille des
+        // articles partis suivent dans le cache Coil.
+        val keptThumbs = gcThumbs()
+        purgeImages((prunedImages + orphanImages).filterNot { it in keptThumbs })
         val msThumbs = System.currentTimeMillis() - tTail
         android.util.Log.i(
             "PressIA",
@@ -2396,10 +2399,11 @@ class PressRepository(
             // Même ordre que la synchro normale : la taille avant les miniatures (ni images
             // pour des lignes aussitôt supprimées), listes à jour avant la longue passe.
             syncStep.value = "Application de la rétention…"
-            pruneArticles()
+            val prunedImages = pruneArticles()
             // Une seule passe de balayage des miniatures par synchro (voir `pruneArticles`,
-            // qui ne le fait plus lui-même).
-            gcThumbs()
+            // qui ne le fait plus lui-même), puis les images des articles partis.
+            val keptThumbs = gcThumbs()
+            purgeImages(prunedImages.filterNot { it in keptThumbs })
             pokeLists()
             val withThumbs = imagesAllowed()
             if (withThumbs) syncStep.value = "Téléchargement des images…"
@@ -2795,6 +2799,7 @@ class PressRepository(
                             }.getOrNull()
                         }
                     var purged = false
+                    val removedImages = ArrayList<String>()
                     gone.forEach { id ->
                         val key = feedUrlKey(id)
                         val row = owners[id]
@@ -2814,6 +2819,8 @@ class PressRepository(
                             }
                             FeedKeeper.Delete -> {
                                 android.util.Log.i("PressIA", "désabonnement ${account.id} : $id retiré, articles supprimés")
+                                // Images relevées avant la suppression des lignes (voir `imagesOf`).
+                                removedImages += imagesOf(dao.articleHtmlSizesOfFeed(id))
                                 dao.deleteArticlesOfFeed(id)
                                 purged = true
                             }
@@ -2822,7 +2829,8 @@ class PressRepository(
                     // Seulement si des articles sont partis : une ligne gardée (vérification
                     // impossible) ne doit pas déclencher un VACUUM à chaque synchronisation.
                     if (purged) {
-                        gcThumbs()
+                        val keptThumbs = gcThumbs()
+                        purgeImages(removedImages.filterNot { it in keptThumbs })
                         vacuum()
                     }
                 }
@@ -3524,17 +3532,27 @@ class PressRepository(
         return added
     }
 
-    private suspend fun pruneArticles() {
-        // Rétention, deux bornes : le réglage « Articles conservés par flux » (au-delà du
-        // quota, les plus anciens de chaque flux partent — favoris et « Read later »
-        // conservés), et la « Durée d'historique hors favoris » (plus vieux que la fenêtre,
-        // même exclusion). Seuls les flux en dépassement de quota sont balayés (détectés en
-        // une requête) : les autres ne peuvent pas avoir gonflé, inutile de les vérifier à
-        // chaque synchronisation.
+    /**
+     * Rétention, deux bornes : le réglage « Articles conservés par flux » (au-delà du
+     * quota, les plus anciens de chaque flux partent — favoris et « Read later »
+     * conservés), et la « Durée d'historique hors favoris » (plus vieux que la fenêtre,
+     * même exclusion). Seuls les flux en dépassement de quota sont balayés (détectés en
+     * une requête) : les autres ne peuvent pas avoir gonflé, inutile de les vérifier à
+     * chaque synchronisation.
+     *
+     * Rend les images des articles partis : leurs lignes une fois supprimées, plus rien ne
+     * dit quelles entrées retirer du cache disque (voir l'appelant).
+     */
+    private suspend fun pruneArticles(): List<String> {
         val keep = maxItems().coerceAtLeast(1)
         var deleted = 0
+        // URLs relevées **avant** chaque suppression : le cache Coil ne s'interroge pas.
+        val gone = ArrayList<String>()
         dao.overQuotaFeedIds(keep).forEach { feed ->
-            dao.overflowArticleIds(feed, keep).chunked(500).forEach { deleted += dao.deleteArticlesByIds(it) }
+            dao.overflowArticleIds(feed, keep).chunked(500).forEach { ids ->
+                gone += imagesOf(dao.articleHtmlSizesOfIds(ids))
+                deleted += dao.deleteArticlesByIds(ids)
+            }
         }
         if (deleted > 0) {
             android.util.Log.i("PressIA", "pruneArticles: $deleted articles au-delà du quota ($keep/flux)")
@@ -3546,7 +3564,10 @@ class PressRepository(
         val cutoff = historyCutoffMs(System.currentTimeMillis(), months)
         var expired = 0
         if (cutoff > 0L) {
-            dao.expiredArticleIds(cutoff).chunked(500).forEach { expired += dao.deleteArticlesByIds(it) }
+            dao.expiredArticleIds(cutoff).chunked(500).forEach { ids ->
+                gone += imagesOf(dao.articleHtmlSizesOfIds(ids))
+                expired += dao.deleteArticlesByIds(ids)
+            }
             if (expired > 0) {
                 android.util.Log.i("PressIA", "pruneArticles: $expired articles hors historique ($months mois)")
             }
@@ -3554,10 +3575,11 @@ class PressRepository(
         // Pas de `gcThumbs` ici : les deux appelants (fin de `syncDown`, fin de `initialSync`)
         // le font eux-mêmes, une seule fois — le faire ici listait le dossier des miniatures
         // deux fois de suite quand la taille avait supprimé quelque chose.
+        return gone.distinct()
     }
 
-    /** Supprime les miniatures dont plus aucun article n'a besoin (purge, compte supprimé). */
-    private suspend fun gcThumbs() {
+    /** Supprime les miniatures dont plus aucun article n'a besoin ; rend les URLs encore réclamées. */
+    private suspend fun gcThumbs(): Set<String> {
         // Décomposé (catalogue puis disque) : c'est la passe la plus lourde du bloc de fin, et
         // savoir laquelle des deux pèse décide du remède (requête ou listing).
         val t0 = System.currentTimeMillis()
@@ -3572,6 +3594,7 @@ class PressRepository(
                 "(${keep.size} noms) disque=${System.currentTimeMillis() - tQuery}ms" +
                 if (removed > 0) " ($removed orphelines retirées)" else ""
         )
+        return urls.toHashSet()
     }
 
     /**
@@ -4567,12 +4590,7 @@ class PressRepository(
         // URLs d'images relevées avant la suppression des lignes : miniature déclarée et images
         // du corps (HTML complet ou extrait). Les images des autres flux partageant une URL
         // restent en cache — le filtre est appliqué plus bas, une fois les articles partis.
-        // Par paquets dont la somme du HTML tient sous la fenêtre de curseur Android : lire
-        // tous les corps du flux d'un coup plantait la suppression d'une grosse bibliothèque.
-        val images = chunkByHtmlSize(dao.articleHtmlSizesOfFeed(feedId).map { it.id to it.size })
-            .flatMap { dao.mediaOfIds(it) }
-            .flatMap { m -> articleImageUrls(m.imageUrl, m.content, m.summary, m.url) }
-            .distinct()
+        val images = imagesOf(dao.articleHtmlSizesOfFeed(feedId))
         // Les articles d'abord, l'abonnement ensuite (même ordre que deleteAccount), et le tout
         // dans une transaction : une coupure entre les deux laissait des articles sans flux.
         db.withTransaction {
@@ -4582,10 +4600,7 @@ class PressRepository(
         // Actions de lecture encore en file pour ce flux : elles n'ont plus d'article à viser.
         dao.deleteQueueOfFeeds(listOf(feedId))
         // Seules les images sans plus aucun article pour les réclamer sont retirées.
-        gcThumbs()
-        // La liste est lue **une fois** : dans le prédicat, elle était relue pour chaque image
-        // (300 requêtes DISTINCT pour un flux de 300 images).
-        val keptThumbs = dao.allThumbUrls().toHashSet()
+        val keptThumbs = gcThumbs()
         purgeImages(images.filterNot { it in keptThumbs })
         // Le fichier de base garde sinon les pages libérées par les articles partis.
         vacuum()
@@ -4595,11 +4610,25 @@ class PressRepository(
     }
 
     /**
+     * Images d'articles (miniature déclarée et corps), relevées **avant** leur suppression :
+     * les lignes parties, plus rien ne dit quelles entrées retirer du cache. Le HTML se lit par
+     * paquets dont la somme tient sous la fenêtre de curseur Android.
+     */
+    private suspend fun imagesOf(sizes: List<ArticleHtmlSize>): List<String> =
+        chunkByHtmlSize(sizes.map { it.id to it.size })
+            .flatMap { dao.mediaOfIds(it) }
+            .flatMap { m -> articleImageUrls(m.imageUrl, m.content, m.summary, m.url) }
+            .distinct()
+
+    /**
      * Retire du cache disque Coil les URLs données : images d'un flux supprimé (bannière en
      * pleine taille, images du corps) ou entrées de favicons d'une actualisation. `gcThumbs` ne
      * couvre que les fichiers de miniatures de [ThumbStore] ; tout ce que Coil range sous une URL
      * y échappe — sans cette passe ces entrées resteraient sur l'appareil, invisibles mais bien
      * présentes.
+     *
+     * shortcut: une image du corps encore affichée par un autre article est purgée aussi (elle
+     * sera retéléchargée) ; un index des URLs du corps serait à ajouter si cela pesait.
      */
     private suspend fun purgeImages(urls: List<String>) {
         if (urls.isEmpty()) return

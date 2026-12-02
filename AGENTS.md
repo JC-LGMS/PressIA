@@ -635,6 +635,17 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
 - `isSameImage` compare les noms de fichier **après nettoyage des variantes CDN**
   (`…-1024x495.webp`, `…__800_800__overflow.jpg`) : sans ça la vignette du flux (`imageUrl`)
   s'affichait en plus de la même image déjà présente dans le contenu (Les Numériques, Next).
+- **Un article supprimé emporte ses images.** Le cache disque de Coil ne s'interroge pas : les
+  URLs doivent être relevées **avant** la suppression des lignes (`imagesOf`, qui lit le HTML
+  par paquets sous la fenêtre de curseur). C'est le cas pour la rétention
+  (`pruneArticles`, qui **rend** la liste et ne purge pas lui-même), les orphelins
+  (`orphanArticleIds` + `deleteUnsavedOrphanArticles`), un désabonnement côté serveur, une
+  suppression de flux ou de compte. `gcThumbs` rend désormais les URLs encore réclamées : la
+  purge Coil s'en sert pour épargner une miniature toujours affichée ailleurs. Le texte et le
+  HTML de l'article, eux, sont la ligne elle-même — ils partent avec elle (le fichier SQLite
+  garde les pages libérées jusqu'au prochain `VACUUM`, réservé aux suppressions de masse).
+  Limite assumée : une image du corps encore affichée par un autre article est purgée puis
+  retéléchargée (voir le `shortcut:` de `purgeImages`).
 
 ## Réglages et préférences
 
