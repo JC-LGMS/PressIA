@@ -571,9 +571,7 @@ internal fun JSONArray.toSubscriptionList(): List<SubscriptionEntity> = (0 until
             categoryId = o.optString("categoryId").takeIf { s -> s.isNotBlank() && s != "null" },
             iconUrl = o.optString("iconUrl").takeIf { s -> s.isNotBlank() && s != "null" },
             provider = o.optString("provider", "local"),
-            sortOrder = o.optInt("sortOrder"),
-            // Absent des sauvegardes antérieures : repli sur 0, la prochaine synchro recalcule.
-            unreadCount = o.optInt("unreadCount")
+            sortOrder = o.optInt("sortOrder")
         )
     }
 }

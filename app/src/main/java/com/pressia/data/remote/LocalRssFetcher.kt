@@ -3,6 +3,7 @@ package com.pressia.data.remote
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -115,7 +116,7 @@ object LocalRssFetcher {
         // insister ne servirait à rien.
         for (attempt in 1..2) {
             try {
-                client.newCall(req).execute().use { resp ->
+                client.newCall(req).awaitResponse().use { resp ->
                     if (resp.isSuccessful) {
                         val body = resp.body ?: return@withContext LocalFeedFetch(feedId, error = "réponse vide")
                         // Taille annoncée au-delà du plafond : inutile de la télécharger.
@@ -138,6 +139,8 @@ object LocalRssFetcher {
                     error = "HTTP ${resp.code}"
                     if (resp.code != 429 && resp.code !in 500..599) return@withContext LocalFeedFetch(feedId, error = error)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
                 // Le serveur n'a **rien** répondu (DNS, connexion refusée, délai) : il n'y a pas
                 // de réponse à retenter, et une seconde tentative coûtait le délai du client

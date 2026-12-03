@@ -7,6 +7,8 @@ import com.pressia.data.readCapped
 import com.pressia.data.chunkByHtmlSize
 import com.pressia.data.toSubscriptionList
 import com.pressia.ui.imageExtension
+import com.pressia.ui.scrollBarFraction
+import com.pressia.ui.scrollBarProgress
 import com.pressia.ui.scopeEntries
 import com.pressia.ui.sessionFrom
 import com.pressia.data.movedFeedOrder
@@ -47,9 +49,9 @@ import com.pressia.data.remote.providerUsesSaved
 import com.pressia.data.remote.savedByAccount
 import com.pressia.data.remote.laterActionTarget
 import com.pressia.data.remote.cleanTitle
-import com.pressia.data.escapeLike
-import com.pressia.data.searchText
-import com.pressia.data.searchNeedsApostropheNormalization
+import com.pressia.data.ftsAll
+import com.pressia.data.ftsColumn
+import com.pressia.data.ftsTokens
 import com.pressia.data.queueRefusalIsPermanent
 import com.pressia.data.feedSurvivor
 import com.pressia.data.feedKeeper
@@ -853,7 +855,8 @@ class PressLogicTest {
         assertEquals("Cuisine", action.getJSONArray("add_tags").getJSONObject(0).getString("name"))
     }
     @Test fun `mode instapaper persiste`() {        assertTrue("instapaper_mode" in entryNames())
-        assertTrue("instapaper_web" in entryNames())
+        // Le drapeau de session web a été retiré : l'état vit dans les cookies de la WebView.
+        assertFalse("instapaper_web" in entryNames())
         // Ni clé ni jeton : la session web n'a rien à protéger dans la sauvegarde.
         assertFalse("instapaper_token" in entryNames())
         assertFalse("instapaper_client_id" in entryNames())
@@ -979,6 +982,12 @@ class PressLogicTest {
         // Deux paragraphes dans une citation restent deux blocs.
         val quoted = com.pressia.ui.articleBlocks("<blockquote><p>Un</p><p>Deux</p></blockquote>", "https://ex.com")
         assertEquals(2, quoted.size)
+        // Un sous-bloc garde **son** genre : un <h3> dans une citation reste un titre (le genre
+        // du parent ne doit pas écraser celui de la balise).
+        val titleInQuote = com.pressia.ui.articleBlocks(
+            "<blockquote><h3>Titre interne</h3><p>Texte</p></blockquote>", "https://ex.com"
+        ).filterIsInstance<com.pressia.ui.ABlock.T>().first { it.text == "Titre interne" }
+        assertEquals(com.pressia.ui.ABlock.Kind.Title3, titleInQuote.kind)
     }
     @Test fun `blocs article - genres de bloc et styles en ligne`() {
         // Le genre du bloc vient de la balise : un titre n'est pas un paragraphe, une puce porte
@@ -2001,8 +2010,9 @@ class PressLogicTest {
         payloads.forEach {
             assertEquals("markAsRead", it.action)
             assertEquals("entries", it.type)
-            assertNull(it.feedIds)
-            assertNull(it.categoryIds)
+            // Payload réduit aux identifiants : les champs « feeds »/« categories » (ignorés
+            // par Feedly) ont été retirés du modèle.
+            assertNotNull(it.entryIds)
         }
         assertEquals(ids, payloads.flatMap { it.entryIds!! })
         // Rien à marquer : aucun appel, pas un marqueur vide qui part dans le vide.
@@ -2460,25 +2470,31 @@ class PressLogicTest {
         assertEquals(null, movedFolderOrder(groups, 0, -1))
     }
 
-    @Test fun `jokers de like echappes dans la recherche`() {
-        // Une saisie est du texte, pas un motif : « 100% » ne doit pas rendre tout le contenu.
-        assertEquals("100\\%", escapeLike("100%"))
-        assertEquals("a\\_b", escapeLike("a_b"))
-        // La barre inverse est echappee en premier, sinon elle mangerait les echappements suivants.
-        assertEquals("\\\\\\%", escapeLike("\\%"))
-        assertEquals("simple", escapeLike("simple"))
+    @Test fun `recherche fts - mots, prefixes et ponctuation`() {
+        // La ponctuation separe les mots comme le tokenizer : l'apostrophe typographique et la
+        // droite donnent les memes mots, et les jokers de LIKE ne sont plus des motifs.
+        assertEquals(listOf("l", "article"), ftsTokens("l’article"))
+        assertEquals(listOf("l", "article"), ftsTokens("l'article"))
+        assertEquals(listOf("100"), ftsTokens("100%"))
+        assertEquals(listOf("a", "b"), ftsTokens("a_b"))
+        assertEquals(emptyList<String>(), ftsTokens("% %%"))
+        // Chaque mot est un prefixe, cite (un mot-cle FTS comme « or » reste un mot).
+        assertEquals("\"alpha\"* \"beta\"*", ftsAll(listOf("alpha", "beta")))
+        assertEquals("title:(\"or\"*)", ftsColumn("title", listOf("or")))
+        assertEquals("author:(\"alpha\"* \"beta\"*)", ftsColumn("author", listOf("alpha", "beta")))
     }
 
-    @Test fun `apostrophes valent pareil dans la recherche`() {
-        // Les flux emploient « ’ », le clavier « ' » : la saisie est normalisée dans le même sens
-        // que les colonnes (`REPLACE(col, '’', '''')`), sinon « l'article » ne trouve rien.
-        assertEquals("l'article", searchText("l’article"))
-        assertEquals("d'accord", searchText("d'accord"))
-        // L'échappement des jokers s'applique après la normalisation.
-        assertEquals("l'\\%article", escapeLike(searchText("l’%article")))
-        assertTrue(searchNeedsApostropheNormalization("l’article"))
-        assertTrue(searchNeedsApostropheNormalization("l'article"))
-        assertFalse(searchNeedsApostropheNormalization("article"))
+    @Test fun `curseur de defilement - part visible et avancement`() {
+        // Rien à dessiner pour une liste vide ; une liste qui tient à l'écran est pleine.
+        assertEquals(0f, scrollBarFraction(0, 0), 1e-6f)
+        assertEquals(1f, scrollBarFraction(5, 5), 1e-6f)
+        assertEquals(0.5f, scrollBarFraction(10, 5), 1e-6f)
+        // En haut : 0 ; en bas (premier visible = dernier départ possible) : 1.
+        assertEquals(0f, scrollBarProgress(0, 0, 100, 100, 10), 1e-6f)
+        assertEquals(0f, scrollBarProgress(0, 0, 100, 5, 5), 1e-6f)
+        assertEquals(1f, scrollBarProgress(90, 0, 100, 100, 10), 1e-6f)
+        // À mi-chemin de la première ligne : (0 + 0,5) / (100 - 10).
+        assertEquals(0.5f / 90f, scrollBarProgress(0, 50, 100, 100, 10), 1e-6f)
     }
 
     @Test fun `file, seul un refus explicite jette la ligne`() {

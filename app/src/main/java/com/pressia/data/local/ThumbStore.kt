@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
+import com.pressia.data.remote.awaitResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
@@ -279,7 +281,7 @@ object ThumbStore {
                 var contentType: String? = null
                 var head = ByteArray(0)
                 val decoded = http.newCall(Request.Builder().url(url).get().build())
-                    .execute().use { resp ->
+                    .awaitResponse().use { resp ->
                         if (!resp.isSuccessful) return@withContext "HTTP ${resp.code}"
                         val body = resp.body ?: return@withContext "réponse vide"
                         // Taille annoncée au-delà du plafond : inutile de la télécharger.
@@ -341,6 +343,8 @@ object ThumbStore {
                     scaled.recycle()
                 }
                 null
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 imageFailureCause(e)
             }

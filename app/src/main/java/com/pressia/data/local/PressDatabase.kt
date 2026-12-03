@@ -1,6 +1,8 @@
 package com.pressia.data.local
 
 import androidx.room.*
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -222,22 +224,23 @@ interface PressDao {
     /** Retire un seul flux (désabonnement d'un flux local). */
     @Query("DELETE FROM subscriptions WHERE id = :feedId")
     suspend fun deleteSubscription(feedId: String)
-    /** Supprime un compte : ses dossiers, ses flux et les articles correspondants. */
-    @Query("DELETE FROM articles WHERE feedId IN (SELECT id FROM subscriptions WHERE provider = :provider)")
+    /**
+     * Supprime un compte : ses dossiers, ses flux et les articles correspondants — **sauf** ceux
+     * qui sont étoilés ou dans un « Read later ». Ces marques sont des états locaux (ou d'un
+     * autre service) qu'aucune synchronisation ne rendrait : ils survivent à la déconnexion et
+     * restent des orphelins visibles dans les Favoris (voir `deleteUnsavedOrphanArticles`).
+     */
+    @Query("DELETE FROM articles WHERE feedId IN (SELECT id FROM subscriptions WHERE provider = :provider) AND starred = 0 AND laterSaved = 0")
     suspend fun clearArticlesOf(provider: String)
     /**
-     * Balaye les articles sans flux (désabonnement, compte supprimé) : sans flux ils ne sont
-     * rattachés à rien, mais polluent le flux global, les non-lus et les favoris.
+     * Supprime les articles orphelins (flux désabonné, compte supprimé) **sauf** ceux qui sont
+     * étoilés ou dans un « Read later » : ces marques sont des états locaux (ou d'un autre
+     * service) qu'aucune synchronisation ne rendrait. Les autres n'ont plus de flux, mais
+     * pollueraient le flux global et les non-lus.
+     *
      * Ne jamais appeler pendant une synchronisation (une passe peut laisser des articles
-     * transitoirement sans flux entre deux écritures) — uniquement sous verrou, sans
-     * écrivain concurrent (déconnexion après annulation).
-     */
-    @Query("DELETE FROM articles WHERE feedId NOT IN (SELECT id FROM subscriptions)")
-    suspend fun deleteOrphanArticles(): Int
-    /**
-     * Variante sûre en fin de synchronisation : les favoris (étoile PressIA ou « Read later »)
-     * d'un flux non abonné sont **conservés** — le tableau « Read later » d'un compte contient
-     * des articles de flux qu'on ne suit pas, et [deleteOrphanArticles] les emporterait.
+     * transitoirement sans flux entre deux écritures) — uniquement sous verrou, sans écrivain
+     * concurrent (déconnexion après annulation, fin de synchro).
      */
     @Query("DELETE FROM articles WHERE feedId NOT IN (SELECT id FROM subscriptions) AND starred = 0 AND laterSaved = 0")
     suspend fun deleteUnsavedOrphanArticles(): Int
@@ -585,30 +588,19 @@ interface PressDao {
     )
     suspend fun unreadDuplicates(): List<DuplicateRow>
 
-    // --- Recherche périmètre (FTS simplifié via LIKE, suffisant offline) ---
+    // --- Recherche (index FTS4, voir `article_fts`) ---
     /**
-     * Recherche bornée au périmètre demandé. **Le titre d'abord** : `withBody = 0` ne regarde que
-     * le titre (et l'auteur, court et assimilable à un titre) ; `withBody = 1` ajoute le résumé et
-     * le corps. Chercher partout par défaut ramenait trop de résultats hors sujet (« de » dans le
-     * corps d'un article quelconque) et l'utilisateur ne pouvait pas revenir au titre seul.
-     *
-     * **Paginée** (`limit`/`offset`) : l'écran charge 200 résultats puis la tranche suivante au
-     * défilement ; un `LIMIT 200` fixe laissait les résultats plus anciens inatteignables.
+     * Recherche brute construite par le dépôt : le SQL contient l'index `article_fts`, qui n'est
+     * pas une entité Room (table virtuelle externe, DDL dans la migration et le callback).
+     * `@RawQuery` évite la vérification de schéma ; les colonnes rendues sont celles d'une liste
+     * (`ARTICLE_LIST_COLUMNS`, sans les deux HTML).
      */
-    @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:feedIds)) AND (:onlyUnread = 0 OR unread = 1) AND (CASE WHEN :apostrophe = 1 THEN REPLACE(title, '’', '''') ELSE title END LIKE '%' || :q || '%' ESCAPE '\\' OR CASE WHEN :apostrophe = 1 THEN REPLACE(author, '’', '''') ELSE author END LIKE '%' || :q || '%' ESCAPE '\\' OR (:withBody = 1 AND (CASE WHEN :apostrophe = 1 THEN REPLACE(summary, '’', '''') ELSE summary END LIKE '%' || :q || '%' ESCAPE '\\' OR CASE WHEN :apostrophe = 1 THEN REPLACE(content, '’', '''') ELSE content END LIKE '%' || :q || '%' ESCAPE '\\'))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
-    suspend fun search(
-        q: String, feedId: String?, feedIds: List<String>, catEmpty: Int, withBody: Int,
-        apostrophe: Int, onlyUnread: Int, limit: Int, offset: Int
-    ): List<ArticleEntity>
-    /**
-     * Tous les identifiants non lus correspondant à la recherche, **sans pagination** : « tout
-     * marquer lu » sur les résultats ne doit pas s'arrêter aux pages déjà chargées à l'écran.
-     */
-    @Query("SELECT id FROM articles WHERE unread = 1 AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:feedIds)) AND (CASE WHEN :apostrophe = 1 THEN REPLACE(title, '’', '''') ELSE title END LIKE '%' || :q || '%' ESCAPE '\\' OR CASE WHEN :apostrophe = 1 THEN REPLACE(author, '’', '''') ELSE author END LIKE '%' || :q || '%' ESCAPE '\\' OR (:withBody = 1 AND (CASE WHEN :apostrophe = 1 THEN REPLACE(summary, '’', '''') ELSE summary END LIKE '%' || :q || '%' ESCAPE '\\' OR CASE WHEN :apostrophe = 1 THEN REPLACE(content, '’', '''') ELSE content END LIKE '%' || :q || '%' ESCAPE '\\')))")
-    suspend fun searchUnreadIds(
-        q: String, feedId: String?, feedIds: List<String>, catEmpty: Int, withBody: Int,
-        apostrophe: Int
-    ): List<String>
+    @RawQuery(observedEntities = [ArticleEntity::class])
+    suspend fun rawSearch(query: SupportSQLiteQuery): List<ArticleEntity>
+
+    /** Même requête, identifiants seuls (« tout marquer lu » sur les résultats, sans pagination). */
+    @RawQuery(observedEntities = [ArticleEntity::class])
+    suspend fun rawSearchIds(query: SupportSQLiteQuery): List<String>
 
     // --- Sync queue ---
     @Insert
@@ -682,6 +674,11 @@ interface PressDao {
     suspend fun readingYears(since: Long): List<String>
     @Query("SELECT COUNT(*) FROM reading_events WHERE openedAt BETWEEN :from AND :to")
     suspend fun readsBetween(from: Long, to: Long): Int
+    /** Rétention des statistiques : les évènements plus vieux que la borne partent (voir `pruneStats`). */
+    @Query("DELETE FROM reading_events WHERE openedAt < :cutoff")
+    suspend fun pruneReadingEvents(cutoff: Long): Int
+    @Query("DELETE FROM extract_events WHERE createdAt < :cutoff")
+    suspend fun pruneExtractEvents(cutoff: Long): Int
     /** Ouvertures agrégées par jour local (« 2026-10-01 »). */
     @Query("SELECT strftime('%Y-%m-%d', openedAt / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS c FROM reading_events WHERE openedAt BETWEEN :from AND :to GROUP BY day ORDER BY day")
     suspend fun readsPerLocalDay(from: Long, to: Long): List<LocalDayCount>
@@ -862,13 +859,55 @@ fun capArticleHtml(html: String?): String? =
  * l'application se fermait en retirant un vieux favori (« Couldn't read row 54, col 0 »). Le
  * plafond de [MAX_ARTICLE_HTML] borne la taille d'**une** ligne, pas celle d'une page.
  */
-private const val ARTICLE_LIST_COLUMNS =
+internal const val ARTICLE_LIST_COLUMNS =
     "id, feedId, title, author, url, '' AS summary, '' AS content, imageUrl, published, " +
         "unread, starred, laterSaved, fullFetched, imageCached, titleHash, readAt, feedTitle, laterProvider"
 
+/**
+ * Index de recherche FTS4, **à contenu externe** (les textes ne sont pas dupliqués : l'index
+ * renvoie le `rowid` de `articles`). Il n'est pas une entité Room (table virtuelle + triggers,
+ * DDL posé ici) ; les requêtes passent par `@RawQuery`.
+ *
+ * Les triggers sont **BEFORE** pour les mises à jour et suppressions : l'index externe a besoin
+ * des anciennes valeurs pour retirer ses termes, et la ligne de `articles` est encore celle
+ * d'avant à ce moment. Un `INSERT OR REPLACE` (upsert) ne déclenche pas le trigger de
+ * suppression : le dépôt retire donc les lignes d'index avant de réinsérer (voir `storeArticles`).
+ */
+private const val FTS_CREATE =
+    "CREATE VIRTUAL TABLE IF NOT EXISTS `article_fts` USING fts4(" +
+        "title, author, summary, content, content='articles', tokenize=unicode61)"
+
+private val FTS_TRIGGERS = listOf(
+    "CREATE TRIGGER IF NOT EXISTS `article_fts_ai` AFTER INSERT ON `articles` BEGIN " +
+        "INSERT INTO `article_fts`(docid, title, author, summary, content) " +
+        "VALUES (new.rowid, new.title, new.author, new.summary, new.content); END",
+    "CREATE TRIGGER IF NOT EXISTS `article_fts_ad` BEFORE DELETE ON `articles` BEGIN " +
+        "DELETE FROM `article_fts` WHERE docid = old.rowid; END",
+    "CREATE TRIGGER IF NOT EXISTS `article_fts_au` BEFORE UPDATE OF title, author, summary, content ON `articles` BEGIN " +
+        "DELETE FROM `article_fts` WHERE docid = old.rowid; " +
+        "INSERT INTO `article_fts`(docid, title, author, summary, content) " +
+        "VALUES (new.rowid, new.title, new.author, new.summary, new.content); END"
+)
+
+/** Installe l'index de recherche sur une base neuve (vide) ou migrée ([populate] = remplir). */
+fun createArticleFts(db: SupportSQLiteDatabase, populate: Boolean) {
+    db.execSQL(FTS_CREATE)
+    FTS_TRIGGERS.forEach { db.execSQL(it) }
+    // `rebuild` relit la table de contenu : c'est la commande prévue pour un index externe (une
+    // insertion colonne par colonne laisserait l'index croire à des valeurs propres).
+    if (populate) db.execSQL("INSERT INTO `article_fts`(article_fts) VALUES('rebuild')")
+}
+
+/** Callback de création : Room ne connaît pas `article_fts` (table virtuelle brute). */
+val ARTICLE_FTS_CALLBACK = object : RoomDatabase.Callback() {
+    override fun onCreate(db: SupportSQLiteDatabase) {
+        createArticleFts(db, populate = false)
+    }
+}
+
 @Database(
     entities = [CategoryEntity::class, SubscriptionEntity::class, ArticleEntity::class, SyncActionEntity::class, ReadingEventEntity::class, ExtractEventEntity::class],
-    version = 10, exportSchema = false
+    version = 11, exportSchema = false
 )
 abstract class PressDatabase : RoomDatabase() {
     abstract fun dao(): PressDao
@@ -994,6 +1033,17 @@ abstract class PressDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_articles_imageUrl` ON `articles` (`imageUrl`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_queue_createdAt` ON `sync_queue` (`createdAt`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_queue_kind` ON `sync_queue` (`kind`)")
+            }
+        }
+
+        /**
+         * v10 → v11 : index de recherche FTS4 (à contenu externe) sur titre, auteur, résumé et
+         * corps. La recherche `LIKE '%…%'` scannait le HTML de tous les articles ; l'index est
+         * rempli une fois ici, puis tenu par les triggers (voir `createArticleFts`).
+         */
+        val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                createArticleFts(db, populate = true)
             }
         }
     }

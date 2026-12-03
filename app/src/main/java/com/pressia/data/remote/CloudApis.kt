@@ -64,7 +64,7 @@ import java.util.concurrent.TimeUnit
     val updated: Long = 0L
 )
 @Serializable data class FeedlyReadMarkFeed(val id: String = "", val asOf: Long = 0L)
-@Serializable data class FeedlyMarkers(val action: String, val type: String, val entryIds: List<String>? = null, val feedIds: List<String>? = null, val categoryIds: List<String>? = null)
+@Serializable data class FeedlyMarkers(val action: String, val type: String, val entryIds: List<String>? = null)
 @Serializable data class FeedlyProfile(
     val id: String? = null,
     val userName: String? = null,

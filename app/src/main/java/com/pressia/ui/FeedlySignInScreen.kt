@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.pressia.BuildConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
@@ -365,7 +366,9 @@ private fun FeedlySignInView(
                      */
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val target = request.url.toString()
-                        android.util.Log.i("PressIA", "Feedly nav : ${target.replace(Regex("([?&]code=)[^&]*"), "$1<...>")}")
+                        if (BuildConfig.DEBUG) {
+                            android.util.Log.i("PressIA", "Feedly nav : ${target.replace(Regex("([?&]code=)[^&]*"), "$1<...>")}")
+                        }
                         if (target.startsWith(FEEDLY_REDIRECT_LOGIN)) {
                             val code = request.url.getQueryParameter("code")
                             if (!code.isNullOrBlank()) {
@@ -379,7 +382,9 @@ private fun FeedlySignInView(
                         return !isWebUrl(target)
                     }
                     override fun onPageFinished(view: WebView, url: String) {
-                        android.util.Log.i("PressIA", "Feedly page : ${url.replace(Regex("([?&]code=)[^&]*"), "$1<...>")}")
+                        if (BuildConfig.DEBUG) {
+                            android.util.Log.i("PressIA", "Feedly page : ${url.replace(Regex("([?&]code=)[^&]*"), "$1<...>")}")
+                        }
                         onUrl(url)
                         onLoaded()
                         // La connexion par cookie passe parfois par une redirection : on relit le bac à cookies.

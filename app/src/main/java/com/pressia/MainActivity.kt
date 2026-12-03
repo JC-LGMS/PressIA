@@ -380,8 +380,14 @@ class MainActivity : ComponentActivity() {
                 // Raccourci « Reconnecter » : la destination est la page de connexion du service
                 // du compte expiré (WebView), pas l'écran Comptes — il n'y a rien à y chercher.
                 val expiredIds by vm.expiredAccounts.collectAsState()
-                val reconnectRoute = remember(expiredIds, vm.accounts) {
-                    expiredReconnectRoute(expiredIds, vm.accounts)
+                // Le pseudo-compte Instapaper (mot de passe refusé) n'est pas une panne de la
+                // synchronisation : il n'allume pas le bandeau « Session expirée » (il reste
+                // signalé sur l'écran Comptes et à l'envoi d'un article).
+                val cloudExpired = remember(expiredIds, vm.accounts) {
+                    expiredIds.filterTo(HashSet()) { id -> vm.accounts.any { it.id == id } }
+                }
+                val reconnectRoute = remember(cloudExpired, vm.accounts) {
+                    expiredReconnectRoute(cloudExpired, vm.accounts)
                 }
                 // Un seul bandeau du début de la synchro jusqu'à la fin du message final :
                 // le show reste actif dans le scope (pas dans l'effet, sinon sa fin de
@@ -422,7 +428,7 @@ class MainActivity : ComponentActivity() {
                         }
                         // Sinon : le bandeau persistant est déjà affiché, le slot suit
                         // msg en direct.
-                    } else if (vm.expiredAccounts.value.isNotEmpty() && msg == EXPIRED_SESSION_MSG) {
+                    } else if (cloudExpired.isNotEmpty() && msg == EXPIRED_SESSION_MSG) {
                         // Session expirée : le bandeau ne se ferme plus tout seul, le raccourci
                         // « Reconnecter » reste tant qu'on n'a pas reconnecté (l'effet suivant le
                         // referme une fois le compte rétabli). Les autres messages, eux, gardent
@@ -445,8 +451,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // Reconnexion faite (plus aucun compte en 401) : le bandeau persistant se referme.
-                LaunchedEffect(expiredIds) {
-                    if (expiredIds.isEmpty() && !vm.syncing && vm.syncMsg == EXPIRED_SESSION_MSG) {
+                LaunchedEffect(cloudExpired) {
+                    if (cloudExpired.isEmpty() && !vm.syncing && vm.syncMsg == EXPIRED_SESSION_MSG) {
                         snackbarHostState.currentSnackbarData?.dismiss()
                         bannerJob = null
                         vm.syncMsg = null
@@ -456,8 +462,8 @@ class MainActivity : ComponentActivity() {
                 // n'a été reconnecté (il a pu être refermé pour ouvrir la page de connexion, ou
                 // balayé). Pendant une synchro ce sont ses étapes qui parlent, et les écrans
                 // utilitaires (connexion comprise) gardent leur place.
-                LaunchedEffect(current, expiredIds) {
-                    if (expiredIds.isNotEmpty() && !vm.syncing && vm.syncMsg == null &&
+                LaunchedEffect(current, cloudExpired) {
+                    if (cloudExpired.isNotEmpty() && !vm.syncing && vm.syncMsg == null &&
                         current !in UTILITY_ROUTES
                     ) vm.syncMsg = EXPIRED_SESSION_MSG
                 }

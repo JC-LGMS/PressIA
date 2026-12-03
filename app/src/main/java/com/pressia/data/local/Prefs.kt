@@ -256,7 +256,8 @@ class Prefs(private val ctx: Context) {
          * expiration (401/403), une reconnexion silencieuse est tentée avec les identifiants
          * simples stockés, sinon l'utilisateur est renvoyé vers l'écran Comptes.
          */
-        val INSTAPAPER_WEB = booleanPreferencesKey("instapaper_web")
+        // (Plus de préférence : l'état de la session web vit dans les cookies de la WebView et
+        // dans `EXPIRED_ACCOUNTS` — l'ancien drapeau `instapaper_web` n'était jamais relu.)
 
         /**
          * Identifiants d'articles mis en favori par une restauration de sauvegarde, rejoués à chaque
@@ -343,7 +344,7 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Str("inoreader_app_id", INOREADER_APP_ID), PrefEntry.Str("inoreader_app_key", INOREADER_APP_KEY),
             PrefEntry.Str("feedly_client_id", FEEDLY_CLIENT_ID), PrefEntry.Str("feedly_client_secret", FEEDLY_CLIENT_SECRET),
             PrefEntry.Str("instapaper_user", INSTAPAPER_USER), PrefEntry.Str("instapaper_pass", INSTAPAPER_PASS),
-            PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE), PrefEntry.Bool("instapaper_web", INSTAPAPER_WEB),
+            PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE),
             PrefEntry.Str("expired_accounts", EXPIRED_ACCOUNTS)
         )
     }

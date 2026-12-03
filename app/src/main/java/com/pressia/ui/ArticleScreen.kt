@@ -236,7 +236,8 @@ fun ArticleScreen(
                 html = res.html
                 fullMode = true
             } else {
-                html = feedHtml(fresh)
+                // `feedHtml` analyse le HTML (jusqu'à 300 Ko) : hors du fil principal.
+                html = withContext(Dispatchers.Default) { feedHtml(fresh) }
                 fullMode = false
                 // L'épingle Readability vaut pour tous les articles : un site qui refuse
                 // l'extraction la relâche, sinon elle resterait posée sans effet.
@@ -253,8 +254,15 @@ fun ArticleScreen(
         // complet (`fullFetched`) ; sinon c'est la version du flux (voir `feedHtml`) : couper le
         // mode vaut pour les réouvertures, pas seulement pour l'instant de l'appui.
         // Cache vérolé (anti-robot/paywall) : jamais affiché, repli sur la version du flux.
-        val extracted = if (a != null && a.fullFetched && com.pressia.data.readability.Readability.isUsableFull(a.content)) a.content else null
-        html = extracted ?: feedHtml(a)
+        // `isUsableFull` et `feedHtml` parsent le HTML avec Jsoup : hors du fil principal, sinon
+        // l'ouverture d'un long article saccade avant la première image.
+        val (extracted, feed) = withContext(Dispatchers.Default) {
+            val ex = if (a != null && a.fullFetched &&
+                com.pressia.data.readability.Readability.isUsableFull(a.content)
+            ) a.content else null
+            ex to (ex ?: feedHtml(a))
+        }
+        html = feed
         fullMode = extracted != null
         // Le message d'échec vaut pour l'article où il a été produit : changer d'article l'efface.
         fullIssue = null
@@ -324,8 +332,8 @@ fun ArticleScreen(
         if (fullMode || vm.readabilityOn) {
             // Version du flux : le HTML du flux quand il est déjà lisible en entier, sinon
             // l'extrait RSS (voir `feedHtml`) — sans ça, un article du flux déjà complet
-            // revenait tronqué au petit extrait.
-            val back = feedHtml(a)
+            // revenait tronqué au petit extrait. Analyse Jsoup hors du fil principal.
+            val back = withContext(Dispatchers.Default) { feedHtml(a) }
             html = back
             fullMode = false
             fullIssue = null
@@ -1774,8 +1782,12 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
                             // impose le sien (un <h3> dans une citation est un titre).
                             in ARTICLE_BLOCK_TAGS -> {
                                 flush(kind)
-                                walk(node, blockKind(node.tagName()).takeIf { it != ABlock.Kind.Body } ?: kind, st)
-                                flush(kind)
+                                // Le genre du sous-bloc s'applique à **son** texte : un <h3>
+                                // dans une citation reste un titre (les deux flush ci-dessous
+                                // publiaient sinon le titre avec le genre de la citation).
+                                val inner = blockKind(node.tagName()).takeIf { it != ABlock.Kind.Body } ?: kind
+                                walk(node, inner, st)
+                                flush(inner)
                             }
                             "strong", "b" -> walk(node, kind, st.copy(bold = true))
                             "em", "i", "cite" -> walk(node, kind, st.copy(italic = true))
@@ -2889,6 +2901,10 @@ fun YoutubePlayer(
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.mediaPlaybackRequiresUserGesture = false
+                            // Une page distante n'a pas à lire les fichiers de l'appareil (défaut
+                            // permissif avant l'API 30) : même garde que les WebView de connexion.
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
                             // Le lecteur du site (ses commandes) n'est servi qu'à un User-Agent
                             // de navigateur : la WebView le marque `wv` sinon.
                             settings.userAgentString = youtubeBrowserUserAgent()

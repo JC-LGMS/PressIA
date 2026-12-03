@@ -55,9 +55,7 @@ data class FeedResult(val added: Boolean, val message: String)
 data class FavScope(
     val set: String = "all",
     val scope: Scope = Scope(label = "Tous les articles")
-) {
-    val label: String get() = favSetLabel(set)
-}
+)
 
 /** Libellé court du jeu de favoris, pour les sélecteurs. */
 fun favSetLabel(set: String): String = when (set) {
@@ -166,8 +164,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         private set
     var searchLoading by mutableStateOf(false)
         private set
-    /** Nombre de pages de [SEARCH_PAGE] déjà chargées, et fin atteinte (dernière page incomplète). */
-    private var searchPage = 0
+    /** Dernière page atteinte (une page incomplète veut dire « fin des résultats »). */
     var searchDone by mutableStateOf(false)
         private set
     /**
@@ -176,6 +173,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     var searchEpoch by mutableStateOf(0)
         private set
+    /** Recherche en cours : une nouvelle saisie annule la précédente (pas de résultat périmé). */
+    private var searchJob: Job? = null
     /**
      * Identifiants du périmètre, dans l'ordre d'affichage : voisins du balayage de l'écran
      * article. Des identifiants, pas des articles — `SELECT *` chargeait 2000 articles complets,
@@ -440,7 +439,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                 if (step == null || feedOp) return@collect
                 // Compte unique à la session expirée : l'étape en cours ne doit pas masquer le
                 // message (ni le raccourci « Reconnecter »), qui vaut pour toute la passe.
-                syncMsg = if (accounts.size == 1 && expiredAccounts.value.isNotEmpty()) {
+                // `cloudExpired` : une session Instapaper refusée n'est pas une panne de la
+                // synchronisation des comptes — elle ne doit pas prendre le bandeau.
+                syncMsg = if (accounts.size == 1 && cloudExpired(expiredAccounts.value).isNotEmpty()) {
                     EXPIRED_SESSION_MSG
                 } else step
             }
@@ -451,7 +452,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // défiler dans le même bandeau : on garde l'annonce pour la fin de leur synchro.
         viewModelScope.launch {
             expiredAccounts.collect { expired ->
-                if (expired.isEmpty()) {
+                if (cloudExpired(expired).isEmpty()) {
                     // Session rétablie (ou compte retiré) : le message persistant s'efface.
                     if (!syncing && syncMsg == EXPIRED_SESSION_MSG) syncMsg = null
                 } else if (syncing && accounts.size == 1) {
@@ -910,7 +911,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         provider: String = com.pressia.data.LOCAL_PROVIDER,
         onCreated: (PressRepository.Folder?) -> Unit = {}
     ) = viewModelScope.launch {
-        val id = repo.createFolder(label, provider)
+        // Sous le verrou de synchro : une passe qui a déjà lu les dossiers les réécrit après
+        // coup, et le dossier créé (ou déplacé) reviendrait en arrière.
+        val id = repo.withSyncLock { repo.createFolder(label, provider) }
         refreshNow()
         onCreated(folders.firstOrNull { it.id == id })
     }
@@ -918,13 +921,13 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun renameFolder(folder: PressRepository.Folder, label: String, onDone: (Boolean) -> Unit = {}) = viewModelScope.launch {
         // `folder.id` porte le préfixe `merged:` pour un dossier fusionné : c'est ce qui permet
         // au dépôt de renommer tous ses dossiers locaux d'un coup.
-        val ok = repo.renameFolder(folder.id, label)
+        val ok = repo.withSyncLock { repo.renameFolder(folder.id, label) }
         refreshNow()
         onDone(ok)
     }
 
     fun deleteFolder(folder: PressRepository.Folder, onDone: (Boolean) -> Unit = {}) = viewModelScope.launch {
-        val ok = repo.deleteFolder(folder.id, folder.providers, folder.merged)
+        val ok = repo.withSyncLock { repo.deleteFolder(folder.id, folder.providers, folder.merged) }
         // On sort du dossier supprimé pour ne pas rester sur un écran vide.
         if (ok && (scope.categoryId == folder.id || scope.categoryId in folder.ids)) {
             switchScope(Scope(label = "Tous les articles"))
@@ -944,7 +947,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         folder: PressRepository.Folder?,
         onDone: (Boolean) -> Unit = {}
     ) = viewModelScope.launch {
-        val ok = repo.moveFeedsToFolder(listOf(feedId), folder?.id)
+        val ok = repo.withSyncLock { repo.moveFeedsToFolder(listOf(feedId), folder?.id) }
         if (!ok) {
             syncMsg = "Déplacement refusé par le compte : le flux n'a pas changé de dossier."
         }
@@ -962,7 +965,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     fun moveFolder(folder: PressRepository.Folder, delta: Int) = viewModelScope.launch {
         val from = folders.indexOfFirst { it.id == folder.id }
-        movedFolderOrder(folders.map { it.ids }, from, delta)?.let { repo.setFolderOrder(it) }
+        movedFolderOrder(folders.map { it.ids }, from, delta)?.let { order ->
+            repo.withSyncLock { repo.setFolderOrder(order) }
+        }
         refreshNow()
     }
 
@@ -974,7 +979,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun moveFeedOrder(
         feedId: String, delta: Int, categoryIds: List<String>?, visible: List<String>
     ) = viewModelScope.launch {
-        repo.moveSubscription(feedId, delta, categoryIds, visible)
+        repo.withSyncLock { repo.moveSubscription(feedId, delta, categoryIds, visible) }
         refreshNow()
     }
 
@@ -1024,6 +1029,21 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     }
 
     /**
+     * Sessions expirées qui concernent un **compte cloud** : `EXPIRED_ACCOUNTS` contient aussi
+     * le pseudo-compte `instapaper` (mot de passe refusé), qui n'empêche pas la synchro et ne
+     * doit donc pas afficher « Session expirée : reconnectez le compte ».
+     */
+    private fun cloudExpired(expired: Set<String>): Set<String> =
+        expired.filterTo(HashSet()) { id -> accounts.any { it.id == id } }
+
+    private suspend fun hasExpiredCloudAccount(): Boolean {
+        val expired = repo.expiredAccounts()
+        if (expired.isEmpty()) return false
+        val cloudIds = repo.cloudAccounts().mapTo(HashSet()) { it.id }
+        return expired.any { it in cloudIds }
+    }
+
+    /**
      * Fin commune manuel/lancement : affiche le résultat et rend le message du bandeau.
      */
     private suspend fun finishSync(n: Int): String {
@@ -1033,7 +1053,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Les échecs par compte sont avalés par la sync (les autres comptes passent quand
         // même) : si un jeton est mort, on le dit au lieu d'annoncer un succès aveugle.
         // Le bandeau y joint le raccourci « Reconnecter » (voir EXPIRED_SESSION_MSG).
-        if (repo.expiredAccounts().isNotEmpty()) return EXPIRED_SESSION_MSG
+        // Une session Instapaper refusée ne compte pas ici (voir `hasExpiredCloudAccount`).
+        if (hasExpiredCloudAccount()) return EXPIRED_SESSION_MSG
         // Un 429 quelque part dans le pipeline : la synchro n'a rien pu récupérer (ou pas
         // tout) — le dire avec le délai du serveur plutôt qu'un succès aveugle. Un compte par
         // entrée : deux comptes en échec ne doivent pas se masquer l'un l'autre.
@@ -1045,6 +1066,11 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             }
             else -> "${fails.size} comptes en échec (quota du service)"
         }
+        // Les échecs sont indexés par identifiant de compte : on les nomme avec la précision
+        // utile (« Feedly · travail ») au lieu du seul service, qui confondait deux comptes.
+        val accountsNow = repo.cloudAccounts()
+        val accountLabels = accountsNow.associate { it.id to com.pressia.data.feedAccountLabel(it.id, accountsNow) }
+        fun failureName(id: String) = accountLabels[id] ?: id
         val base = when {
             n > 0 -> "$n nouvel${if (n > 1) "aux" else ""} article${if (n > 1) "s" else ""}"
             rlMsg != null -> rlMsg
@@ -1052,14 +1078,14 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             // « Synchronisation terminée » faisait passer une passe vide pour une réussite.
             repo.accountFailures.isNotEmpty() ->
                 "Synchronisation incomplète : " + repo.accountFailures.entries.joinToString(", ") {
-                    "${it.key} (${it.value})"
+                    "${failureName(it.key)} (${it.value})"
                 }
             else -> "Synchronisation terminée"
         }
         var msg = if (rlMsg != null && n > 0) "$base. $rlMsg" else base
         if (n > 0 && repo.accountFailures.isNotEmpty()) {
             msg += " · " + repo.accountFailures.entries.joinToString(", ") {
-                "${it.key} en échec (${it.value})"
+                "${failureName(it.key)} en échec (${it.value})"
             }
         }
         // Détail des échecs (comptes) : la modale « Voir le détail » les nomme un par un.
@@ -1077,7 +1103,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Échec commun manuel/lancement : une session connue comme expirée mérite mieux
      * qu'un vague problème de connexion. */
     private suspend fun failSync(): String {
-        if (repo.expiredAccounts().isNotEmpty()) return EXPIRED_SESSION_MSG
+        if (hasExpiredCloudAccount()) return EXPIRED_SESSION_MSG
         return "Échec de synchronisation : vérifiez la connexion"
     }
 
@@ -1360,7 +1386,6 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchScope = s
         searchResults = emptyList()
         searchRan = false
-        searchPage = 0
         searchDone = false
     }
 
@@ -1373,7 +1398,6 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchScope = s
         searchResults = emptyList()
         searchRan = false
-        searchPage = 0
         searchDone = false
     }
 
@@ -1383,7 +1407,6 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchWithBody = on
         searchResults = emptyList()
         searchRan = false
-        searchPage = 0
         searchDone = false
     }
 
@@ -1392,7 +1415,17 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Vraie nouvelle recherche : l'annulation du marquage précédent ne porte plus sur ces
         // résultats (la bascule de l'œil, elle, la conserve : voir `showOnlyUnread`).
         if (undoOffer?.origin == "search") dismissUndo()
-        viewModelScope.launch { runSearchNow() }
+        launchSearch { runSearchNow(bumpEpoch = true) }
+    }
+
+    /**
+     * Une seule recherche à la fois : une nouvelle saisie (ou un « charger plus ») annule la
+     * précédente. Sans cela, une requête lente lancée avant une autre pouvait écrire ses
+     * résultats après elle : le texte affiché ne correspondait plus à la liste.
+     */
+    private fun launchSearch(block: suspend () -> Unit) {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { block() }
     }
 
     private suspend fun runSearchNow(bumpEpoch: Boolean = true) {
@@ -1401,10 +1434,16 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         if (q.length < 2) return
         searchLoading = true
         try {
-            // Nouvelle recherche : on repart de la première page ; une relecture (marquage groupé)
-            // garde les pages déjà chargées et les relit toutes.
-            if (bumpEpoch) searchPage = 0
-            searchResults = loadSearch(q)
+            if (bumpEpoch) { searchResults = emptyList(); searchDone = false }
+            // Relecture (après un marquage) : on redemande exactement la fenêtre déjà affichée,
+            // pour ne pas perdre la position. Nouvelle recherche : première page seulement.
+            val limit = if (bumpEpoch) SEARCH_PAGE else maxOf(SEARCH_PAGE, searchResults.size)
+            val rows = repo.search(
+                q, searchScope.feedId, searchScope.categoryId, searchWithBody,
+                unreadOnly = searchUnreadOnly, limit = limit, offset = 0
+            )
+            searchResults = rows
+            searchDone = rows.size < limit
             searchRan = true
             // Nouvelle recherche : la liste repart en haut. Une relecture (marquage groupé) garde
             // la position, l'utilisateur n'a pas relancé de recherche.
@@ -1414,24 +1453,13 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
     }
 
-    /** Pages déjà chargées (limite croissante) : l'ordre reste exact, sans doublon d'offset. */
-    private suspend fun loadSearch(q: String): List<ArticleEntity> {
-        val limit = (searchPage + 1) * SEARCH_PAGE
-        val rows = repo.search(
-            q, searchScope.feedId, searchScope.categoryId, searchWithBody,
-            unreadOnly = searchUnreadOnly, limit = limit
-        )
-        searchDone = rows.size < limit
-        return rows
-    }
-
     /** Œil de l'écran Recherche : ne montrer que les non-lus (relance la recherche en cours). */
     fun showOnlyUnread(on: Boolean) {
         if (searchUnreadOnly == on) return
         searchUnreadOnly = on
         // Même recherche, autre filtre : l'annulation d'un marquage sur ces résultats reste
         // visible (les articles marqués lus sortent de la liste, c'est elle qui les ramène).
-        if (searchRan) viewModelScope.launch { runSearchNow(bumpEpoch = true) }
+        if (searchRan) launchSearch { runSearchNow(bumpEpoch = true) }
     }
 
     /** Croix du champ de recherche : vide la requête (et les résultats qui allaient avec). */
@@ -1439,20 +1467,33 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchQuery = ""
         searchResults = emptyList()
         searchRan = false
-        searchPage = 0
         searchDone = false
     }
 
     /** Page suivante de résultats, au défilement en bas de l'écran Recherche. */
-    fun loadMoreSearch() = viewModelScope.launch {
+    fun loadMoreSearch() {
+        // Le garde est posé **avant** `launchSearch` : sinon un second appel au bas de liste
+        // annulerait la page en cours (et cette page serait perdue, l'offset n'ayant pas bougé).
+        if (searchLoading || searchDone || !searchRan) return
         val q = searchQuery.trim()
-        if (searchLoading || searchDone || !searchRan || q.length < 2) return@launch
-        searchLoading = true
-        try {
-            searchPage++
-            searchResults = loadSearch(q)
-        } finally {
-            searchLoading = false
+        if (q.length < 2) return
+        launchSearch {
+            searchLoading = true
+            try {
+                val rows = repo.search(
+                    q, searchScope.feedId, searchScope.categoryId, searchWithBody,
+                    unreadOnly = searchUnreadOnly, limit = SEARCH_PAGE, offset = searchResults.size
+                )
+                // Une synchronisation peut insérer un résultat en tête entre deux pages : l'offset
+                // décale alors la tranche et répète une ligne déjà chargée. Le dédoublonnage évite
+                // une clé en double dans la LazyColumn (plantage) ; un résultat sauté revient à la
+                // page suivante.
+                val known = searchResults.mapTo(HashSet()) { it.id }
+                searchResults = searchResults + rows.filter { it.id !in known }
+                searchDone = rows.size < SEARCH_PAGE
+            } finally {
+                searchLoading = false
+            }
         }
     }
 
@@ -1460,8 +1501,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * Rejoue la recherche en cours après un changement d'état lu/non-lu : les lignes affichées
      * portent leur propre état, sans cette relecture elles garderaient l'ancien.
      */
-    private suspend fun reloadSearch() {
-        if (searchRan) runSearchNow(bumpEpoch = false)
+    private fun reloadSearch() {
+        if (searchRan) launchSearch { runSearchNow(bumpEpoch = false) }
     }
 
     /**
@@ -1522,12 +1563,17 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Écran Recherche : les résultats affichés doivent retrouver leur état non lu.
         reloadSearch()
     }
-    fun loadStats(period: StatsPeriod = StatsPeriod.WEEK, year: Int = 0) = viewModelScope.launch {
-        val now = System.currentTimeMillis()
-        val first = repo.firstReadingAt()
-        val r = statsRange(period, year, now, first)
-        statsYears = repo.statsYears()
-        stats = repo.stats(r[0], r[1])
+    /** Travail stats en cours : une période choisie juste après une autre ne doit pas être écrasée. */
+    private var statsJob: Job? = null
+    fun loadStats(period: StatsPeriod = StatsPeriod.WEEK, year: Int = 0) {
+        statsJob?.cancel()
+        statsJob = viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val first = repo.firstReadingAt()
+            val r = statsRange(period, year, now, first)
+            statsYears = repo.statsYears()
+            stats = repo.stats(r[0], r[1])
+        }
     }
     /** Aucune analyse au démarrage de l'écran : le scan ne part que sur demande explicite. */
     var dupScanned by mutableStateOf(false)
@@ -1637,7 +1683,6 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun disconnectInstapaper() = viewModelScope.launch {
         prefs.set(Prefs.INSTAPAPER_USER, "")
         prefs.set(Prefs.INSTAPAPER_PASS, "")
-        prefs.set(Prefs.INSTAPAPER_WEB, false)
         repo.clearAccountExpired("instapaper")
         repo.clearAccountExpired("instapaper_web")
         try {
@@ -1703,28 +1748,21 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     suspend fun withWebSession(): Boolean {
         if (com.pressia.data.remote.InstapaperWeb.session() != null) {
-            prefs.set(Prefs.INSTAPAPER_WEB, true)
             repo.clearAccountExpired("instapaper")
             repo.clearAccountExpired("instapaper_web")
             return true
         }
         val user = prefs.data.first()[Prefs.INSTAPAPER_USER].orEmpty()
         val pass = prefs.data.first()[Prefs.INSTAPAPER_PASS].orEmpty()
-        if (user.isBlank() || pass.isEmpty()) {
-            prefs.set(Prefs.INSTAPAPER_WEB, false)
-            return false
-        }
+        if (user.isBlank() || pass.isEmpty()) return false
         // `login` lève en cas de panne réseau (pas d'alerte) et renvoie faux si refusé.
         val ok = try {
             com.pressia.data.remote.InstapaperWeb.login(user, pass)
         } catch (_: Exception) {
-            prefs.set(Prefs.INSTAPAPER_WEB, false)
             return false
         }
-        prefs.set(Prefs.INSTAPAPER_WEB, ok)
         // Refus net avec les identifiants mémorisés : c'est le mot de passe stocké qui est
-        // mauvais, donc l'alerte visible du compte (« instapaper ») est levée. Un succès efface
-        // aussi l'ancien drapeau « instapaper_web » (versions précédentes).
+        // mauvais, donc l'alerte visible du compte (« instapaper ») est levée.
         if (ok) {
             repo.clearAccountExpired("instapaper")
             repo.clearAccountExpired("instapaper_web")
@@ -1831,7 +1869,6 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         var msg = attempt()
         // Session expirée en cours de route : une reconnexion silencieuse puis un seul nouvel essai.
         if (msg == "EXPIRED") {
-            prefs.set(Prefs.INSTAPAPER_WEB, false)
             msg = if (withWebSession()) attempt() else "EXPIRED"
             if (msg == "EXPIRED") msg = "Instapaper : reconnectez le compte (Comptes)"
         }

@@ -2,6 +2,8 @@ package com.pressia.data.readability
 
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
+import com.pressia.data.remote.awaitResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -77,7 +79,7 @@ object Readability {
                 .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.5")
                 .header("Upgrade-Insecure-Requests", "1")
                 .build()
-            http.newCall(req).execute().use { r ->
+            http.newCall(req).awaitResponse().use { r ->
                 if (!r.isSuccessful) return@withContext FullResult.Failed
                 val body = r.body ?: return@withContext FullResult.Failed
                 // Taille annoncée : échouer avant de lire (une page de 200 Mo n'a pas à défiler).
@@ -111,6 +113,8 @@ object Readability {
                 }
                 FullResult.Ok(extracted)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) { FullResult.Failed }
     }
 

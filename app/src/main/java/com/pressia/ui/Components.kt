@@ -917,25 +917,31 @@ fun ColumnPositionIndicator(state: ScrollState, modifier: Modifier = Modifier) {
     }
 }
 
+/** Part visible d'une liste, pour la longueur du curseur (0..1 ; rien à dessiner à 0). */
+internal fun scrollBarFraction(totalItems: Int, visibleItems: Int): Float =
+    if (totalItems <= 0) 0f else (visibleItems.toFloat() / totalItems).coerceIn(0f, 1f)
+
+/** Avancement du premier élément visible, pour la position du curseur (0..1). */
+internal fun scrollBarProgress(
+    firstIndex: Int, firstOffset: Int, firstSize: Int, totalItems: Int, visibleItems: Int
+): Float {
+    if (visibleItems <= 0 || totalItems <= visibleItems) return 0f
+    val inside = if (firstSize > 0) (firstOffset.toFloat() / firstSize).coerceIn(0f, 1f) else 0f
+    return ((firstIndex + inside) / (totalItems - visibleItems).coerceAtLeast(1)).coerceIn(0f, 1f)
+}
+
 /** Curseur de position pour une [LazyColumn] : part visible et avancement du premier élément. */
 @Composable
 fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifier) {
     ScrollBar(
-        fraction = {
-            val info = state.layoutInfo
-            if (info.totalItemsCount <= 0) 1f
-            else info.visibleItemsInfo.size.toFloat() / info.totalItemsCount
-        },
+        fraction = { state.layoutInfo.let { scrollBarFraction(it.totalItemsCount, it.visibleItemsInfo.size) } },
         progress = {
-            val info = state.layoutInfo
-            val visible = info.visibleItemsInfo.size
-            if (visible <= 0 || info.totalItemsCount <= visible) 0f
-            else {
-                val first = info.visibleItemsInfo.first()
-                val frac = (state.firstVisibleItemScrollOffset.toFloat() /
-                    first.size.coerceAtLeast(1)).coerceIn(0f, 1f)
-                ((state.firstVisibleItemIndex + frac) /
-                    (info.totalItemsCount - visible).coerceAtLeast(1)).coerceIn(0f, 1f)
+            state.layoutInfo.let { info ->
+                val first = info.visibleItemsInfo.firstOrNull()
+                if (first == null) 0f else scrollBarProgress(
+                    state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset,
+                    first.size, info.totalItemsCount, info.visibleItemsInfo.size
+                )
             }
         },
         modifier = modifier.width(4.dp).padding(vertical = 8.dp),
@@ -948,21 +954,14 @@ fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifie
 @Composable
 fun LazyGridPositionIndicator(state: LazyGridState, modifier: Modifier = Modifier) {
     ScrollBar(
-        fraction = {
-            val info = state.layoutInfo
-            if (info.totalItemsCount <= 0) 1f
-            else info.visibleItemsInfo.size.toFloat() / info.totalItemsCount
-        },
+        fraction = { state.layoutInfo.let { scrollBarFraction(it.totalItemsCount, it.visibleItemsInfo.size) } },
         progress = {
-            val info = state.layoutInfo
-            val visible = info.visibleItemsInfo.size
-            if (visible <= 0 || info.totalItemsCount <= visible) 0f
-            else {
-                val first = info.visibleItemsInfo.first()
-                val frac = (state.firstVisibleItemScrollOffset.toFloat() /
-                    first.size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                ((state.firstVisibleItemIndex + frac) /
-                    (info.totalItemsCount - visible).coerceAtLeast(1)).coerceIn(0f, 1f)
+            state.layoutInfo.let { info ->
+                val first = info.visibleItemsInfo.firstOrNull()
+                if (first == null) 0f else scrollBarProgress(
+                    state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset,
+                    first.size.height, info.totalItemsCount, info.visibleItemsInfo.size
+                )
             }
         },
         modifier = modifier.width(4.dp).padding(vertical = 8.dp),

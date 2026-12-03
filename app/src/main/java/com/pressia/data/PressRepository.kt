@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.room.Room
 import androidx.room.withTransaction
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.pressia.BuildConfig
 import com.pressia.data.local.*
 import com.pressia.data.readability.Readability
@@ -42,6 +43,14 @@ const val SEARCH_PAGE = 200
 
 /** Taille d'une page de la liste d'articles (le bas de liste en demande une de plus). */
 const val STREAM_PAGE = 200
+
+/**
+ * Rétention des statistiques, en mois : les traces de lecture et d'extraction plus vieilles
+ * partent au fil des synchros. Sans elle, les deux tables grossissaient indéfiniment (une ligne
+ * par ouverture, à vie) et l'export « statistiques » avec elles. Trois ans couvrent largement
+ * l'historique affiché ; la remise à zéro manuelle reste plus radicale.
+ */
+const val STATS_KEEP_MONTHS = 36
 
 /**
  * Libellé des lectures rattachées à un flux qui n'existe plus (compte supprimé, désabonnement) :
@@ -874,17 +883,15 @@ class PressRepository(
         // leurs images hors-ligne (`imageCached` restant à 1, elles ne reviendraient jamais).
         val images = feedsOfAccount.flatMap { feed -> imagesOf(dao.articleHtmlSizesOfFeed(feed)) }
         // Les orphelins d'avant (flux retiré sans ses articles, résidu de passe interrompue)
-        // partent dans la même transaction : leurs images se relèvent aussi avant.
-        val orphanImages = imagesOf(dao.articleHtmlSizesOfIds(dao.orphanArticleIds(unsavedOnly = 0)))
+        // partent dans la même transaction : leurs images se relèvent aussi avant. Seuls les
+        // orphelins **non enregistrés** partent : un « Read later » d'un flux non suivi (ou une
+        // étoile locale) survit à la déconnexion d'un compte.
+        val orphanImages = imagesOf(dao.articleHtmlSizesOfIds(dao.orphanArticleIds(unsavedOnly = 1)))
         // Six écritures qui doivent aller ensemble : le registre (DataStore) est déjà vidé, donc
         // une coupure au milieu laisserait des flux et des articles qu'aucun compte ne réclame,
         // et que plus aucun nettoyage ne reprendrait.
         db.withTransaction {
             dao.clearArticlesOf(accountId)
-            // Les marques des flux encore abonnés (autre compte du même service, flux local)
-            // sont conservées : le survivant garde ses favoris. Seuls les articles dont le flux
-            // n'est plus abonné du tout perdent la provenance du service supprimé.
-            dao.clearLaterOrphans(providerBase(accountId))
             dao.moveFeeds(
                 dao.subscriptionsForCategories(
                     dao.categories().filter { it.provider == accountId }.map { it.id }
@@ -892,11 +899,17 @@ class PressRepository(
                 null
             )
             dao.clearSubscriptionsOf(accountId)
+            // Après l'effacement des abonnements : les articles dont le flux n'est plus suivi
+            // perdent la provenance de ce service (ceux d'un autre service la gardent, la
+            // colonne `laterProvider` les sépare). Placé avant, il ne voyait pas les flux qu'on
+            // vient de retirer et laissait leur « Read later » en place.
+            dao.clearLaterOrphans(providerBase(accountId))
             dao.clearCategoriesOf(accountId)
             // Puis les orphelins d'avant (flux retiré sans ses articles, résidu de passe
-            // interrompue) : sans flux, ils pollueraient sinon le global, les non-lus et
-            // les favoris alors qu'il n'y a plus de compte.
-            dao.deleteOrphanArticles()
+            // interrompue) : sans flux, ils pollueraient sinon le global et les non-lus. La
+            // variante **sûre** épargne les favoris et le « Read later » d'un flux non suivi —
+            // ceux d'un autre compte, notamment, ne doivent pas disparaître avec celui-ci.
+            dao.deleteUnsavedOrphanArticles()
         }
         // Les traces de lecture et d'extraction **restent** : elles ne servent qu'aux
         // statistiques, qui ne doivent pas repartir de zéro parce qu'un compte est supprimé
@@ -1533,29 +1546,75 @@ class PressRepository(
      * entrées) — l'interroger laissait croire à des résultats complets alors qu'elle en masquait
      * la majorité. Aucun appel réseau ici.
      *
-     * [withBody] = faux par défaut : le titre seul (voir `PressDao.search`). [limit]/[offset]
-     * découpent les résultats : l'écran Recherche en charge [SEARCH_PAGE] puis la tranche
-     * suivante au défilement.
+     * L'index FTS4 (`article_fts`) remplace le `LIKE '%…%'` qui scannait le HTML de tous les
+     * articles. La saisie donne des **préfixes de mots** (comme avant, mais par mot et non par
+     * sous-chaîne arbitraire) ; l'apostrophe typographique et la droite séparent pareillement les
+     * mots pour le tokenizer `unicode61`.
+     *
+     * [withBody] = faux par défaut : titre et auteur seuls ; [limit]/[offset] découpent les
+     * résultats en pages de [SEARCH_PAGE].
      */
     suspend fun search(
         q: String, feedId: String?, catId: String?, withBody: Boolean = false,
         unreadOnly: Boolean = false, limit: Int = SEARCH_PAGE, offset: Int = 0
     ): List<ArticleEntity> {
-        val (feedIds, catEmpty) = catScope(catId)
-        return dao.search(escapeLike(searchText(q)), feedId, feedIds, catEmpty, if (withBody) 1 else 0,
-            if (searchNeedsApostropheNormalization(q)) 1 else 0,
-            if (unreadOnly) 1 else 0, limit, offset)
+        val query = searchQuery(q, feedId, catId, withBody, unreadOnly, limit, offset, idsOnly = false)
+            ?: return emptyList()
+        return dao.rawSearch(query)
     }
 
     /** Tous les non-lus d'une recherche, sans pagination (voir « marquer tous les résultats lus »). */
     suspend fun searchUnreadIds(
         q: String, feedId: String?, catId: String?, withBody: Boolean = false
     ): List<String> {
-        val (feedIds, catEmpty) = catScope(catId)
-        return dao.searchUnreadIds(
-            escapeLike(searchText(q)), feedId, feedIds, catEmpty, if (withBody) 1 else 0,
-            if (searchNeedsApostropheNormalization(q)) 1 else 0
-        )
+        val query = searchQuery(q, feedId, catId, withBody, unreadOnly = true, 0, 0, idsOnly = true)
+            ?: return emptyList()
+        return dao.rawSearchIds(query)
+    }
+
+    /**
+     * Construit la requête de recherche (SQL brut : `article_fts` n'est pas une entité Room).
+     * Rend null quand la saisie ne contient aucun mot (ponctuation seule) : pas de `MATCH ''`.
+     */
+    private suspend fun searchQuery(
+        q: String, feedId: String?, catId: String?, withBody: Boolean,
+        unreadOnly: Boolean, limit: Int, offset: Int, idsOnly: Boolean
+    ): SimpleSQLiteQuery? {
+        val tokens = ftsTokens(q)
+        if (tokens.isEmpty()) return null
+        val (catFeeds, catEmpty) = catScope(catId)
+        val conditions = ArrayList<String>()
+        val args = ArrayList<Any?>()
+        if (feedId != null) {
+            conditions += "feedId = ?"
+            args += feedId
+        }
+        if (catEmpty == 0) {
+            conditions += "feedId IN (" + catFeeds.joinToString(",") { "?" } + ")"
+            args.addAll(catFeeds)
+        }
+        if (unreadOnly) conditions += "unread = 1"
+        if (withBody) {
+            conditions += "rowid IN (SELECT docid FROM article_fts WHERE article_fts MATCH ?)"
+            args += ftsAll(tokens)
+        } else {
+            // FTS4 n'accepte pas une parenthèse autour de deux requêtes de colonne : deux
+            // sous-requêtes réunies par OR donnent le même résultat (titre **ou** auteur).
+            conditions += "(rowid IN (SELECT docid FROM article_fts WHERE article_fts MATCH ?) OR " +
+                "rowid IN (SELECT docid FROM article_fts WHERE article_fts MATCH ?))"
+            args += ftsColumn("title", tokens)
+            args += ftsColumn("author", tokens)
+        }
+        var sql = "SELECT " + (if (idsOnly) "id" else ARTICLE_LIST_COLUMNS) +
+            " FROM articles WHERE " + conditions.joinToString(" AND ")
+        if (!idsOnly) {
+            // `id DESC` départage deux articles de même date : sans lui, deux pages successives
+            // pouvaient répéter ou sauter des lignes.
+            sql += " ORDER BY published DESC, id DESC LIMIT ? OFFSET ?"
+            args += limit
+            args += offset
+        }
+        return SimpleSQLiteQuery(sql, args.toTypedArray())
     }
 
     // ----- Actions utilisateur (optimiste + file de sync sauf en local) -----
@@ -1640,9 +1699,15 @@ class PressRepository(
         // rouvert par la réconciliation suivante.
         val bulk = bulkMarkAllReadAvailable(feedIds)
         if (excluded.isEmpty() && bulk) {
-            if (feedIds.isEmpty()) dao.markAllRead(now) else dao.markFeedsRead(feedIds, now)
-            feedIds.forEach { dao.enqueue(SyncActionEntity(articleId = "", feedId = it, kind = "markAllRead")) }
-            if (feedIds.isEmpty()) dao.enqueue(SyncActionEntity(articleId = "", kind = "markAllRead"))
+            // Sous le verrou des articles : un `storeArticles` concurrent relit les drapeaux puis
+            // réécrit la ligne entière, et annulerait ce marquage (définitif pour un flux local,
+            // qu'aucun serveur ne rétablit).
+            articlesMutex.withLock {
+                if (feedIds.isEmpty()) dao.markAllRead(now) else dao.markFeedsRead(feedIds, now)
+                feedIds.forEach { dao.enqueue(SyncActionEntity(articleId = "", feedId = it, kind = "markAllRead")) }
+                if (feedIds.isEmpty()) dao.enqueue(SyncActionEntity(articleId = "", kind = "markAllRead"))
+            }
+            // Hors du verrou : la poussée fait du réseau.
             pushQueue()
             return@withContext
         }
@@ -1672,15 +1737,21 @@ class PressRepository(
     suspend fun markArticlesRead(ids: List<String>) = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext
         val now = System.currentTimeMillis()
-        ids.chunked(500).forEach { dao.markIdsRead(it, now) }
-        if (cloudAccounts().isNotEmpty()) {
-            val rows = ids.chunked(500).flatMap { chunk ->
-                val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
-                chunk.map { SyncActionEntity(articleId = it, feedId = feeds[it].orEmpty(), kind = "read") }
+        // Mise à jour et mise en file sous le verrou des articles : `storeArticles` lit les
+        // drapeaux puis remplace la ligne entière, et un marquage glissé entre les deux serait
+        // perdu (irréparable pour un flux local). La poussée reste dehors : elle fait du réseau.
+        val rows = articlesMutex.withLock {
+            ids.chunked(500).forEach { dao.markIdsRead(it, now) }
+            if (cloudAccounts().isEmpty()) 0 else {
+                val actions = ids.chunked(500).flatMap { chunk ->
+                    val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
+                    chunk.map { SyncActionEntity(articleId = it, feedId = feeds[it].orEmpty(), kind = "read") }
+                }
+                dao.enqueueAll(actions)
+                actions.size
             }
-            dao.enqueueAll(rows)
-            pushWithProgress(rows.size)
         }
+        if (rows > 0) pushWithProgress(rows)
     }
     /**
      * Inverse de [markArticlesRead] (bouton « Annuler » après un marquage groupé) : les
@@ -1689,15 +1760,19 @@ class PressRepository(
      */
     suspend fun markArticlesUnread(ids: List<String>) = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext
-        ids.chunked(500).forEach { dao.markIdsUnread(it) }
-        if (cloudAccounts().isNotEmpty()) {
-            val rows = ids.chunked(500).flatMap { chunk ->
-                val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
-                chunk.map { SyncActionEntity(articleId = it, feedId = feeds[it].orEmpty(), kind = "unread") }
+        // Même verrou que [markArticlesRead] (voir sa remarque).
+        val rows = articlesMutex.withLock {
+            ids.chunked(500).forEach { dao.markIdsUnread(it) }
+            if (cloudAccounts().isEmpty()) 0 else {
+                val actions = ids.chunked(500).flatMap { chunk ->
+                    val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
+                    chunk.map { SyncActionEntity(articleId = it, feedId = feeds[it].orEmpty(), kind = "unread") }
+                }
+                dao.enqueueAll(actions)
+                actions.size
             }
-            dao.enqueueAll(rows)
-            pushWithProgress(rows.size)
         }
+        if (rows > 0) pushWithProgress(rows)
     }
     /**
      * Pousse la file en publiant l'avancement dans [bulkProgress] à partir de [PUSH_BAR_MIN]
@@ -1902,9 +1977,11 @@ class PressRepository(
     }
 
     /**
-     * Comptes dont la synchronisation a **échoué** à la dernière passe (libellé → cause
-     * courte) : un délai dépassé, une erreur DNS ou un HTTP 500 sur un compte comptait zéro
+     * Comptes dont la synchronisation a **échoué** à la dernière passe (identifiant de compte →
+     * cause courte) : un délai dépassé, une erreur DNS ou un HTTP 500 sur un compte comptait zéro
      * article, et la synchro annonçait « Synchronisation terminée » comme si tout était passé.
+     * La clé est l'**identifiant** et non le libellé : deux comptes du même service se
+     * masquaient l'un l'autre.
      */
     private val failuresByAccount = java.util.concurrent.ConcurrentHashMap<String, String>()
     val accountFailures: Map<String, String> get() = failuresByAccount.toMap()
@@ -2071,18 +2148,23 @@ class PressRepository(
             // Comptes cloud en parallèle : chacun a son jeton et ses propres dossiers, et les
             // écritures concurrentes sont sérialisées par Room. Sur un flux précis, seul le
             // compte qui le détient est interrogé.
-            val cloudAdded = cloudAccounts()
+            val accounts = cloudAccounts()
+            // Libellé **du compte** (et non du service) : deux comptes Feedly doivent rester
+            // distinguables dans l'avancement comme dans le rapport d'échec.
+            val labels = accounts.associate { it.id to feedAccountLabel(it.id, accounts) }
+            val cloudAdded = accounts
                 .filter { owner == null || sameAccount(owner, it.id) }
                 .map { account ->
                     async {
-                        onSource?.invoke(account.label)
+                        val label = labels[account.id] ?: account.label
+                        onSource?.invoke(label)
                         // Avancement de la réception par flux (découverte d'un flux jamais
                         // approvisionné, puis rattrapage des flux en retard) : c'est la partie
                         // longue d'un compte, et sans compteur le bandeau semble figé. Le pas est
                         // celui du compte ; plusieurs comptes en parallèle partagent le bandeau,
                         // comme l'étape elle-même.
                         val step: (Int, Int) -> Unit = { d, t ->
-                            syncStep.value = "Réception des articles… (${account.label}, flux $d/$t)"
+                            syncStep.value = "Réception des articles… ($label, flux $d/$t)"
                         }
                         runCatching { syncAccount(account, feedId, max, step) }
                             .onFailure {
@@ -2091,7 +2173,9 @@ class PressRepository(
                                 // d'articles après une déconnexion, verrou jamais rendu).
                                 if (it is CancellationException) throw it
                                 noteRateLimit(it, account.label)
-                                failuresByAccount[account.label] = syncFailureCause(it)
+                                // Clé = identifiant du compte : le libellé du service seul
+                                // faisait écraser l'échec d'un compte Feedly par l'autre.
+                                failuresByAccount[account.id] = syncFailureCause(it)
                                 android.util.Log.e("PressIA", "sync ${account.id} failed", it)
                             }
                             .getOrDefault(0)
@@ -2419,6 +2503,10 @@ class PressRepository(
             if (failuresByAccount.isEmpty()) {
                 prefs.set(Prefs.LAST_SYNC_AT, System.currentTimeMillis())
             }
+            // Même copie automatique qu'en fin de pipeline : une première connexion est longue,
+            // et une application tuée avant le prochain passage en arrière-plan laisserait la
+            // sauvegarde Google avec une copie vide.
+            writeAutoBackup()
             completed
             } finally {
                 // Voir syncPipeline : aucune étape ne doit survivre à la passe.
@@ -2733,6 +2821,17 @@ class PressRepository(
                         .getOrNull().also { msCounts = System.currentTimeMillis() - s }
                 }
                 page = dPage.await(); cats = dCats.await(); subs = dSubs.await(); rawCounts = dCounts.await()
+            }
+            // Sécurité : une liste d'abonnements **vide** alors que l'appareil en connaît pour ce
+            // compte n'est pas un désabonnement, c'est une réponse douteuse (panne, réponse JSON
+            // sans le champ, liste partielle). La passe est refusée : sans ce garde-fou, la
+            // réconciliation des flux « disparus » supprimait tous les articles, étoiles et
+            // « Read later » du compte. Pour vider réellement un compte, on le déconnecte.
+            val knownSubs = dao.subscriptions().count { sameAccount(it.provider, account.id) }
+            if (subs.isEmpty() && knownSubs > 0) {
+                throw IllegalStateException(
+                    "abonnements vides côté service alors que $knownSubs sont connus — passe refusée"
+                )
             }
             var added = storeArticles(page.articles, keepReadBeforeMs = cutoffFor(p.id))
             val subIds = subs.map { it.id }.toSet()
@@ -3057,6 +3156,14 @@ class PressRepository(
                 val dSubs = async { p.subscriptions(account.token).map { it.copy(provider = account.id) } }
                 dCats.await() to dSubs.await()
             }
+            // Même garde que `syncAccount` : une réponse vide alors que des abonnements sont
+            // connus est refusée (une coupure laissait sinon la base et les articles partir).
+            val knownSubs = dao.subscriptions().count { sameAccount(it.provider, account.id) }
+            if (subs.isEmpty() && knownSubs > 0) {
+                throw IllegalStateException(
+                    "abonnements vides côté service alors que $knownSubs sont connus — passe refusée"
+                )
+            }
             replaceCategories(account.id, cats)
             val ranks = dao.subscriptions().associate { it.id to it.sortOrder }
             // Effacement et réinsertion dans une seule transaction : un processus tué entre
@@ -3105,12 +3212,35 @@ class PressRepository(
             added += a; seen += s; authFailed = f
         } else {
             val folders = subs.mapNotNull { s -> s.categoryId?.let { s.id to it } }.toMap()
-            feeds.forEachIndexed { i, feedId ->
-                if (seen >= backfillSafetyCap) return@forEachIndexed
-                val base = seen
-                val (a, s, f) = healFeed(account, feedId, folders[feedId], counts, keep, cutoff, progress(base, i + 1, feeds.size), allowFallback, newerThan)
-                added += a; seen += s; authFailed = authFailed || f
+            // Parallèle borné (3), comme le rattrapage de `provisionHistory` : un flux lent ne
+            // retarde plus tous les suivants — sur 200 abonnements, la première connexion
+            // passait d'un temps linéaire à celui des trois flux les plus lents par vague.
+            // Les compteurs de quota deviennent concurrents et les totaux passent par des
+            // atomes ; le plafond de sécurité est approximatif (il ne coupe plus au flux exact).
+            val quota = java.util.concurrent.ConcurrentHashMap(counts)
+            val gate = Semaphore(3)
+            val seenTotal = AtomicInteger(0)
+            val authDown = java.util.concurrent.atomic.AtomicBoolean(false)
+            val addedMutex = Mutex()
+            coroutineScope {
+                feeds.mapIndexed { i, feedId ->
+                    async {
+                        if (seenTotal.get() >= backfillSafetyCap) return@async
+                        val base = seenTotal.get()
+                        gate.withPermit {
+                            val (a, s, f) = healFeed(
+                                account, feedId, folders[feedId], quota, keep, cutoff,
+                                progress(base, i + 1, feeds.size), allowFallback, newerThan
+                            )
+                            addedMutex.withLock { added += a }
+                            seenTotal.addAndGet(s)
+                            if (f) authDown.set(true)
+                        }
+                    }
+                }.awaitAll()
             }
+            seen = seenTotal.get()
+            authFailed = authDown.get()
         }
         android.util.Log.i("PressIA", "backfill ${account.id}: $added articles, $seen lus")
         // Pas d'alerte si tout a parlé, sauf si une page a justement calé en 401/403.
@@ -3369,7 +3499,22 @@ class PressRepository(
             mergeIncomingArticle(a, prev[a.id], keepRead, keepReadBeforeMs, pending)
         }
         val fresh = merged.count { it.id !in known }
-        dao.upsertArticles(merged)
+        // `upsertArticles` est un INSERT OR REPLACE : il ne déclenche pas le trigger de
+        // suppression de l'index FTS (les termes de l'ancienne version resteraient, et le rowid
+        // pouvait être réutilisé). On retire donc d'abord les lignes d'index des identifiants
+        // réinsérés — les anciennes valeurs sont encore dans `articles` — puis on remplace, le
+        // trigger d'insertion réindexant les nouvelles.
+        db.withTransaction {
+            merged.map { it.id }.chunked(500).forEach { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                db.openHelper.writableDatabase.execSQL(
+                    "DELETE FROM article_fts WHERE docid IN " +
+                        "(SELECT rowid FROM articles WHERE id IN ($placeholders))",
+                    chunk.toTypedArray()
+                )
+            }
+            dao.upsertArticles(merged)
+        }
         return fresh
     }
 
@@ -3575,6 +3720,13 @@ class PressRepository(
         // Pas de `gcThumbs` ici : les deux appelants (fin de `syncDown`, fin de `initialSync`)
         // le font eux-mêmes, une seule fois — le faire ici listait le dossier des miniatures
         // deux fois de suite quand la taille avait supprimé quelque chose.
+        // Rétention des statistiques : deux tables qui ne faisaient que grossir (une ligne par
+        // ouverture et par extraction), et l'export les emportait en entier.
+        val statsCutoff = historyCutoffMs(System.currentTimeMillis(), STATS_KEEP_MONTHS)
+        if (statsCutoff > 0L) {
+            dao.pruneReadingEvents(statsCutoff)
+            dao.pruneExtractEvents(statsCutoff)
+        }
         return gone.distinct()
     }
 
@@ -3614,6 +3766,9 @@ class PressRepository(
         runCatching {
             db.openHelper.writableDatabase.execSQL("VACUUM")
             db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            // VACUUM peut renuméroter les rowid d'une table sans clé INTEGER : l'index FTS4
+            // (docid = rowid) serait alors décalé. On le reconstruit depuis la table de contenu.
+            db.openHelper.writableDatabase.execSQL("INSERT INTO article_fts(article_fts) VALUES('rebuild')")
         }.onFailure { android.util.Log.w("PressIA", "VACUUM impossible : ${it.message}") }
     }
 
@@ -4067,13 +4222,16 @@ class PressRepository(
         val subs = dao.subscriptions()
         if (subs.isEmpty()) return 0
         val data = prefs.data.first()
-        val due = faviconsDue(
-            lastAt = data[Prefs.FAVICONS_AT] ?: 0L,
-            now = System.currentTimeMillis(),
-            previousIds = parseFaviconFeedIds(data[Prefs.FAVICONS_FEEDS]),
-            currentIds = subs.map { it.id }.toSet(),
-            missing = missingFaviconCount(subs, data)
-        )
+        val lastAt = data[Prefs.FAVICONS_AT] ?: 0L
+        val now = System.currentTimeMillis()
+        val previousIds = parseFaviconFeedIds(data[Prefs.FAVICONS_FEEDS])
+        val currentIds = subs.map { it.id }.toSet()
+        // Le compte des icônes manquantes ouvre un snapshot du cache disque **par abonnement** :
+        // il n'est calculé que dans le dernier cas (passe mensuelle non due, aucun nouveau flux,
+        // délai de nouvelle tentative atteint). Avant, il l'était à chaque synchronisation.
+        val due = faviconsDue(lastAt, now, previousIds, currentIds, missing = 0) ||
+            (lastAt > 0L && now - lastAt >= FAVICONS_RETRY_MS &&
+                missingFaviconCount(subs, data) > 0)
         if (!due) return 0
         syncStep.value = "Récupération des favicons…"
         val n = syncFavicons()
@@ -4393,10 +4551,11 @@ class PressRepository(
     suspend fun addLocalFeed(url: String, folderId: String? = null): FeedAdd = withContext(Dispatchers.IO) {
         val link = sanitizeFeedUrl(url)
         if (link.isEmpty() || !isSupportedFeedUrl(link)) return@withContext FeedAdd.InvalidUrl
-        // Même adresse écrite autrement (http/https, barre finale) = même flux : ne rien
-        // toucher, ni le dossier, ni les articles déjà reçus.
+        // Même adresse écrite autrement (http/https, barre finale) = même flux — **quel que soit
+        // le compte qui le suit déjà** : ajouté en local, il créerait une seconde ligne et
+        // afficherait chaque article deux fois. Ne rien toucher, ni dossier ni articles reçus.
         val key = feedUrlKey(link)
-        if (dao.subscriptions().any { isLocalProvider(it.provider) && feedUrlKey(it.id) == key }) {
+        if (dao.subscriptions().any { feedUrlKey(it.id) == key }) {
             return@withContext FeedAdd.AlreadyExists
         }
         dao.upsertSubscriptions(
@@ -4920,25 +5079,24 @@ fun fmtDuration(sec: Int): String {
 }
 
 /**
- * Échappe les jokers de `LIKE` d'une saisie de recherche : sans cela un `%` tapé par
- * l'utilisateur rendait tout le contenu (`_` un caractère quelconque). L'échappement vit dans
- * [PressDao.search] (`ESCAPE '\'`) ; la barre inverse doit donc être échappée en premier.
+ * Mots d'une saisie pour l'index FTS4 : lettres et chiffres seulement, en minuscules, dans
+ * l'ordre et sans doublon. La ponctuation sépare les mots comme le tokenizer `unicode61` :
+ * « l'article » et « l’article » donnent les mêmes mots, et `%` / `_` ne sont plus des jokers.
  */
-/**
- * Recherche : l'apostrophe typographique (`’`, celle des flux) et la droite (`'`, celle du
- * clavier) doivent se valoir — sinon « l'article » ne trouve pas « l’article ». Les colonnes sont
- * normalisées de la même façon dans les requêtes (`REPLACE(col, '’', '''')`).
- */
-fun searchText(q: String): String = q.replace('’', '\'')
+fun ftsTokens(q: String): List<String> =
+    Regex("[\\p{L}\\p{N}]+").findAll(q.lowercase()).map { it.value }.distinct().toList()
+
+/** Expression `MATCH` sur toutes les colonnes : chaque mot en préfixe, tous présents (ET). */
+fun ftsAll(tokens: List<String>): String =
+    tokens.joinToString(" ") { "\"$it\"*" }
 
 /**
- * La normalisation SQL des colonnes (`REPLACE(col, '’', '''')`) ne sert que si la saisie contient
- * une apostrophe ; sinon elle recopiait tout le `content` à chaque recherche « inclure le texte ».
+ * Expression `MATCH` limitée à une colonne (titre ou auteur) : tous les mots doivent y figurer.
+ * Un mot est mis entre guillemets, sinon un mot-clé FTS (`OR`, `NOT`…) serait pris pour un
+ * opérateur.
  */
-fun searchNeedsApostropheNormalization(q: String): Boolean = q.contains('\'') || q.contains('’')
-
-fun escapeLike(q: String): String =
-    q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+fun ftsColumn(column: String, tokens: List<String>): String =
+    if (tokens.isEmpty()) "" else "$column:(" + tokens.joinToString(" ") { "\"$it\"*" } + ")"
 
 fun buildDatabase(ctx: Context): PressDatabase =
     Room.databaseBuilder(ctx, PressDatabase::class.java, "pressia.db")
@@ -4946,6 +5104,8 @@ fun buildDatabase(ctx: Context): PressDatabase =
             PressDatabase.MIGRATION_1_2, PressDatabase.MIGRATION_2_3,
             PressDatabase.MIGRATION_3_4, PressDatabase.MIGRATION_4_5, PressDatabase.MIGRATION_5_6,
             PressDatabase.MIGRATION_6_7, PressDatabase.MIGRATION_7_8, PressDatabase.MIGRATION_8_9,
-            PressDatabase.MIGRATION_9_10
+            PressDatabase.MIGRATION_9_10, PressDatabase.MIGRATION_10_11
         )
+        // Table virtuelle FTS4 + triggers : Room ne les connaît pas (voir `createArticleFts`).
+        .addCallback(com.pressia.data.local.ARTICLE_FTS_CALLBACK)
         .build()

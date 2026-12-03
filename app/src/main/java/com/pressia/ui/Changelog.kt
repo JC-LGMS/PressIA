@@ -46,6 +46,40 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.35",
+        listOf(
+            ChangelogItem(
+                "2026-12-03",
+                "Fiabilité : recherche, synchronisation et marquages",
+                "- Recherche : index FTS4 (titre, auteur, résumé, corps) à la place d'un `LIKE` " +
+                    "qui relisait le HTML de tous les articles ; les résultats arrivent par pages " +
+                    "de 200, et une nouvelle saisie annule la recherche précédente.\n\n" +
+                "- Synchronisation : une réponse d'abonnements **vide** alors que l'appareil en " +
+                    "connaît est refusée, au lieu de supprimer tous les articles, étoiles et " +
+                    "« Read later » du compte. Les échecs sont nommés par compte (deux comptes du " +
+                    "même service ne se confondent plus), et la première connexion est plus " +
+                    "rapide (rattrapage de trois flux à la fois).\n\n" +
+                "- Lu/non-lu : les marquages groupés ne se perdent plus si une synchronisation " +
+                    "les croise ; déconnecter un compte conserve les favoris locaux des flux " +
+                    "encore suivis (et le « Read later » d'un autre service sur un flux partagé).\n\n" +
+                "- Dossiers et imports de sauvegarde passent sous le verrou de synchronisation : " +
+                    "plus de dossier créé puis réécrit par une passe en cours.\n\n" +
+                "- Réseau : télécharger une image, un flux local ou une page s'arrête net quand " +
+                    "l'opération est annulée (20 à 90 s de verrou retenu auparavant).\n\n" +
+                "- Article : le HTML est analysé hors du fil principal (ouverture plus fluide), " +
+                    "le lecteur YouTube n'a plus accès aux fichiers de l'appareil, et un titre " +
+                    "imbriqué dans une citation garde son format.\n\n" +
+                "- Statistiques : les traces de plus de trois ans partent au fil des synchros.\n\n" +
+                "- Favicons : le compte des icônes manquantes n'est plus calculé à chaque " +
+                    "synchronisation. Retraits au passage : un drapeau de session Instapaper " +
+                    "jamais relu, un compteur de non-lus exporté pour rien, des champs de " +
+                    "marqueurs Feedly ignorés par le service, et deux journaux de connexion " +
+                    "Feedly qui parlaient encore en release.",
+                time = "01:00"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.34",
         listOf(
             ChangelogItem(
@@ -2084,22 +2118,14 @@ fun ChangelogScreen() {
 @Composable
 private fun ChangelogScrollBar(state: LazyListState, modifier: Modifier = Modifier) {
     ScrollBar(
-        fraction = {
-            val info = state.layoutInfo
-            if (info.totalItemsCount <= 0) 0f
-            else info.visibleItemsInfo.size.toFloat() / info.totalItemsCount
-        },
+        fraction = { state.layoutInfo.let { scrollBarFraction(it.totalItemsCount, it.visibleItemsInfo.size) } },
         progress = {
-            val info = state.layoutInfo
-            val visible = info.visibleItemsInfo
-            if (visible.isEmpty() || info.totalItemsCount <= visible.size) 0f else {
-                val first = visible.first()
-                // Index du premier élément visible, plus la part déjà défilée dedans.
-                val inside = if (first.size > 0) {
-                    (state.firstVisibleItemScrollOffset.toFloat() / first.size).coerceIn(0f, 1f)
-                } else 0f
-                val maxStart = (info.totalItemsCount - visible.size).coerceAtLeast(1)
-                ((first.index + inside) / maxStart).coerceIn(0f, 1f)
+            state.layoutInfo.let { info ->
+                val first = info.visibleItemsInfo.firstOrNull()
+                if (first == null) 0f else scrollBarProgress(
+                    first.index, state.firstVisibleItemScrollOffset,
+                    first.size, info.totalItemsCount, info.visibleItemsInfo.size
+                )
             }
         },
         modifier = modifier,

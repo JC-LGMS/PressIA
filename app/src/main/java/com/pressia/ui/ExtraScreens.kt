@@ -1556,10 +1556,13 @@ fun BackupScreen(vm: PressVM) {
                 }?.toString(Charsets.UTF_8)
                     ?: throw Exception("fichier illisible ou plus de 20 Mo")
                 // Import **non annulable** : quitter l'écran au milieu laissait une restauration
-                // à moitié appliquée (réglages posés, comptes non). Le point de comparaison du
-                // rappel est pris dans le même bloc.
+                // à moitié appliquée (réglages posés, comptes non). Sous le verrou de synchro,
+                // comme les autres écritures de masse : une passe en cours relit les abonnements
+                // et les articles, et écraserait l'état restauré.
                 val r = withContext(NonCancellable) {
-                    vm.repo.importJson(json, importSel, importReplace).also { vm.repo.markBackupPoint() }
+                    vm.repo.withSyncLock {
+                        vm.repo.importJson(json, importSel, importReplace).also { vm.repo.markBackupPoint() }
+                    }
                 }
                 backupMsg = "Restauration terminée : ${r.prefs} option(s), ${r.accounts} élément(s) de compte, " +
                     "${r.stats} statistique(s), ${r.read} favori(s)."
@@ -1618,8 +1621,8 @@ fun BackupScreen(vm: PressVM) {
                     com.pressia.data.remote.LocalRssFetcher.decodeFeed(bytes, null)
                 }
                 // Comme l'import JSON : une annulation au milieu ne doit pas laisser la moitié
-                // des flux et dossiers écrits.
-                val r = withContext(NonCancellable) { vm.repo.importOpml(xml) }
+                // des flux et dossiers écrits, ni croiser une passe de synchronisation.
+                val r = withContext(NonCancellable) { vm.repo.withSyncLock { vm.repo.importOpml(xml) } }
                 backupMsg = "OPML : ${r.added} flux ajouté(s), ${r.folders} dossier(s) créé(s)" +
                     (if (r.existing > 0) ", ${r.existing} déjà abonné(s)" else "") +
                     (if (r.invalid > 0) ", ${r.invalid} refusé(s)" else "") + "."
