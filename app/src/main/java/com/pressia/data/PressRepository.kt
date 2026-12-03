@@ -52,6 +52,9 @@ const val STREAM_PAGE = 200
  */
 const val STATS_KEEP_MONTHS = 36
 
+/** Nombre d'images lancées ensemble par la passe images (voir `syncImagesLocked`). */
+private const val IMAGE_BATCH = 200
+
 /**
  * Libellé des lectures rattachées à un flux qui n'existe plus (compte supprimé, désabonnement) :
  * leurs traces sont conservées pour que les statistiques ne repartent pas de zéro, et l'écran
@@ -2351,31 +2354,38 @@ class PressRepository(
         // Dernier affichage publié (horloge monotone) : les 6 téléchargements parallèles
         // partagent ce garde-fou via compareAndSet, sans verrou.
         val lastPublish = AtomicLong(0L)
-        val done = coroutineScope {
-            work.map { (url, isThumb) ->
-                async {
-                    val reason = permits.withPermit {
-                        if (isThumb) ThumbStore.fetch(ctx, url, maxW, maxH)
-                        // Image du corps déjà présente en local (miniature d'un autre article,
-                        // image partagée) : rien à demander.
-                        else if (ThumbStore.cachedFile(ctx, url) != null) null
-                        else prefetchImage(url)
-                    }
-                    if (onProgress != null) {
-                        val n = doneCount.incrementAndGet()
-                        if (n == total) {
-                            onProgress(n, total)
-                        } else {
-                            val now = android.os.SystemClock.uptimeMillis()
-                            val prev = lastPublish.get()
-                            if (now - prev >= 200 && lastPublish.compareAndSet(prev, now)) {
+        val done = ArrayList<String?>(work.size)
+        // Téléchargement **par paquets** : la liste `work` peut porter plusieurs milliers
+        // d'adresses (première synchro d'un gros compte), et un `async` par URL lançait autant de
+        // coroutines que d'images avant d'attendre la première — le `Semaphore(6)` borne le
+        // réseau, pas la mémoire. Les paquets gardent l'ordre de priorité de `work`.
+        work.chunked(IMAGE_BATCH).forEach { batch ->
+            done += coroutineScope {
+                batch.map { (url, isThumb) ->
+                    async {
+                        val reason = permits.withPermit {
+                            if (isThumb) ThumbStore.fetch(ctx, url, maxW, maxH)
+                            // Image du corps déjà présente en local (miniature d'un autre article,
+                            // image partagée) : rien à demander.
+                            else if (ThumbStore.cachedFile(ctx, url) != null) null
+                            else prefetchImage(url)
+                        }
+                        if (onProgress != null) {
+                            val n = doneCount.incrementAndGet()
+                            if (n == total) {
                                 onProgress(n, total)
+                            } else {
+                                val now = android.os.SystemClock.uptimeMillis()
+                                val prev = lastPublish.get()
+                                if (now - prev >= 200 && lastPublish.compareAndSet(prev, now)) {
+                                    onProgress(n, total)
+                                }
                             }
                         }
+                        reason
                     }
-                    reason
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
         }
         onProgress?.invoke(doneCount.get().coerceAtMost(total), total)
         // Marquage groupé, article par article : un article dont une seule image manque reste

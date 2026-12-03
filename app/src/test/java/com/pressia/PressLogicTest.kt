@@ -2723,4 +2723,52 @@ class PressLogicTest {
         // La chaîne « null » d'anciennes versions vaut absence de dossier.
         assertNull(subs[1].categoryId)
     }
+
+    @Test fun `fusion d'un article resynchronise - extraction, lecture en file, fenetre d'auto-lecture`() {
+        val published = 1_700_000_000_000L
+        val prev = com.pressia.data.local.ArticleFlags(
+            id = "a1", starred = false, laterSaved = false, imageCached = true,
+            unread = false, readAt = 1_000L, fullFetched = true,
+            content = "<p>corps extrait</p>"
+        )
+        val incoming = com.pressia.data.local.ArticleEntity(
+            id = "a1", feedId = "f1", title = "T1", content = "<p>petit extrait</p>",
+            published = published, unread = true
+        )
+
+        // Le service ne renvoie que l'extrait : l'extraction Readability survit, sinon elle
+        // serait à refaire à chaque synchronisation.
+        val kept = mergeIncomingArticle(incoming, prev, keepRead = false)
+        assertTrue(kept.fullFetched)
+        assertEquals("<p>corps extrait</p>", kept.content)
+
+        // Une lecture encore dans la file montante n'est pas défaite par la descente.
+        val queued = mergeIncomingArticle(incoming, prev, keepRead = false, pendingReads = setOf("a1"))
+        assertFalse(queued.unread)
+        assertEquals(1_000L, queued.readAt)
+
+        // Hors file, l'état du serveur fait foi : l'article est rouvert.
+        assertTrue(kept.unread)
+        assertNull(kept.readAt)
+
+        // Au-delà de la fenêtre d'auto-lecture du service (article plus vieux que la borne), le
+        // « lu » distant ne prouve plus une lecture : l'état local reste.
+        val old = mergeIncomingArticle(
+            incoming, prev, keepRead = false, keepReadBeforeMs = published + 1
+        )
+        assertFalse(old.unread)
+        assertEquals(1_000L, old.readAt)
+    }
+
+    @Test fun `un HTML d'article trop imbrique ne fait pas deborder la pile`() {
+        // Un flux hostile peut livrer 20 000 <span> imbriques dans un paragraphe, sous le plafond
+        // de 300 000 caractères. Avant MAX_NEST, `walk`/`inlineText` récursaient jusqu'au
+        // StackOverflowError — une Error que le catch de `articleBlocks` n'attrape pas : l'app se
+        // fermait à l'ouverture de l'article.
+        val depth = 20_000
+        val html = "<p>" + "<span>".repeat(depth) + "texte final" + "</span>".repeat(depth) + "</p>"
+        val blocks = com.pressia.ui.articleBlocks(html, "https://ex.com")
+        assertTrue(blocks.isNotEmpty())
+        assertTrue(blocks.joinToString(" ") { it.toString() }.contains("texte final"))
+    }
 }

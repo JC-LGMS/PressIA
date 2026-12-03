@@ -1,0 +1,460 @@
+@file:OptIn(coil.annotation.ExperimentalCoilApi::class)
+
+package com.pressia.ui
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import kotlin.math.roundToInt
+import com.pressia.data.FailedImage
+import com.pressia.data.FeedSort
+import com.pressia.data.MAX_BACKUP_BYTES
+import com.pressia.data.MAX_OPML_BYTES
+import com.pressia.data.Sections
+import com.pressia.data.StatsPeriod
+import com.pressia.data.dayLabelShort
+import com.pressia.data.exportJson
+import com.pressia.data.fmtDuration
+import com.pressia.data.importJson
+import com.pressia.data.markBackupPoint
+import com.pressia.data.local.ArticleEntity
+import com.pressia.data.local.Prefs
+import com.pressia.data.readCapped
+import com.pressia.data.sortFeeds
+import com.pressia.ui.theme.toHex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Écran « Sauvegarde/Restauration » : export/import du fichier unique + date de dernière sauvegarde. */
+@Composable
+fun BackupScreen(vm: PressVM) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showExportDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var backupMsg by remember { mutableStateOf("") }
+    // Import/export en cours : les boutons sont désactivés (un second import concurrent écrasait
+    // les mêmes sections).
+    var backupBusy by remember { mutableStateOf(false) }
+    var exportSel by remember { mutableStateOf(Sections.ALL) }
+    var exportTokens by remember { mutableStateOf(false) }
+    var importSel by remember { mutableStateOf(Sections.ALL) }
+    var importReplace by remember { mutableStateOf(false) }
+    // Date de la dernière sauvegarde exportée (0 = aucune) : suit le réglage en direct.
+    val lastBackupAt by remember(vm.repo.prefs) {
+        vm.repo.prefs.flow(Prefs.LAST_BACKUP_AT, 0L)
+    }.collectAsState(initial = 0L)
+    val lastBackupMeta by remember(vm.repo.prefs) {
+        vm.repo.prefs.flow(Prefs.LAST_BACKUP_META, "")
+    }.collectAsState(initial = "")
+
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            backupBusy = true
+            try {
+                val json = vm.repo.exportJson(exportSel, exportTokens)
+                // Écriture vérifiée (voir writeBackupFile) : sans elle, un flux de sortie nul ou
+                // tronqué laissait annoncer « Sauvegarde effectuée » alors qu'aucun fichier
+                // n'existait — le pire des messages, puisqu'il décourage de recommencer.
+                val written = withContext(Dispatchers.IO) { writeBackupFile(ctx, uri, json.toByteArray()) }
+                // Restaurer n'est pas sauvegarder : seule une exportation réussie pose la date.
+                val now = System.currentTimeMillis()
+                vm.repo.prefs.set(Prefs.LAST_BACKUP_AT, now)
+                try {
+                    val meta = org.json.JSONObject().apply {
+                        put("timestamp", now)
+                        try {
+                            put("appVersionName", com.pressia.BuildConfig.VERSION_NAME)
+                            put("appVersionCode", com.pressia.BuildConfig.VERSION_CODE)
+                        } catch (_: Exception) {}
+                        put("sections", org.json.JSONArray(exportSel))
+                        put("tokens", exportTokens)
+                        // Une seule date de build : le lecteur accepte encore les anciens
+                        // doublons (`apkBuildDate`, `date`), inutile de les réécrire.
+                        try {
+                            put("buildDate", com.pressia.BuildConfig.BUILD_TIME)
+                        } catch (_: Exception) {
+                            try {
+                                val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
+                                put("buildDate", sdf.format(java.util.Date(now)))
+                            } catch (_: Exception) {}
+                        }
+                    }
+                    vm.repo.prefs.set(Prefs.LAST_BACKUP_META, meta.toString())
+                } catch (_: Exception) {}
+                // Point de comparaison du rappel mensuel, posé **après** la date et la
+                // métadonnée : elles font partie des réglages comparés.
+                vm.repo.markBackupPoint(now)
+                backupMsg = "Sauvegarde créée (${byteSizeText(written)})."
+                toast(ctx, "Sauvegarde effectuée")
+            } catch (e: Exception) {
+                // Le message reste à l'écran : l'échec doit être lisible même si le toast manqué
+                // (le message du bas est le compte rendu, le toast n'est que la confirmation).
+                backupMsg = "Export impossible : ${e.message ?: e.javaClass.simpleName}"
+                toast(ctx, "Sauvegarde non écrite")
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            backupBusy = true
+            try {
+                // Fichier choisi par l'utilisateur : lecture plafonnée (un mauvais fichier ne
+                // doit ni remplir la mémoire ni bloquer le fil principal), comme l'OPML.
+                val json = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)?.use { readCapped(it, MAX_BACKUP_BYTES) }
+                }?.toString(Charsets.UTF_8)
+                    ?: throw Exception("fichier illisible ou plus de 20 Mo")
+                // Import **non annulable** : quitter l'écran au milieu laissait une restauration
+                // à moitié appliquée (réglages posés, comptes non). Sous le verrou de synchro,
+                // comme les autres écritures de masse : une passe en cours relit les abonnements
+                // et les articles, et écraserait l'état restauré.
+                val r = withContext(NonCancellable) {
+                    vm.repo.withSyncLock {
+                        vm.repo.importJson(json, importSel, importReplace).also { vm.repo.markBackupPoint() }
+                    }
+                }
+                backupMsg = "Restauration terminée : ${r.prefs} option(s), ${r.accounts} élément(s) de compte, " +
+                    "${r.stats} statistique(s), ${r.read} favori(s)."
+                // L'écran Réglages se recharge à sa prochaine ouverture (son LaunchedEffect) ;
+                // listes et compte affichés suivent ici même, filtre œil y compris.
+                vm.refresh(); vm.loadAccount(); vm.refreshUnreadOnly()
+                // La synchro de fond restaurée doit être replanifiée tout de suite : sans cela
+                // elle attendrait le prochain démarrage de l'application.
+                val p = vm.repo.prefs.data.first()
+                com.pressia.data.sync.BackgroundSyncWorker.schedule(
+                    ctx,
+                    p[com.pressia.data.local.Prefs.BACKGROUND_SYNC_HOURS] ?: 0,
+                    p[com.pressia.data.local.Prefs.WIFI_ONLY] ?: true
+                )
+                toast(ctx, "Restauration effectuée")
+            } catch (e: Exception) {
+                backupMsg = "Import impossible : ${e.message}"
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
+    val opmlExportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/x-opml")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            backupBusy = true
+            try {
+                val written = withContext(Dispatchers.IO) {
+                    writeBackupFile(ctx, uri, vm.repo.exportOpml().toByteArray())
+                }
+                backupMsg = "OPML exporté (${byteSizeText(written)})."
+                toast(ctx, "OPML exporté")
+            } catch (e: Exception) {
+                backupMsg = "Export OPML impossible : ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
+    val opmlImportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            backupBusy = true
+            try {
+                // Fichier choisi : lecture plafonnée **hors du fil principal** (un document SAF
+                // adossé au cloud peut mettre des secondes à s'ouvrir).
+                val bytes = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)
+                        ?.use { readCapped(it, MAX_OPML_BYTES) }
+                } ?: throw Exception("fichier illisible ou plus de 2 Mo")
+                // Le charset déclaré par le fichier fait foi (vieux exports en ISO-8859-1),
+                // comme pour les flux RSS.
+                val xml = withContext(Dispatchers.IO) {
+                    com.pressia.data.remote.LocalRssFetcher.decodeFeed(bytes, null)
+                }
+                // Comme l'import JSON : une annulation au milieu ne doit pas laisser la moitié
+                // des flux et dossiers écrits, ni croiser une passe de synchronisation.
+                val r = withContext(NonCancellable) { vm.repo.withSyncLock { vm.repo.importOpml(xml) } }
+                backupMsg = "OPML : ${r.added} flux ajouté(s), ${r.folders} dossier(s) créé(s)" +
+                    (if (r.existing > 0) ", ${r.existing} déjà abonné(s)" else "") +
+                    (if (r.invalid > 0) ", ${r.invalid} refusé(s)" else "") + "."
+                vm.refresh(); vm.loadAccount()
+                // Les nouveaux flux n'ont pas d'articles : la synchro qui suit les récupère.
+                if (r.added > 0) vm.sync()
+                toast(ctx, "OPML importé")
+            } catch (e: Exception) {
+                backupMsg = "Import OPML impossible : ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "Sauvegarder ou restaurer en un seul fichier : les options, les statistiques, les comptes " +
+                "et les favoris de vos flux RSS locaux. Vous choisissez ce que vous voulez inclure.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (lastBackupAt > 0) {
+            val metaInfo = buildString {
+                append("Dernière sauvegarde : ${formatBackupAt(lastBackupAt)}")
+                if (lastBackupMeta.isNotBlank()) {
+                    try {
+                        val m = org.json.JSONObject(lastBackupMeta)
+                        val vname = m.optString("appVersionName")
+                        val buildDate = m.optString("apkBuildDate").takeIf { it.isNotBlank() }
+                            ?: m.optString("buildDate").takeIf { it.isNotBlank() }
+                            ?: m.optString("date").takeIf { it.isNotBlank() }
+                        if (vname.isNotBlank() && buildDate != null) {
+                            append("\nVersion PressIA : $vname ($buildDate)")
+                        } else if (vname.isNotBlank()) {
+                            append("\nVersion PressIA : $vname")
+                        } else if (buildDate != null) {
+                            append("\nDate de build de l'APK : $buildDate")
+                        }
+                        val sections = m.optJSONArray("sections")
+                        if (sections != null && sections.length() > 0) {
+                            val list = mutableListOf<String>()
+                            for (i in 0 until sections.length()) {
+                                when (sections.getString(i)) {
+                                    "prefs" -> list.add("Préférences")
+                                    "stats" -> list.add("Statistiques")
+                                    "accounts" -> list.add("Comptes/flux")
+                                    "read" -> list.add("Favoris/lus")
+                                    else -> list.add(sections.getString(i))
+                                }
+                            }
+                            append("\nÉléments sauvegardés : ${list.joinToString(", ")}")
+                        }
+                        if (m.optBoolean("tokens", false)) {
+                            append(" (avec jetons)")
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            Text(metaInfo, style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text("Aucune sauvegarde pour l'instant", style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ showExportDialog = true }, enabled = !backupBusy) { Text("Sauvegarder…") }
+            OutlinedButton({ showImportDialog = true }, enabled = !backupBusy) { Text("Restaurer…") }
+        }
+        Text(
+            "OPML : la liste des flux RSS locaux, dossiers compris, au format des autres lecteurs " +
+                "(Feedly, Inoreader, FreshRSS). L'import crée des flux locaux ; les abonnements " +
+                "d'un compte restent chez lui.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({
+                opmlImportLauncher.launch(arrayOf("text/x-opml", "text/xml", "application/xml", "*/*"))
+            }, enabled = !backupBusy) {
+                Text("Importer un OPML…")
+            }
+            OutlinedButton(enabled = !backupBusy, onClick = {
+                opmlExportLauncher.launch("pressia-flux-${stampNow()}.opml")
+            }) { Text("Exporter en OPML…") }
+        }
+        if (backupMsg.isNotBlank()) Text(backupMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    if (showExportDialog) {
+        SectionPickerDialog(
+            title = "Sauvegarder dans un fichier",
+            onDismiss = { showExportDialog = false },
+            onConfirm = { sel, tokens, _ ->
+                showExportDialog = false
+                exportSel = sel; exportTokens = tokens
+                exportLauncher.launch("pressia-sauvegarde-${stampNow()}.json")
+            }
+        )
+    }
+    if (showImportDialog) {
+        SectionPickerDialog(
+            title = "Restaurer depuis un fichier",
+            extraCheck = "Remplacer les statistiques existantes",
+            onDismiss = { showImportDialog = false },
+            onConfirm = { sel, _, replace ->
+                showImportDialog = false
+                importSel = sel; importReplace = replace
+                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
+        )
+    }
+}
+
+/** Date et heure locales courtes (« 14/10/2026 à 14:32 »), même forme que le menu et l'accueil. */
+internal fun formatBackupAt(ts: Long): String = fmtDateTimeFr(ts)
+
+/** Taille d'un fichier en clair : octets sous 1 Ko (un petit export ne s'arrondit pas à zéro). */
+internal fun byteSizeText(bytes: Long): String =
+    if (bytes < 1024) "$bytes octets" else "${bytes / 1024} Ko"
+
+/**
+ * Écrit la sauvegarde dans le document choisi par l'utilisateur et rend la taille réellement
+ * présente sur le disque, en levant si rien d'exploitable n'a été écrit.
+ *
+ * Le document vient du sélecteur « Créer un fichier » : selon le fournisseur,
+ * `openOutputStream` peut rendre null (application en échec, document disparu entre le choix et
+ * l'écriture). Avale ce cas et l'écran annonçait « Sauvegarde effectuée » sans le moindre fichier
+ * — le message le plus trompeur possible, puisqu'il décourage de recommencer (constaté). Relire
+ * la taille par le descripteur ferme aussi le cas d'un flux accepté puis tronqué.
+ */
+internal fun writeBackupFile(
+    ctx: android.content.Context,
+    uri: android.net.Uri,
+    bytes: ByteArray
+): Long {
+    val out = ctx.contentResolver.openOutputStream(uri)
+        ?: throw java.io.IOException("fichier impossible à ouvrir en écriture")
+    out.use {
+        it.write(bytes)
+        it.flush()
+    }
+    // `statSize` vaut -1 quand le fournisseur ne sait pas la donner : ce n'est pas un échec pour
+    // autant, le flux a été accepté et refermé sans erreur — on rend alors ce qu'on a écrit.
+    val size = runCatching {
+        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+    }.getOrDefault(-1L)
+    if (size in 0 until bytes.size.toLong()) {
+        throw java.io.IOException("écriture incomplète ($size/${bytes.size} octets)")
+    }
+    return if (size > 0) size else bytes.size.toLong()
+}
+
+/** Titre d'une section du détail (comptes, images) dans la liste défilante. */
+@Composable
+internal fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+    )
+}
+
+/** Horodatage court pour le nom du fichier de sauvegarde. */
+internal fun stampNow(): String {
+    val c = java.util.Calendar.getInstance()
+    return "%04d%02d%02d-%02dh%02d".format(
+        c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
+        c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.HOUR_OF_DAY),
+        c.get(java.util.Calendar.MINUTE)
+    )
+}
+
+/** Sélecteur des sections à inclure dans la sauvegarde / la restauration. */
+@Composable
+internal fun SectionPickerDialog(
+    title: String,
+    extraCheck: String? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (sections: List<String>, includeTokens: Boolean, extra: Boolean) -> Unit
+) {
+    val labels = mapOf(
+        Sections.PREFS to "Options (thème, couleurs, polices, vues…)",
+        Sections.STATS to "Statistiques de lecture et d'extraction",
+        Sections.ACCOUNTS to "Comptes et flux (abonnements, dossiers)",
+        Sections.READ to "Favoris (étoiles) et lus des flux locaux"
+    )
+    var sel by remember { mutableStateOf(Sections.ALL) }
+    var tokens by remember { mutableStateOf(false) }
+    var extra by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Card {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Sections.ALL.forEach { id ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            sel = if (id in sel) sel - id else sel + id
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(id in sel, { sel = if (id in sel) sel - id else sel + id })
+                        Text(labels[id] ?: id, Modifier.padding(start = 4.dp))
+                    }
+                }
+                if (extraCheck != null) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { extra = !extra },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(extra, { extra = !extra })
+                        Text(extraCheck, Modifier.padding(start = 4.dp))
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable { tokens = !tokens },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(tokens, { tokens = !tokens })
+                    Text("Inclure les jetons de connexion", Modifier.padding(start = 4.dp))
+                }
+                Text(
+                    "Les jetons de connexion sont des mots de passe : ne partagez le fichier qu'à une personne de confiance.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onDismiss) { Text("Annuler") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        { onConfirm(sel.ifEmpty { Sections.ALL }, tokens, extra) },
+                        enabled = sel.isNotEmpty()
+                    ) { Text(if (extraCheck != null) "Restaurer" else "Sauvegarder") }
+                }
+            }
+        }
+    }
+}

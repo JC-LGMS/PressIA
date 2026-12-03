@@ -1252,12 +1252,21 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
     }
     fun setRead(id: String, unread: Boolean) = viewModelScope.launch {
-        // Passer en lu : rendre l'article « collant » AVANT l'écriture — la réémission du flux
+        // Passer en lu : rendre l'article « collant » AVANT l'écriture - la réémission du flux
         // qui suit l'écriture le trouve déjà gardé, sinon la ligne disparaissait puis
         // réapparaissait (filtre non-lus + pas encore collant entre les deux émissions).
         // Repasser en non-lu : l'oublier APRÈS l'écriture, pour la raison symétrique.
         if (!unread) keep(listOf(id))
-        repo.setRead(id, unread)
+        // Une erreur de base (disque plein, base verrouillée) ne doit pas fermer l'application :
+        // l'état local n'a pas été écrit, la synchro suivante ramènera celui du serveur.
+        try {
+            repo.setRead(id, unread)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PressIA", "lecture non enregistrée : ${e.message}")
+            return@launch
+        }
         if (unread) keepIds.value = keepIds.value - id
         // La liste de recherche ne s'alimente pas du flux principal : sans ce report, son rond
         // lu/non-lu y resterait celui d'avant le tap.
@@ -1271,7 +1280,15 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         refreshNow()
     }
     fun setStar(id: String, star: Boolean) = viewModelScope.launch {
-        repo.setStarred(id, star)
+        // Même garde que `setRead` : une écriture refusée ne doit pas fermer l'application.
+        try {
+            repo.setStarred(id, star)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PressIA", "étoile non enregistrée : ${e.message}")
+            return@launch
+        }
         // La liste de recherche ne s'alimente pas du flux principal : sans ce report, l'étoile
         // y restait celle d'avant le tap (et un second appui ne pouvait plus la retirer).
         // La base dit ce qui a réellement été posé (étoile locale, ou « Read later » du compte) ;

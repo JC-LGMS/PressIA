@@ -12,7 +12,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class PressIAApp : Application() {
+    // Compose 1.12 dessine son propre menu contextuel (la barre système « Copier » / « Lire à
+    // voix haute ») et ignore `LocalTextToolbar` : l'écran article perdrait ses actions
+    // (recherche dans l'app, recherche sur Internet, traduire). Ce drapeau rétablit l'ancien
+    // chemin, seul à passer par notre barre — il se pose avant `super.onCreate()`, comme le
+    // demande la documentation du drapeau.
+    // shortcut: drapeau expérimental de Compose, à remplacer par l'API `TextContextMenuProvider`
+    // quand elle sera stable (elle seule permettra d'ajouter nos entrées au menu système).
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     override fun onCreate() {
+        androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = false
         super.onCreate()
         // Synchro de fond : replanifiée à chaque démarrage (une sauvegarde restaurée réinstalle
         // le réglage sans le travail, et l'échéance doit survivre aux mises à jour).

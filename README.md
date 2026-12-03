@@ -94,9 +94,10 @@ de passe. Un serveur en HTTP simple se saisit avec `http://`.
 Les tests instrumentés **vident la base et les préférences de l'application** : les lancer sur un
 émulateur dédié, jamais sur celui qui porte vos comptes (voir `AGENTS.md`).
 
-Min SDK 26, target/compile 34. Kotlin 2.0, Compose 1.7.8 (BOM 2025.03.01),
-Material3 1.3.2, Room 2.6.1, DataStore 1.1, Coil 2.6 (SVG compris), WorkManager 2.9,
-Retrofit 2.11 / OkHttp 4.12 / kotlinx-serialization 1.7, Jsoup 1.17.
+Min SDK 26, target/compile 37 (Android 17), AGP 9.5 / Gradle 9.9. Kotlin 2.4.20 (fourni par
+AGP), Compose 1.12.1 (BOM 2026.09.00), Material3 1.4, Room 2.8, DataStore 1.1, Coil 2.7
+(SVG compris), WorkManager 2.9, Retrofit 2.11 / OkHttp 4.12 / kotlinx-serialization 1.9,
+Jsoup 1.17.
 
 ## Version et journal
 

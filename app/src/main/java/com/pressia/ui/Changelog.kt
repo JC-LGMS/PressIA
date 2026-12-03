@@ -46,6 +46,31 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.36",
+        listOf(
+            ChangelogItem(
+                "2026-12-03",
+                "Pile à jour : Android 17 (SDK 37), AGP 9, Compose 1.12",
+                "- Compilation : Gradle 9.9.1, AGP 9.5.1, Kotlin fourni par AGP, Compose 1.12.1 " +
+                    "(BOM 2026.09.00), Material3 1.4 et Room 2.8.5 ; `compileSdk`/`targetSdk` " +
+                    "passent de 34 à 37, `minSdk` reste 26.\n\n" +
+                "- Sélection de texte : Compose 1.12 affichait son propre menu (« Copier », " +
+                    "« Lire à voix haute ») à la place des actions de l'application ; le menu de " +
+                    "PressIA (recherche dans l'app, recherche sur Internet, traduction) est " +
+                    "rétabli.\n\n" +
+                "- Vérifié à l'écran : listes, article, Readability, recherche, réglages, " +
+                    "sélection, visionneuse, synchro Feedly/Inoreader, et l'APK release (R8).\n\n" +
+                "- Audit du code : un HTML d'article trop imbriqué ne ferme plus l'application " +
+                    "(profondeur bornée à 100 niveaux, le reste lu en texte brut) ; un échec " +
+                    "d'écriture (disque plein) est journalisé au lieu de fermer l'app ; la passe " +
+                    "images télécharge par paquets de 200 au lieu de lancer une coroutine par " +
+                    "image. L'écran article est découpé (blocs, lecteur, écran) et les écrans " +
+                    "secondaires en quatre fichiers.",
+                time = "22:29"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.35",
         listOf(
             ChangelogItem(

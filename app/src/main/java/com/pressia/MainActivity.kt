@@ -63,8 +63,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent?.data?.takeIf { it.host == "oauth" }?.let { oauthLink.value = it }
-        // Barre de navigation Android noire, icônes claires.
-        @Suppress("DEPRECATION") window.navigationBarColor = android.graphics.Color.BLACK
+        // Barre de navigation Android noire, icônes claires. `navigationBarColor` est déprécié
+        // depuis l'API 35 (edge-to-edge) mais reste le seul moyen de peindre cette barre sur les
+        // appareils antérieurs, que l'application prend encore en charge (minSdk 26).
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.BLACK
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightNavigationBars = false
         val repo = Locator.repo(this)

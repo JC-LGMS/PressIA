@@ -7,14 +7,28 @@ aucun `res/layout`, aucun ViewHolder/Adapter, aucun `viewBinding`. Les 4 vues ar
 (`list` / `card` / `magazine` / `compact`) sont des branches d'un `when (mode)` dans
 `ArticleRow` (`app/src/main/java/com/pressia/ui/Components.kt`).
 
+Les écrans sont découpés par job, pas par taille : `ui/ArticleScreen.kt` (l'écran article, la
+sélection et la visionneuse), `ui/ArticleBlocks.kt` (HTML → blocs : `ABlock`, `articleBlocks`,
+aide YouTube pure), `ui/ArticlePlayer.kt` (lecteur vidéo, WebView YouTube, plein écran),
+`ui/ExtraScreens.kt` (recherche, doublons), puis `ui/SettingsScreen.kt`, `ui/StatsScreen.kt`,
+`ui/BackupScreen.kt` et `ui/AboutScreen.kt`. Chercher une fonction dans le mauvais fichier est le
+seul coût du découpage ; ne pas regrouper « pour aller plus vite ».
+
 - package / applicationId : `com.pressia`
 - activité launcher : `com.pressia.MainActivity`
-- compileSdk / targetSdk 34, minSdk 26
-- AGP 8.5.2, Kotlin 2.0.20, KSP 2.0.20-1.0.25, Gradle 8.7
-- Compose : BOM `2025.03.01` (**1.7.8**), Material3 **1.3.2**. Le `compileSdk 34` est le plafond :
-  Compose 1.8+ exige `minCompileSdk=35`, Compose 1.12 exige 37 **et** AGP 9.1. Deux dépendances
-  restent épinglées pour la même raison : `material-icons-extended:1.7.8` (plus publiée au-delà)
-  et Kotlin/AGP (non touchés lors de la montée Compose).
+- compileSdk / targetSdk 37, minSdk 26
+- AGP 9.5.1, Gradle 9.9.1, KSP 2.3.15. **Kotlin est intégré à AGP** (KGP 2.2.10 par défaut) ;
+  le compilateur Compose et la sérialisation sont déclarés en **2.4.20**, ce qui tire KGP 2.4.20
+  (AGP 9.5 accepte tout KGP ≥ 2.2.10). Même pile qu'Etwow (`C:\Perso\Projets\Android\Etwow`).
+- Compose : BOM `2026.09.00` (UI **1.12.1**), Material3 **1.4.0** (la version vient du BOM, ne
+  plus l'épingler). Une seule dépendance reste figée : `material-icons-extended:1.7.8`, plus
+  publiée au-delà.
+- **Ne jamais appliquer `org.jetbrains.kotlin.android`** : AGP 9 fournit le compilateur Kotlin et
+  le plugin échouerait (« Cannot add extension with name 'kotlin' »). Pas de bloc `kotlinOptions`
+  non plus : `jvmTarget` suit `compileOptions.targetCompatibility` (17).
+- KSP 2.3+ exige KGP ≥ 2.3.20 et seul KSP ≥ 2.3.1 connaît le Kotlin intégré (« Using
+  kotlin.sourceSets DSL … is not allowed with built-in Kotlin » avec la version imposée par
+  AGP 9.5, 2.2.10-2.0.2). Room 2.8.5 est le premier Room qui va avec.
 - tests unitaires en JVM dans `app/src/test/java/com/pressia/` (`PressLogicTest.kt`,
   `FeedlyAutoReadTest.kt`, `ReconnectShortcutTest.kt`, `LocalFeedDateTest.kt`) et **tests
   instrumentés** dans `app/src/androidTest/java/com/pressia/` (navigation, retour, tiroir,
@@ -24,23 +38,23 @@ aucun `res/layout`, aucun ViewHolder/Adapter, aucun `viewBinding`. Les 4 vues ar
 
 `gradle` **n'est pas dans le PATH**, mais le wrapper est **réel** depuis le commit `6fdc785` :
 `gradlew.bat`, `gradle-wrapper.jar` et `gradle-wrapper.properties` sont dans le dépôt, et
-`./gradlew` (comme le dit le `README.md`) marche — il télécharge la distribution 8.7 au premier
-appel. Un JDK 17 doit être dans `JAVA_HOME`. Sur cette machine la distribution **8.10.2** est déjà
-présente (`~\.gradle\wrapper\dists\gradle-8.10.2-bin\<haché>\gradle-8.10.2\bin\gradle.bat`) et
-suffit avec AGP 8.5.2 : l'appeler directement évite le téléchargement. Les copies du dossier
-temporaire ne servent plus que de secours :
+`./gradlew` (comme le dit le `README.md`) marche — il télécharge la distribution 9.9.1 au premier
+appel. Un JDK 17 doit être dans `JAVA_HOME`. Sur cette machine la distribution **9.9.1** est déjà
+présente (`~\.gradle\wrapper\dists\gradle-9.9.1-bin\<haché>\gradle-9.9.1\bin\gradle.bat`, installée
+par Etwow) : l'appeler directement évite le téléchargement. Les copies du dossier temporaire ne
+servent plus que de secours :
 
 | Outil | Chemin |
 |---|---|
 | JDK 17 | `%LOCALAPPDATA%\Temp\opencode\tools\jdk-17.0.21+9` (la copie `jdk-17.0.20.1+1` n'a plus `javac`, KSP échoue : « does not provide the required capabilities: [JAVA_COMPILER] ») |
-| Gradle | `.\gradlew.bat` (wrapper, 8.7) — ou la distribution 8.10.2 déjà présente (voir plus bas) |
+| Gradle | `.\gradlew.bat` (wrapper, 9.9.1) — ou la distribution 9.9.1 déjà présente (voir plus bas) |
 | Android SDK | `%LOCALAPPDATA%\Android\Sdk` (cf. `local.properties`) |
 | adb | `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` |
 | emulator | `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe` (AVD **Pixel_10**) |
 
 Le SDK, `adb` et l'émulateur restent hors du dépôt. **Le dossier temporaire est vidé de temps à
 autre** (constaté le 31/10 : seul le JDK restait) : plus rien d'indispensable n'y vit côté Gradle,
-la distribution 8.10.2 du dépôt de distributions fait le travail (voir ci-dessous).
+la distribution 9.9.1 du dépôt de distributions fait le travail (voir ci-dessous).
 
 **Le JDK aussi peut être amputé** (constaté le 15/11 : `jlink.exe` puis `jmod.exe` avaient disparu,
 et `:app:compileDebugJavaWithJavac` échouait sur `JdkImageTransform` — « jlink executable … does not
@@ -53,7 +67,7 @@ Copy-Item "C:\Program Files\Android\Android Studio\jbr\bin\jmod.exe" `
           "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9\bin\" -Force
 ```
 
-Le `jbr` d'Android Studio est lui-même un JDK 25 (`java -version`), que Gradle 8.10 ne sait pas
+Le `jbr` d'Android Studio est lui-même un JDK 25 (`java -version`), que Gradle 9.9 ne sait pas
 piloter : ne pas le prendre comme `JAVA_HOME`, seulement ses deux outils.
 
 Préambule PowerShell avant tout appel Gradle :
@@ -61,7 +75,7 @@ Préambule PowerShell avant tout appel Gradle :
 ```powershell
 $env:JAVA_HOME = "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9"
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-$g = ".\gradlew.bat"   # vrai wrapper ; hors ligne, préférer la distribution 8.10.2 (voir plus bas)
+$g = ".\gradlew.bat"   # vrai wrapper ; hors ligne, préférer la distribution 9.9.1 (voir plus bas)
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 ```
 
@@ -352,10 +366,16 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
 ## Contenu HTML de l'article (texte, liens, vidéos)
 
 - Le contenu affiché vient de `feedHtml(article)` (résumé/contenu du flux, ou copie Readability)
-  puis de `articleBlocks(html, baseUrl)` (`ui/ArticleScreen.kt`), qui le découpe en `ABlock` :
+  puis de `articleBlocks(html, baseUrl)` (`ui/ArticleBlocks.kt`), qui le découpe en `ABlock` :
   `T` texte, `I` image, `L` lien isolé, `V` vidéo, `Table` tableau. **Le HTML du flux n'est pas
   rendu tel quel** : les balises sont interprétées bloc par bloc (sélecteur `ARTICLE_SELECTOR` :
   `p, li, h1..h6, pre, blockquote, figcaption`, plus `img, video, iframe, table`).
+- **L'imbrication est bornée** (`MAX_NEST`, 100 niveaux). Ce HTML vient d'un flux tiers : quelques
+  dizaines de milliers de `<span>` imbriqués (sous le plafond de 300 000 caractères) faisaient
+  déborder la pile de `walk`/`inlineText` — `StackOverflowError`, une `Error` que le `catch` de
+  `articleBlocks` n'attrape pas, donc l'application se fermait à l'ouverture de l'article. Au-delà
+  de la borne, le reste est lu en texte brut (`el.text()`), sans mise en forme. Toute nouvelle
+  récursion sur le HTML doit recevoir le même compteur.
 - **Chaque bloc de texte a un genre** (`ABlock.Kind`) qui pilote son rendu : `Title1/2/3`
   (`h1`, `h2`, `h3..h6`), `Bullet` (`li`, puce), `Quote` (`blockquote`, italique), `Caption`
   (`figcaption`, petit et centré), `Body` sinon. Un sous-bloc garde le genre du parent (un `p`
@@ -401,7 +421,14 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   un appui long.
   Les trois actions de lecture — « Rechercher dans l'application », « Rechercher sur Internet » et
   « Traduire » — viennent d'un `TextToolbar` propre à l'écran (`ArticleTextToolbar`, posé dans
-  `LocalTextToolbar` autour du `SelectionContainer`) : Compose 1.7 ne livre pas le texte
+  `LocalTextToolbar` autour du `SelectionContainer`). **Compose 1.12 ignore `LocalTextToolbar`**
+  quand son nouveau menu contextuel est actif : `SelectionContainer` passe par
+  `ContextMenuArea` et affiche la barre système (« Copier », « Lire à voix haute »), nos entrées
+  disparaissent. `PressIAApp.onCreate` pose donc
+  `ComposeFoundationFlags.isNewContextMenuEnabled = false` (avant `super.onCreate()`, comme le
+  demande la documentation du drapeau) : c'est le seul chemin qui passe par notre barre.
+  `shortcut:` ce drapeau est expérimental ; la vraie sortie est l'API `TextContextMenuProvider`,
+  qui ajoutera nos entrées au menu système quand elle sera stable. Compose ne livre pas le texte
   sélectionné à la barre, si bien que chaque action **copie** la sélection (même rappel que
   « Copier ») puis relit le presse-papiers (`selectionText`). La recherche **dans l'application**
   (écran article seulement, pas les pages À propos/journal) pose la portée du flux de l'article
@@ -584,7 +611,11 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   récents d'abord (ordre de la requête), miniature puis images du corps de chacun, les
   miniatures perdues en dernier — deux tas (toutes les miniatures, puis tous les corps)
   reléguaient les images du dernier article derrière celles de la veille, alors que six
-  téléchargements seulement tournent à la fois. Appelé en fin de `syncDown` (`withThumbs = true`)
+  téléchargements seulement tournent à la fois. **Les téléchargements partent par paquets**
+  (`IMAGE_BATCH`, 200) : `articlesPendingImages()` n'a pas de plafond, et un `async` par URL
+  lançait autant de coroutines que d'images sur une première synchro de plusieurs milliers
+  d'articles — le `Semaphore(6)` borne le réseau, pas la mémoire. Appelé en fin de `syncDown`
+  (`withThumbs = true`)
   et de `backfill` : **toute** sync
   (bouton, lancement, worker, connexion de compte) récupère les images.
   **Le compteur « n/total » compte les images terminées, échecs compris** : en ne comptant que

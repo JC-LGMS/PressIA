@@ -1,18 +1,21 @@
+// Les imports d'un script sont compilés comme ceux d'un fichier Kotlin : en tête, avant `plugins`.
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.Properties
+
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // Kotlin est **intégré à AGP** depuis la 9.0 (KGP 2.2.10) : appliquer
+    // `org.jetbrains.kotlin.android` échoue (« Cannot add extension with name 'kotlin' »).
+    // Le plugin Compose reste nécessaire, à la version du KGP apporté par AGP.
     id("org.jetbrains.kotlin.plugin.compose")
     // Indispensable : sans lui aucun @Serializable n'a de serializer généré et les appels
     // Retrofit (Feedly, Inoreader) échouent au runtime avec « Serializer not found ».
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
 }
-
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.Properties
-import java.security.MessageDigest
 
 /*
  * Version automatique (voir AGENTS.md, « Version et journal des modifications »).
@@ -107,12 +110,12 @@ if (storedSourceHash != sourceHash || versionProps.getProperty("versionName") !=
 
 android {
     namespace = "com.pressia"
-    compileSdk = 34
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.pressia"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -170,9 +173,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    // `kotlinOptions { jvmTarget }` a disparu avec le Kotlin intégré : `jvmTarget` suit
+    // désormais `compileOptions.targetCompatibility` (17).
     // Nommage personnalisé des APK : PressIA-<version>-<type>-<date>.apk
     // Une tâche **par variante** : copier l'APK de l'autre variante (resté d'un build antérieur)
     // le nommait avec la version courante — un APK qui ne contenait donc pas ce code, par
@@ -186,7 +188,7 @@ android {
             onlyIf { tasks.named("assemble${variant.replaceFirstChar { it.uppercase() }}").get().state.failure == null }
             doLast {
                 val date = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-                val source = file("${buildDir}/outputs/apk/$variant/$apk")
+                val source = layout.buildDirectory.file("outputs/apk/$variant/$apk").get().asFile
                 if (source.exists()) {
                     // Copie (et non `renameTo`) : déplacer l'APK hors de son dossier faisait
                     // reconstruire `packageDebug` en incrémental **sans** son fichier de base, et
@@ -209,23 +211,22 @@ android {
 }
 
 dependencies {
-    // Plafond imposé par `compileSdk 34` : Compose 1.7.8 est la dernière version dont l'AAR
-    // accepte le SDK 34 (1.8+ exige `minCompileSdk=35`). Material3 1.3.2 est le dernier de sa
-    // ligne, lui aussi SDK 34.
-    val composeBom = platform("androidx.compose:compose-bom:2025.03.01")
+    // Compose 2026.09.00 (UI 1.12.1, Material3 1.4.0), même BOM qu'Etwow. Compose 1.12 exige
+    // `compileSdk 37` **et** AGP 9.1+ : c'est ce qui a levé le plafond du SDK 34.
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
     // Core
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.browser:browser:1.8.0")
 
-    // Compose Material3
+    // Compose Material3 : la version vient du BOM (1.4.0)
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3:1.3.2")
+    implementation("androidx.compose.material3:material3")
     // Épinglé : cette bibliothèque n'est plus publiée au-delà de 1.7.8 (elle n'est plus dans le
     // BOM). Ses icônes sont des ImageVector, sans dépendance runtime au reste de Compose.
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
@@ -241,10 +242,11 @@ dependencies {
     // passe par `getSystemService`. Version alpha assujettie aux tests seulement.
     androidTestImplementation("androidx.test.espresso:espresso-core:3.8.0-alpha04")
 
-    // Room (offline)
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    // Room (offline) — 2.8.x : Room 2.7+ est le premier à comprendre KSP2, seul mode supporté
+    // par le Kotlin intégré d'AGP 9 (Room 2.6.1 échouait sur les processeurs KSP2).
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
 
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
@@ -257,13 +259,13 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Images offline
-    implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     // SVG : décodeur Coil (corps, favicons) et AndroidSVG pour les miniatures
-    implementation("io.coil-kt:coil-svg:2.6.0")
+    implementation("io.coil-kt:coil-svg:2.7.0")
     // coil-svg ne l'expose pas : AndroidSVG pour rasteriser une miniature dans ThumbStore
     implementation("com.caverock:androidsvg-aar:1.4")
 
