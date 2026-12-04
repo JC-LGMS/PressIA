@@ -300,7 +300,9 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
 
     // Liste paresseuse : le scan couvre **tous** les non lus (plus de plafond sur les groupes),
     // une colonne qui composerait toutes les cartes d'un coup peinerait sur une grosse base.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
@@ -424,6 +426,11 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
             }
         }
     }
+    LazyListPositionIndicator(
+        listState,
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
+    )
+    }
 }
 
 /**
@@ -518,7 +525,7 @@ fun SyncDetailDialog(
                     }
                     LazyListPositionIndicator(
                         listState,
-                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 2.dp)
+                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset).padding(vertical = 2.dp)
                     )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

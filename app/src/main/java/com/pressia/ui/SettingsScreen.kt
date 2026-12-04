@@ -73,6 +73,7 @@ fun SettingsScreen(vm: PressVM) {
     var night by remember { mutableStateOf("dark") }
     var lightThreshold by remember { mutableStateOf(1) }
     var lightDelay by remember { mutableStateOf(Prefs.LIGHT_DELAY_DEFAULT) }
+    var statusBar by remember { mutableStateOf(Prefs.STATUS_BAR_AUTO) }
     var accent by remember { mutableStateOf("red") }
     var bg by remember { mutableStateOf("default") }
     var home by remember { mutableStateOf("subs") }
@@ -131,6 +132,7 @@ fun SettingsScreen(vm: PressVM) {
         night = get(Prefs.NIGHT_THEME, "dark"); accent = get(Prefs.ACCENT, "red"); bg = get(Prefs.BG, "default"); home = get(Prefs.HOME_SCREEN, "subs")
         lightThreshold = get(Prefs.LIGHT_THRESHOLD, 1)
         lightDelay = get(Prefs.LIGHT_DELAY, Prefs.LIGHT_DELAY_DEFAULT)
+        statusBar = get(Prefs.STATUS_BAR, Prefs.STATUS_BAR_AUTO)
         viewMode = get(Prefs.VIEW_MODE, "list"); trailing = get(Prefs.TRAILING_ACTION, "read")
         compactThreeLines = get(Prefs.COMPACT_THREE_LINES, false)
         swipe = get(Prefs.SWIPE_ACTION, "star")
@@ -191,6 +193,7 @@ fun SettingsScreen(vm: PressVM) {
             it[Prefs.BG] = bg
             it[Prefs.LIGHT_THRESHOLD] = lightThreshold
             it[Prefs.LIGHT_DELAY] = lightDelay
+            it[Prefs.STATUS_BAR] = statusBar
             it[Prefs.HOME_SCREEN] = home
             it[Prefs.VIEW_MODE] = viewMode
             it[Prefs.TRAILING_ACTION] = trailing
@@ -229,7 +232,7 @@ fun SettingsScreen(vm: PressVM) {
 
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.padding(16.dp).verticalScroll(scroll).fillMaxSize(),
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).verticalScroll(scroll).fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsSection("Affichage", first = true)
         SettingBox {
@@ -266,6 +269,25 @@ fun SettingsScreen(vm: PressVM) {
                 "La lumière doit rester du même côté du seuil pendant ce temps avant que le thème bascule : " +
                     "un nuage, un passage devant le capteur ou une lampe allumée brièvement ne fait donc pas " +
                     "clignoter l'écran. 3 secondes par défaut.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        SettingBox {
+            Text("Barre d'état")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "auto" to "Automatique",
+                    "black" to "Noir",
+                    "app" to "Couleur du fond"
+                ).forEach { (id, l) ->
+                    FilterChip(statusBar == id, { statusBar = id; save() }, { Text(l) })
+                }
+            }
+            Text(
+                "En automatique, la barre d'état passe en noir quand le téléphone a des boutons de " +
+                    "navigation en bas, et prend la couleur de fond de l'application en navigation par " +
+                    "geste. Les deux autres choix forcent l'un ou l'autre.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -775,7 +797,7 @@ fun SettingsScreen(vm: PressVM) {
         // qu'on puisse défiler plus bas pour la lire.
         Spacer(Modifier.height(72.dp))
         }
-        ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp))
+        ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
     }
     if (showAccentPicker) {
         ColorPickerDialog("Couleur dominante", accent, { showAccentPicker = false }) {

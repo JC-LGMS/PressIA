@@ -45,13 +45,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -178,11 +175,14 @@ internal fun blockKind(tag: String): ABlock.Kind = when (tag) {
 }
 
 /**
- * Texte d'un bloc avec ses liens : chaque plage ([ABlock.Link]) devient une **annotation de
- * lien** — couleur dominante et soulignée, comme les autres liens de l'application — que Compose
- * ouvre au tap par le gestionnaire d'URI du système (le même `ACTION_VIEW` que [openUrl]). Le
- * texte reste d'un seul tenant : c'est ce qui garde le lien dans la phrase au lieu de le faire
- * passer à la ligne. Construit une fois par texte ; la couleur du thème en fait partie.
+ * Texte d'un bloc avec ses liens : chaque plage ([ABlock.Link]) devient une **plage stylée** —
+ * couleur dominante et soulignée, comme les autres liens de l'application — et c'est
+ * [ArticleTextBlock] qui les ouvre au tap (voir [detectLinkTap]).
+ *
+ * Ne pas revenir à `LinkAnnotation` : Compose pose alors un `combinedClickable` sur chaque lien,
+ * qui prend le doigt (l'adresse s'ouvre même après un appui long) et empêche la sélection de texte
+ * sous le lien. Le texte reste d'un seul tenant : c'est ce qui garde le lien dans la phrase au lieu
+ * de le faire passer à la ligne. Construit une fois par texte ; la couleur du thème en fait partie.
  */
 @Composable
 internal fun blockText(b: ABlock.T, linkColor: Color, markColor: Color): AnnotatedString =
@@ -195,14 +195,13 @@ internal fun blockText(b: ABlock.T, linkColor: Color, markColor: Color): Annotat
             val end = l.end.coerceIn(start, text.length)
             if (start > at) append(text.substring(at, start))
             if (end > start) {
-                withLink(
-                    LinkAnnotation.Url(
-                        url = l.url,
-                        styles = TextLinkStyles(
-                            style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
-                        )
-                    )
-                ) { append(text.substring(start, end)) }
+                val link = text.substring(start, end)
+                append(link)
+                addStyle(
+                    SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                    start,
+                    start + link.length
+                )
             }
             at = end
         }
@@ -246,20 +245,67 @@ internal fun ArticleTextBlock(b: ABlock.T, linkColor: Color, size: Int) {
         else -> Triple(size, size + 6, base)
     }
     val text = blockText(b, linkColor, MaterialTheme.colorScheme.primaryContainer)
+    // Les liens sont de simples plages de texte : on les ouvre ici, au tap. Un détecteur maison
+    // plutôt qu'une annotation de lien — celle-ci prend le doigt et l'appui long sur un lien ne
+    // pourrait pas sélectionner le mot (voir `blockText`).
+    val ctx = LocalContext.current
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val linkTaps = if (b.links.isEmpty()) Modifier else Modifier.pointerInput(b) {
+        detectLinkTap { pos ->
+            val offset = layout?.getOffsetForPosition(pos) ?: return@detectLinkTap
+            b.links.firstOrNull { offset >= it.start && offset < it.end }
+                ?.let { openUrl(ctx, it.url) }
+        }
+    }
     when (b.kind) {
         ABlock.Kind.Bullet -> Row(Modifier.padding(bottom = 8.dp).fillMaxWidth()) {
             Text("•", fontSize = fs.sp, style = style, modifier = Modifier.padding(end = 8.dp))
-            Text(text, fontSize = fs.sp, lineHeight = lh.sp, style = style, modifier = Modifier.weight(1f))
+            Text(
+                text, fontSize = fs.sp, lineHeight = lh.sp, style = style,
+                modifier = Modifier.weight(1f).then(linkTaps),
+                onTextLayout = { layout = it }
+            )
         }
         ABlock.Kind.Caption -> Text(
             text, fontSize = fs.sp, lineHeight = lh.sp, style = style,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 8.dp).fillMaxWidth()
+            modifier = Modifier.padding(bottom = 8.dp).fillMaxWidth().then(linkTaps),
+            onTextLayout = { layout = it }
         )
         else -> Text(
             text, fontSize = fs.sp, lineHeight = lh.sp, style = style,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(bottom = 8.dp).then(linkTaps),
+            onTextLayout = { layout = it }
         )
+    }
+}
+
+/**
+ * Appui simple sur un texte, sans rien consommer : les évènements continuent donc d'aller à la
+ * sélection de Compose (appui long, poignées). Un `detectTapGestures` ne conviendrait pas — il
+ * consomme l'appui et l'appui long sur un lien cesserait de sélectionner.
+ */
+internal suspend fun PointerInputScope.detectLinkTap(onTap: (Offset) -> Unit) {
+    awaitEachGesture {
+        val down = awaitPointerEvent(PointerEventPass.Initial)
+            .changes.firstOrNull { it.pressed && !it.previousPressed } ?: return@awaitEachGesture
+        var moved = false
+        var upAt = 0L
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                .firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (change.pressed) {
+                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                    moved = true
+                }
+            } else {
+                upAt = change.uptimeMillis
+                break
+            }
+        }
+        if (!moved && upAt - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+            onTap(down.position)
+        }
     }
 }
 

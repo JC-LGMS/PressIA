@@ -87,14 +87,9 @@ fun SubscriptionsScreen(
 
     Scaffold(
         topBar = {
-            // Column explicite : sans elle, SyncProgress et TopAppBar se superposent dans le
-            // slot topBar et le titre opaque couvre la barre.
-            Column {
-                // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-                if (vm.syncing) SyncProgress()
-                TopAppBar(
-                    title = {
-                        ViewTitle(
+            TopAppBar(
+                title = {
+                    ViewTitle(
                             drawerIconFor("home"),
                             if (totalUnread > 0) "Accueil ($totalUnread)" else "Accueil"
                         )
@@ -114,9 +109,11 @@ fun SubscriptionsScreen(
                         }
                         IconButton({ adding = true }) { RssAddIcon("ajouter un flux") }
                         IconButton({ creating = true }) { Icon(Icons.Filled.CreateNewFolder, "nouveau dossier") }
-                    }
+                    },
+                    // Barre plus basse : l'espace au-dessus et au-dessous du titre est réduit de
+                    // moitié (voir `ScaffoldWithMenu`).
+                    expandedHeight = 44.dp
                 )
-            }
         }
     ) { pad ->
         val uncategorized = vm.subs.filter { it.categoryId == null }
@@ -240,7 +237,7 @@ fun SubscriptionsScreen(
                         item(key = "cat-none") {
                             Text(
                                 "Flux sans dossier", style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                         }
                         items(visibleUncategorized, key = { "s-${it.id}" }) { s ->
@@ -275,7 +272,7 @@ fun SubscriptionsScreen(
         }
         LazyListPositionIndicator(
             listState,
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp)
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
         )
         if (onSwipeBack != null && swipe.drag > 0f) {
             SwipeBackHint(

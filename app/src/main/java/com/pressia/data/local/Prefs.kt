@@ -54,6 +54,12 @@ class Prefs(private val ctx: Context) {
         const val LIGHT_DELAY_DEFAULT = 3
         val ACCENT = stringPreferencesKey("accent") // "red"|"blue"|"green"|"violet"|"orange"|"pink"|"teal"
         val BG = stringPreferencesKey("background") // "default"|"white"|"black"|"sepia"|"grey"|"night"
+        /**
+         * Barre d'état (haut) : "auto" (noir quand le téléphone a des boutons de navigation en
+         * bas, couleur de fond de l'application en navigation par geste), "black" ou "app".
+         */
+        val STATUS_BAR = stringPreferencesKey("status_bar")
+        const val STATUS_BAR_AUTO = "auto"
         val VIEW_MODE = stringPreferencesKey("view_mode") // "list"|"card"|"magazine"|"compact"
         /** Titre des articles sur 3 lignes dans la vue compacte (2 par défaut). */
         val COMPACT_THREE_LINES = booleanPreferencesKey("compact_three_lines")
@@ -310,7 +316,8 @@ class Prefs(private val ctx: Context) {
             PrefEntry.IntPref("light_threshold", LIGHT_THRESHOLD),
             PrefEntry.IntPref("light_delay", LIGHT_DELAY),
             PrefEntry.Str("accent", ACCENT),
-            PrefEntry.Str("background", BG), PrefEntry.Str("view_mode", VIEW_MODE),
+            PrefEntry.Str("background", BG), PrefEntry.Str("status_bar", STATUS_BAR),
+            PrefEntry.Str("view_mode", VIEW_MODE),
             PrefEntry.Bool("compact_three_lines", COMPACT_THREE_LINES),
             PrefEntry.IntPref("font_size", FONT_SIZE), PrefEntry.IntPref("title_font_size", TITLE_FONT_SIZE),
             PrefEntry.IntPref("article_title_size", ARTICLE_TITLE_SIZE), PrefEntry.IntPref("date_font_size", DATE_FONT_SIZE),

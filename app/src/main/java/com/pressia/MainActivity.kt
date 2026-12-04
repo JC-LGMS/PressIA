@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,50 @@ class MainActivity : ComponentActivity() {
     private val oauthLink = mutableStateOf<android.net.Uri?>(null)
 
     /**
+     * Vrai quand le téléphone affiche des **boutons** de navigation en bas (et non la navigation
+     * par geste). Lu à chaque retour au premier plan : le mode se change dans les réglages système.
+     * `tappableElement` mesure la zone que l'application peut recevoir en bas : elle vaut zéro en
+     * navigation par geste, alors que `navigationBars` y garde la hauteur du trait de geste.
+     */
+    private val navButtons = mutableStateOf(false)
+
+    private fun refreshNavMode() {
+        val wi = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+        if (wi == null) {
+            // Fenêtre pas encore attachée (premier `onResume`) : relire une fois posée.
+            window.decorView.post { refreshNavMode() }
+            return
+        }
+        val tappable = wi.getInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement())
+        val nav = wi.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+        val buttons = (tappable?.bottom ?: 0) > 0 && (nav?.bottom ?: 0) > 0
+        navButtons.value = buttons
+        // Sans cela le système pose son voile gris sur la barre de navigation des boutons, et la
+        // bande noire peinte par l'application apparaît grise. (API 29+ ; en deçà, la couleur de
+        // fenêtre ci-dessous s'en charge.)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        // La barre de navigation des appareils antérieurs à Android 15 se peint encore ainsi ;
+        // depuis l'API 35 le bord à bord l'ignore, et l'application peint la bande elle-même.
+        @Suppress("DEPRECATION")
+        window.navigationBarColor =
+            if (buttons) android.graphics.Color.BLACK else android.graphics.Color.TRANSPARENT
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNavMode()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Première pose de la fenêtre (insets encore vides au `onResume`) et retour des réglages
+        // système : les insets sont fiables quand la fenêtre a le focus.
+        if (hasFocus) refreshNavMode()
+    }
+
+    /**
      * Lecteur YouTube : la touche Retour y est **consommée par la hiérarchie de vues** quand la
      * vidéo joue — aucun gestionnaire de retour ne la reçoit, `onBackPressed` n'est jamais appelé
      * (voir `PlayerBack`). L'activité, elle, la voit toujours passer : tant que le lecteur est à
@@ -63,11 +108,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent?.data?.takeIf { it.host == "oauth" }?.let { oauthLink.value = it }
-        // Barre de navigation Android noire, icônes claires. `navigationBarColor` est déprécié
-        // depuis l'API 35 (edge-to-edge) mais reste le seul moyen de peindre cette barre sur les
-        // appareils antérieurs, que l'application prend encore en charge (minSdk 26).
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = android.graphics.Color.BLACK
+        // Icônes claires sur la barre de navigation (noire avec des boutons, le fond de
+        // l'application en gestes) ; sa couleur est posée par `refreshNavMode`.
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightNavigationBars = false
         val repo = Locator.repo(this)
@@ -82,6 +124,7 @@ class MainActivity : ComponentActivity() {
             val bg by vm.bg.collectAsState()
             val lightThreshold by vm.lightThreshold.collectAsState()
             val lightDelay by vm.lightDelay.collectAsState()
+            val statusBarPref by vm.statusBar.collectAsState()
             val home by vm.homeScreen.collectAsState()
             val ctx = androidx.compose.ui.platform.LocalContext.current
             // deep link OAuth pressia://oauth?code=..&state=..
@@ -471,7 +514,26 @@ class MainActivity : ComponentActivity() {
                     ) vm.syncMsg = EXPIRED_SESSION_MSG
                 }
 
+                // Les insets de Compose changent avec le mode de navigation : c'est le signal qui
+                // manquait — le retour aux gestes ne rend pas le focus à l'activité, et
+                // `navButtons` restait vrai (barre d'état noire en navigation par geste).
+                LaunchedEffect(WindowInsets.navigationBars.getBottom(LocalDensity.current)) {
+                    refreshNavMode()
+                }
+                // Barres système. Le fond noir de la barre d'état est peint au-dessus du contenu
+                // (les écrans lui laissent la place, `Scaffold` les décale sous la barre). Avec des
+                // boutons de navigation en bas, le contenu ne passe pas dessous et la bande est
+                // peinte en noir ; en navigation par geste, l'application garde tout l'écran.
+                val blackStatusBar = when (statusBarPref) {
+                    "black" -> true
+                    "app" -> false
+                    else -> navButtons.value
+                }
                 Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(if (navButtons.value) Modifier.navigationBarsPadding() else Modifier)
+                ) {
                     val density = LocalDensity.current
                     val faviconDirect by remember(vm.repo.prefs) {
                         vm.repo.prefs.flow(Prefs.FAVICON_SOURCE, FAVICON_SOURCE_AGGREGATOR)
@@ -757,6 +819,13 @@ class MainActivity : ComponentActivity() {
                     SnackbarHost(
                         snackbarHostState,
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                            // Le bandeau remonte de la barre de navigation quand elle n'est pas
+                            // peinte par l'application (gestes) : collé au bord, il était tronqué
+                            // par le trait de geste et les coins arrondis de l'écran.
+                            .then(
+                                if (navButtons.value) Modifier
+                                else Modifier.navigationBarsPadding()
+                            )
                     ) {
                         // Même padding que le slot par défaut (Snackbar(snackbarData)) : sans
                         // lui le bandeau est plein-bleed, trop large et collé en bas.
@@ -909,6 +978,31 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                // Bandes système, par-dessus le contenu (la place est laissée libre).
+                if (blackStatusBar) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(Color.Black)
+                    )
+                }
+                if (navButtons.value) {
+                    Box(
+                        Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()
+                            .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                            .background(Color.Black)
+                    )
+                }
+                // Barre de synchronisation : en surimpression, collée **sous** la barre d'état.
+                // Dans le slot `topBar` elle passait sous la barre noire (invisible) et poussait le
+                // titre vers le bas à chaque passe ; ici elle ne déplace rien.
+                if (vm.syncing) {
+                    Box(
+                        Modifier.align(androidx.compose.ui.Alignment.TopCenter).fillMaxWidth()
+                            .statusBarsPadding()
+                    ) { SyncProgress() }
+                }
+                }
             }
         }
     }
@@ -964,12 +1058,11 @@ fun ScaffoldWithMenu(
     content: @Composable () -> Unit
 ) {
     Scaffold(topBar = {
-        Column {
-            // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-            if (vm.syncing) SyncProgress()
-            TopAppBar(title = { ViewTitle(icon, title) },
-                navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } })
-        }
+        TopAppBar(title = { ViewTitle(icon, title) },
+            navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } },
+            // Barre plus basse (48 dp au lieu de 64) : l'espace entre la barre d'état et le
+            // titre, puis entre le titre et la liste, est réduit de moitié.
+            expandedHeight = 44.dp)
     }) { pad ->
         Box(Modifier.padding(pad)) { content() }
     }

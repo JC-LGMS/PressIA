@@ -60,7 +60,7 @@ fun PressDrawer(vm: PressVM, currentRoute: String, onNavigate: (String) -> Unit,
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 6.dp)
                 .padding(top = 10.dp, bottom = 24.dp)
         ) {
             // ---- en-tête : icône de l'application, nom, puis actions en haut à droite ------

@@ -300,6 +300,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Délai de bascule du mode automatique, en secondes (voir [Prefs.LIGHT_DELAY_DEFAULT]). */
     val lightDelay: StateFlow<Int> = prefs.flow(Prefs.LIGHT_DELAY, Prefs.LIGHT_DELAY_DEFAULT)
         .stateIn(viewModelScope, SharingStarted.Eagerly, Prefs.LIGHT_DELAY_DEFAULT)
+    /** Barre d'état noire ou couleur du fond : "auto" | "black" | "app" (voir [Prefs.STATUS_BAR]). */
+    val statusBar: StateFlow<String> = prefs.flow(Prefs.STATUS_BAR, Prefs.STATUS_BAR_AUTO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Prefs.STATUS_BAR_AUTO)
     /**
      * Thème effectif. Le drawer ne choisit plus qu'entre trois apparences ; « nuit » applique le
      * thème nocturne défini dans les Réglages (AMOLED par défaut = Sombre).

@@ -46,6 +46,48 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.37",
+        listOf(
+            ChangelogItem(
+                "2026-12-04",
+                "Marges et ascenseurs harmonisés, double appui réparé",
+                "- Bords de l'écran : les marges extérieures passent à la moitié - lignes " +
+                    "d'articles (12 à 6 dp, magazine 8 à 4 dp), page article (16 à 8 dp), " +
+                    "Recherche, Doublons, Réglages, Stats, Sauvegarde, À propos, Compte et tiroir " +
+                    "(16 à 8 dp, 12 à 6 dp, 24 à 12 dp).\n\n" +
+                "- Ascenseurs : tous au même gabarit (3 dp de large, à 1,5 dp du bord de " +
+                    "l'écran) - celui des Statistiques, plus épais (4 dp), est aligné. Les pages " +
+                    "À propos, Sauvegarde et Doublons en reçoivent un.\n\n" +
+                "- La vue liste garde la marge interne de son composant Material (16 dp), non " +
+                    "réglable dans cette version.\n\n" +
+                "- Page article : le double appui retrouve son action (Readability par défaut). " +
+                    "Depuis Compose 1.12, la sélection de texte prenait le second appui pour " +
+                    "sélectionner le mot, et son menu remplaçait l'action. Le double appui sur une " +
+                    "image garde aussi son action (l'appui simple ouvre la visionneuse), et un " +
+                    "doigt sur un lecteur vidéo lui reste acquis.\n\n" +
+                "- Sélection de texte : un appui à côté du menu le ferme et retire la " +
+                    "sélection, d'un seul geste (il en fallait deux), et la page ne se rafraîchit " +
+                    "plus au passage (elle était reconstruite pour effacer la sélection).\n\n" +
+                "- Liens : un appui long sur un lien sélectionne le mot comme partout ailleurs ; " +
+                    "il ouvrait l'adresse. Le menu de sélection ne saute plus de place en " +
+                    "apparaissant.\n\n" +
+                "- Barres système : nouveau réglage (Réglages → Affichage → Barre d'état) pour la " +
+                    "peindre en noir ou avec la couleur de fond. En automatique, elle est noire " +
+                    "quand le téléphone a des boutons de navigation en bas, et prend le fond de " +
+                    "l'application en navigation par geste. Avec des boutons, l'application ne " +
+                    "passe plus dessous ; en gestes, le bandeau de synchro remonte pour ne plus " +
+                    "être rogné par la barre et les coins arrondis.\n\n" +
+                "- Barres de titre plus basses (44 dp au lieu de 64) : l'espace entre la barre " +
+                    "d'état et le titre, puis entre le titre et la liste ou le contenu de " +
+                    "l'article, est réduit de moitié.\n\n" +
+                "- Barre de progression de synchro : deux fois plus fine (3 dp), en surimpression " +
+                    "juste sous la barre d'état (elle était cachée quand la barre d'état est noire) " +
+                    "et elle ne fait plus descendre le titre pendant la synchronisation.",
+                time = "01:21"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.36",
         listOf(
             ChangelogItem(
@@ -2080,7 +2122,7 @@ fun ChangelogScreen() {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 32.dp)
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 32.dp)
             ) {
                 entries.forEach { entry ->
                     item {
@@ -2118,15 +2160,15 @@ fun ChangelogScreen() {
                     }
                 }
             }
-            // Barre de défilement : posée au bord droit, sur la marge de fin (20 dp) du contenu.
+            // Barre de défilement : posée au bord droit, sur la marge de fin (10 dp) du contenu.
             // 3 dp de large, comme celle de l'écran article : un repère de position, pas un
             // élément de décor.
             ChangelogScrollBar(
                 listState,
                 Modifier.align(Alignment.TopEnd)
                     .fillMaxHeight()
-                    .padding(top = 14.dp, bottom = 32.dp, end = 5.dp)
-                    .width(3.dp)
+                    .padding(top = 14.dp, bottom = 32.dp, end = ScrollBarInset)
+                    .width(ScrollBarWidth)
             )
         }
     }

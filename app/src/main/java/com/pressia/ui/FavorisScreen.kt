@@ -89,11 +89,6 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
     val feed = vm.subs.firstOrNull { it.id == feedScope.feedId }
     Scaffold(
         topBar = {
-            // Column explicite : sans elle, SyncProgress et TopAppBar se superposent dans le
-            // slot topBar et le titre opaque couvre la barre.
-            Column {
-                // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-                if (vm.syncing) SyncProgress()
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -125,13 +120,15 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                     // Pas de périmètre pour la synchronisation, même sur le tableau distant :
                     // c'est toujours une synchro complète (qui inclut le « Read later »).
                     SyncButton(vm, "actualiser les favoris") { vm.sync() }
-                }
+                },
+                // Barre plus basse : l'espace au-dessus et au-dessous du titre est réduit de
+                // moitié (voir `ScaffoldWithMenu`).
+                expandedHeight = 44.dp
             )
-            }
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                 FavScopeChip(Icons.Filled.Star, "Favoris : ${favSetLabel(set)}") { showSet = !showSet; if (showSet) showFeed = false }
                 if (showSet) {
                     FavScopeChooser(

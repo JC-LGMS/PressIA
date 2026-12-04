@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
@@ -22,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -46,13 +46,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +60,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.PointerInputScope
+import android.os.SystemClock
 import androidx.lifecycle.LifecycleEventObserver
 import com.pressia.data.PressRepository
 import com.pressia.data.readCapped
@@ -143,8 +141,10 @@ fun ArticleScreen(
     // Barre de sélection du texte : celle du système (copier, tout sélectionner) complétée par
     // « Rechercher sur Internet » et « Traduire ».
     val textToolbar = remember { ArticleTextToolbar() }
-    // L'arme « l'appui suivant retire la sélection » ne survit pas à un changement d'article.
-    LaunchedEffect(articleId) { textToolbar.clearArmed = false }
+    // État de sélection de Compose (1.12) : `clear()` retire la sélection sans recréer le texte —
+    // recréer la zone (`key`) rafraîchissait toute la page, images comprises.
+    val selectionState = rememberSelectionState()
+    LaunchedEffect(articleId) { selectionState.clear() }
 
     // Voisins du balayage horizontal (ordre du plus récent au plus ancien) : la liste de l'écran
     // qui a ouvert l'article — celle des favoris quand on vient des Favoris, sinon celle du flux
@@ -388,10 +388,7 @@ fun ArticleScreen(
 
     Scaffold(
         topBar = {
-            Column {
-                // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-                if (vm.syncing) SyncProgress()
-                TopAppBar(
+            TopAppBar(
                     title = {},
                     navigationIcon = {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -441,9 +438,11 @@ fun ArticleScreen(
                             }
                         }
                         IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") }
-                    }
+                    },
+                    // Barre plus basse : l'espace au-dessus et au-dessous du titre est réduit de
+                    // moitié (voir `ScaffoldWithMenu`).
+                    expandedHeight = 44.dp
                 )
-            }
         }
     ) { pad ->
         // Balayage horizontal configurable : navigation par défaut (gauche → plus ancien,
@@ -456,16 +455,19 @@ fun ArticleScreen(
         val downNav = swipeDown == "newer"
         Box(
             Modifier.padding(pad).fillMaxSize()
+                // Double appui au niveau le plus haut, dans le passage Initial (voir
+                // `detectDoubleTapInitial`).
+                .pointerInput(doubleTap) {
+                    detectDoubleTapInitial({ inPlayer.value }) { fireArticleAction(doubleTap) }
+                }
         ) {
         // Texte sélectionnable (appui long, puis poignées ou « Tout sélectionner ») : la
         // sélection vit dans la colonne défilante, donc dans le texte lui-même, et la barre de
-        // défilement comme les badges de balayage restent en dehors. `clearEpoch` ne change
-        // qu'au deuxième appui à côté du menu de sélection.
-        key(textToolbar.clearEpoch) {
+        // défilement comme les badges de balayage restent en dehors.
         CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
-        SelectionContainer(selectionAnchor(textToolbar)) {
+        SelectionContainer(state = selectionState, modifier = selectionAnchor(textToolbar)) {
         Column(
-            Modifier.fillMaxSize().padding(16.dp)
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
                 // Taille de la fenêtre de défilement, relevée là où la colonne est mesurée
                 // (après la marge de page, avant `verticalScroll` qui, lui, voit le contenu
                 // entier) : c'est l'échelle de la barre de défilement.
@@ -550,9 +552,6 @@ fun ArticleScreen(
                     )
                 }
                 .graphicsLayer { translationX = offsetX; translationY = offsetY }
-                .pointerInput(doubleTap) {
-                    detectTapGestures(onDoubleTap = { fireArticleAction(doubleTap) })
-                }
         ) {
             // Le titre ouvre l'article d'origine dans le navigateur externe.
             // Nettoyé une seule fois par titre : `cleanTitle` (jsoup) était rejoué à chaque
@@ -720,8 +719,7 @@ fun ArticleScreen(
         }
         }  // fin de SelectionContainer
         }
-        }  // fin de la `key` (retrait de la sélection)
-        // Barre de défilement : au bord droit, dans la marge de 16 dp que le texte laisse libre.
+        // Barre de défilement : au bord droit, dans la marge de 8 dp que le texte laisse libre.
         // Elle vit hors de la colonne défilante pour deux raisons — ne pas partir avec le
         // contenu quand le balayage horizontal translate la page, et ne pas suivre le
         // défilement lui-même (elle le résume). Pendant un balayage, l'icône du geste occupe ce
@@ -732,8 +730,8 @@ fun ArticleScreen(
                 viewportPx = viewportPx,
                 modifier = Modifier.align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .padding(top = 16.dp, bottom = 16.dp, end = 5.dp)
-                    .width(3.dp)
+                    .padding(top = 16.dp, bottom = 16.dp, end = ScrollBarInset)
+                    .width(ScrollBarWidth)
             )
         }
         // Icône du geste pendant le balayage : flèche si le sens est la navigation (voisin
@@ -804,7 +802,7 @@ fun ArticleScreen(
         }
         }
         // En dernier : le menu de sélection passe devant tout le reste de l'écran.
-        SelectionActions(textToolbar, ctx, onSearchInApp = { text ->
+        SelectionActions(textToolbar, ctx, onClearSelection = { selectionState.clear() }, onSearchInApp = { text ->
             // Recherche locale avec le texte sélectionné, sur le périmètre du flux de l'article
             // (même portée que l'action « Recherche ») et lancée aussitôt.
             vm.searchQuery = text
@@ -878,22 +876,6 @@ internal class ArticleTextToolbar : TextToolbar {
      *  ne pas la rouvrir. Passé ce délai, une nouvelle sélection au même endroit reste possible. */
     private var dismissedRect: Rect? = null
     private var dismissedAt = 0L
-    /**
-     * Un appui à côté du menu vient de le fermer : l'appui suivant retire la sélection (deux
-     * temps, comme demandé — le premier ferme, le second efface).
-     */
-    var clearArmed by mutableStateOf(false)
-    /**
-     * Incrémenté à chaque retrait demandé. La zone sélectionnable est alors recréée (`key`) :
-     * Compose 1.7 n'offre aucune API pour retirer une sélection.
-     */
-    var clearEpoch by mutableStateOf(0)
-        private set
-
-    fun clearSelection() {
-        clearArmed = false
-        clearEpoch++
-    }
 
     class Menu(
         val rect: Rect,
@@ -949,17 +931,21 @@ internal class ArticleTextToolbar : TextToolbar {
 internal fun SelectionActions(
     toolbar: ArticleTextToolbar,
     ctx: android.content.Context,
+    onClearSelection: () -> Unit,
     onSearchInApp: ((String) -> Unit)? = null
 ) {
     val menu = toolbar.menu ?: return
     androidx.activity.compose.BackHandler { toolbar.dismiss() }
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Origine de la zone dans la fenêtre : `menu.rect` est en coordonnées de fenêtre.
-    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var origin by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     var area by remember { mutableStateOf(IntSize.Zero) }
-    // Hauteur mesurée (le nombre d'entrées varie selon le champ) : la première composition
-    // utilise l'estimation, puis la mesure réelle replace le menu.
-    var menuH by remember { mutableStateOf(with(density) { MENU_EST_H.roundToPx() }) }
+    // Hauteur du menu, 0 tant qu'il n'a pas été mesuré (le nombre d'entrées varie selon le champ).
+    var menuH by remember { mutableStateOf(0) }
+    // Tout ce qui sert à le poser (origine de la zone, taille de la fenêtre, hauteur) manque à la
+    // première composition : le menu reste invisible jusque-là, sinon on le voit apparaître à
+    // l'emplacement par défaut puis sauter à sa place.
+    val placed = origin != null && menuH > 0
     val menuW = with(density) { 240.dp.toPx() }
     Box(
         Modifier.fillMaxSize().onGloballyPositioned {
@@ -967,8 +953,9 @@ internal fun SelectionActions(
             area = it.size
         }
     ) {
-        // Voile transparent : tout appui hors du menu le referme, et arme le retrait de la
-        // sélection — l'appui suivant l'efface (voir `clearArmed`).
+        val o = origin ?: androidx.compose.ui.geometry.Offset.Zero
+        // Voile transparent : tout appui hors du menu le referme **et** retire la sélection,
+        // d'un seul geste (un appui = menu fermé, texte désélectionné).
         Box(
             Modifier.matchParentSize().clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -977,10 +964,10 @@ internal fun SelectionActions(
                 // Action de l'utilisateur : `hide()` écarte les appuis des 250 premières ms
                 // (garde-fou pour un champ éditable voisin) et laisserait le menu ouvert.
                 toolbar.dismiss()
-                toolbar.clearArmed = true
+                onClearSelection()
             }
         )
-        val x = (menu.rect.left - origin.x).roundToInt()
+        val x = (menu.rect.left - o.x).roundToInt()
             .coerceIn(0, (area.width - menuW.toInt()).coerceAtLeast(0))
         // Au-dessus quand il y a la place, sinon dessous. Le doigt est **dans** la ligne touchée :
         // un écart plus court que la hauteur d'une ligne posait le menu sur le texte sélectionné
@@ -988,11 +975,12 @@ internal fun SelectionActions(
         // rectangle décalé de ~65 dp vers le haut (mesuré), d'où un menu plusieurs lignes trop
         // haut. Même écart dans les deux sens : la distance ne dépend pas de la position à l'écran.
         val gap = with(density) { MENU_GAP.roundToPx() }
-        val from = ((toolbar.anchor?.y ?: menu.rect.top) - origin.y).roundToInt()
+        val from = ((toolbar.anchor?.y ?: menu.rect.top) - o.y).roundToInt()
         val y = (from - menuH - gap).takeIf { it >= 0 }
             ?: (from + gap).coerceAtMost((area.height - menuH).coerceAtLeast(0))
         Surface(
             Modifier.offset { IntOffset(x, y) }
+                .graphicsLayer { alpha = if (placed) 1f else 0f }
                 .onSizeChanged { menuH = it.height },
             shape = RoundedCornerShape(10.dp),
             tonalElevation = 3.dp,
@@ -1036,10 +1024,6 @@ internal fun SelectionActions(
     }
 }
 
-/** Hauteur estimée du menu de sélection avant sa mesure (4 lignes + marges) : sert à le poser
- *  au-dessus de la sélection du premier coup. */
-private val MENU_EST_H = 150.dp
-
 /** Écart entre le doigt et le menu de sélection (tient compte des poignées, sous le texte, et
  *  dépasse la hauteur d'une ligne pour ne jamais couvrir la ligne touchée). */
 private val MENU_GAP = 40.dp
@@ -1052,17 +1036,17 @@ private val MENU_GAP = 40.dp
 @Composable
 fun SelectableArea(content: @Composable () -> Unit) {
     val toolbar = remember { ArticleTextToolbar() }
+    val selectionState = rememberSelectionState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Box(Modifier.fillMaxSize()) {
-        // Même deux temps que l'écran article : deuxième appui à côté du menu = sélection retirée.
-        key(toolbar.clearEpoch) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalTextToolbar provides toolbar
-            ) {
-                SelectionContainer(selectionAnchor(toolbar)) { content() }
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalTextToolbar provides toolbar
+        ) {
+            SelectionContainer(state = selectionState, modifier = selectionAnchor(toolbar)) {
+                content()
             }
         }
-        SelectionActions(toolbar, ctx)
+        SelectionActions(toolbar, ctx, onClearSelection = { selectionState.clear() })
     }
 }
 
@@ -1070,8 +1054,9 @@ fun SelectableArea(content: @Composable () -> Unit) {
  *  [ArticleTextToolbar.anchor]). Simple observateur (`Initial`, rien n'est consommé) : la
  *  sélection de Compose, elle, reçoit l'évènement intact.
  *
- *  C'est aussi ici que se fait le **deuxième temps** de l'appui à côté : le menu ayant été
- *  fermé par le voile, l'appui suivant sur le texte retire la sélection ([clearArmed]). */
+ *  Seul le **relâchement d'un appui long** est consommé : un lien est un `clickable`, qui déclenche
+ *  son ouverture au relâchement même après un appui long — l'appui long doit sélectionner le mot,
+ *  pas ouvrir l'adresse. Consommer le relâchement annule ce clic (`waitForUpOrCancellation`). */
 @Composable
 private fun selectionAnchor(toolbar: ArticleTextToolbar): Modifier {
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -1079,11 +1064,19 @@ private fun selectionAnchor(toolbar: ArticleTextToolbar): Modifier {
         .onGloballyPositioned { origin = it.localToWindow(Offset.Zero) }
         .pointerInput(toolbar) {
             awaitPointerEventScope {
+                var downAt = 0L
                 while (true) {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
-                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
-                        toolbar.anchor = e.changes.first().position + origin
-                        if (toolbar.clearArmed) toolbar.clearSelection()
+                    val change = e.changes.firstOrNull() ?: continue
+                    when (e.type) {
+                        androidx.compose.ui.input.pointer.PointerEventType.Press -> {
+                            toolbar.anchor = change.position + origin
+                            downAt = change.uptimeMillis
+                        }
+                        androidx.compose.ui.input.pointer.PointerEventType.Release ->
+                            if (change.uptimeMillis - downAt >= viewConfiguration.longPressTimeoutMillis) {
+                                change.consume()
+                            }
                     }
                 }
             }
@@ -1119,7 +1112,7 @@ private fun selectionText(ctx: android.content.Context, copy: (() -> Unit)?): St
  *   position (avancement). Rien ne dépasse l'écran : aucune barre.
  * - Curseur de 36 dp minimum : sur un très long article, la proportion seule le réduirait à un
  *   trait invisible. Même gabarit que la barre du journal (`ChangelogScrollBar`), en plus fin
- *   (3 dp) pour ne pas peser sur la lecture : le texte garde sa marge de 16 dp.
+ *   (3 dp) pour ne pas peser sur la lecture : le texte garde sa marge de 8 dp.
  */
 @Composable
 private fun ArticleScrollBar(state: ScrollState, viewportPx: Int, modifier: Modifier = Modifier) {
@@ -1148,7 +1141,10 @@ private fun ArticleImage(url: String, onOpen: () -> Unit, onDoubleTap: () -> Uni
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         coil.compose.AsyncImage(thumbModel(ctx, url), null,
             Modifier.fillMaxWidth().testTag("articleImage").combinedClickable(
-                onClick = onOpen,
+                // Le second appui d'un double appui est consommé par le détecteur de l'écran :
+                // `combinedClickable` n'en voit qu'un seul et ouvrirait la visionneuse par-dessus
+                // l'action. `lastDoubleTapAt` vient de ce détecteur.
+                onClick = { if (SystemClock.uptimeMillis() - lastDoubleTapAt > 500) onOpen() },
                 onLongClick = { menu = true },
                 onDoubleClick = onDoubleTap
             ),
@@ -1254,6 +1250,62 @@ internal fun imageExtension(b: ByteArray): String = when {
     b.size > 8 && b[0] == 'G'.code.toByte() -> "gif"
     b.size > 12 && b[0] == 'R'.code.toByte() && b[8] == 'W'.code.toByte() -> "webp"
     else -> "jpg"
+}
+
+/**
+ * Heure du dernier double appui traité par [detectDoubleTapInitial] : une image tapée juste après
+ * ne doit pas ouvrir la visionneuse (son `combinedClickable` ne voit que le premier appui).
+ */
+private var lastDoubleTapAt = 0L
+
+/**
+ * Double appui détecté dans le passage **Initial**, donc avant la sélection de texte du
+ * `SelectionContainer` : depuis Compose 1.12, celle-ci sélectionne le mot au double appui et le
+ * menu de sélection prenait la place de l'action réglée (Readability par défaut).
+ *
+ * Seul le **second** appui est consommé : l'appui simple, le défilement et l'appui long gardent
+ * leur effet. À poser au-dessus du `SelectionContainer` — le passage Initial va du parent vers
+ * l'enfant, c'est le seul moyen de le précéder.
+ */
+internal suspend fun PointerInputScope.detectDoubleTapInitial(
+    onPlayer: () -> Boolean = { false },
+    onDoubleTap: () -> Unit
+) {
+    awaitEachGesture {
+        val first = awaitPointerEvent(PointerEventPass.Initial)
+            .changes.firstOrNull { it.pressed && !it.previousPressed } ?: return@awaitEachGesture
+        // Attend le relevé en ignorant les mouvements (un appui tremblant reste un appui).
+        var lifted = false
+        while (!lifted) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                .firstOrNull { it.id == first.id } ?: return@awaitEachGesture
+            lifted = !change.pressed
+        }
+        // Un doigt sur un lecteur lui appartient (double appui = avance/recul chez YouTube),
+        // comme pour les balayages : `inPlayer` est encore vrai ici, le relevé n'a pas fini
+        // d'être distribué au lecteur.
+        if (onPlayer()) return@awaitEachGesture
+        // Second appui dans le délai et à la même place : il nous appartient.
+        val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+            awaitPointerEvent(PointerEventPass.Initial)
+                .changes.firstOrNull { it.pressed && !it.previousPressed }
+        } ?: return@awaitEachGesture
+        if ((second.position - first.position).getDistance() > viewConfiguration.touchSlop) {
+            return@awaitEachGesture
+        }
+        // Tout le second appui nous appartient (la sélection de mot ne doit pas le voir), et
+        // l'action part au relâchement : à l'appui, elle refluait sous le doigt et le relevé
+        // tombait sur une autre vue (la visionneuse s'ouvrait ainsi par-dessus).
+        second.consume()
+        var change = second
+        while (change.pressed) {
+            change = awaitPointerEvent(PointerEventPass.Initial).changes
+                .firstOrNull { it.id == second.id } ?: return@awaitEachGesture
+            change.consume()
+        }
+        lastDoubleTapAt = SystemClock.uptimeMillis()
+        onDoubleTap()
+    }
 }
 
 /**

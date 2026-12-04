@@ -218,17 +218,14 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
 
     Scaffold(
         topBar = {
-            Column {
-                // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-                if (vm.syncing) SyncProgress()
                 TopAppBar(
                     title = { Text("Connexion Inoreader", fontSize = 19.sp) },
                     navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "retour") } },
                     actions = {
                         IconButton({ webView?.loadUrl(INOREADER_LOGIN_URL) }) { Icon(Icons.Filled.Refresh, "recharger") }
-                    }
+                    },
+                    expandedHeight = 44.dp
                 )
-            }
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

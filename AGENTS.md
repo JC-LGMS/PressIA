@@ -122,6 +122,11 @@ le cache se complète, puis on revient au hors-ligne.
   `performScrollTo`, passer par `performSemanticsAction(OnClick)` (cas de « Vue des articles »).
 - Un corps d'article de moins de `MIN_ARTICLE_CHARS` (120) n'est pas « utilisable » : `feedHtml`
   retombe sur l'extrait RSS (`isUsableFull`). Le corps amorcé doit donc être assez long.
+- **Le double appui s'injecte à la main** (`click(); advanceEventTime(120); click()`) : le
+  `doubleClick()` de Compose attend `doubleTapDelayMillis`, tombe sur la fenêtre de 300 ms du
+  détecteur (`detectDoubleTapInitial`, passes `Initial`) et n'ouvre pas le menu de sélection. Deux
+  tests le couvrent : le texte (l'action réglée part, aucun menu `Copier`) et l'image (l'action
+  part, la visionneuse ne s'ouvre pas — laisser passer le délai avant de vérifier).
 
 APK produits (nommage personnalisé dans `build.gradle.kts`) :
 - `app/build/outputs/apk/debug/PressIA-<version>-debug-<date>.apk`
@@ -404,9 +409,13 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   page qui n'est pas une vidéo.
 - **Les liens restent dans le flux du texte.** Un conteneur (`p`, `li`, `h1..h3`, `pre`,
   `blockquote`) est coulé **d'un seul tenant** : ses liens ne sont pas des blocs à part (ils
-  passaient à la ligne au milieu d'une phrase) mais des plages cliquables d'un `ABlock.T`
-  (`ABlock.Link(start, end, url)`), rendues par `blockText` en annotations de lien — couleur
-  primaire, soulignées — dont le tap ouvre le navigateur externe. Seul un lien **hors** de tout
+  passaient à la ligne au milieu d'une phrase) mais des plages d'un `ABlock.T`
+  (`ABlock.Link(start, end, url)`) — couleur primaire, soulignées. **Ce ne sont plus des
+  `LinkAnnotation` de Compose** : leur `combinedClickable` prend le doigt (l'adresse s'ouvre même
+  après un appui long) et la sélection de texte sous le lien ne peut plus démarrer. `blockText` les
+  pose donc en `SpanStyle`, et c'est `ArticleTextBlock` qui les ouvre au tap, par `detectLinkTap`
+  (position → `getOffsetForPosition` → la plage qui la contient). `detectLinkTap` ne consomme rien
+  et ignore les appuis longs : la sélection garde le doigt. Seul un lien **hors** de tout
   conteneur reste un `ABlock.L`. Pièges de la construction : le texte vient de `wholeText` (et non
   de `text`, que jsoup rogne et qui souderait les mots de part et d'autre d'un lien) ; un seul
   blanc au raccord entre morceaux ; les éléments en ligne (`strong`, `em`, `span`…) sont parcourus
@@ -419,6 +428,13 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   `SelectionContainer` (appui long, poignées, « Copier / Tout sélectionner »). Le balayage
   horizontal d'article continue de fonctionner : c'est le geste immédiat, la sélection demandant
   un appui long.
+  **Le double appui est détecté dans le passage `Initial`** (`detectDoubleTapInitial`, posé sur la
+  `Box` qui enveloppe la `SelectionContainer`) : depuis Compose 1.12, la sélection prend le double
+  appui pour sélectionner le mot et son menu remplaçait l'action réglée (Readability par défaut).
+  Seul le **second** appui est consommé, au relâchement (à l'appui, l'action refluait sous le doigt
+  et le relevé ouvrait la visionneuse) ; il est ignoré quand un lecteur vidéo est sous le doigt
+  (`inPlayer`), qui garde son double appui. `lastDoubleTapAt` empêche l'image tapée par ce second
+  appui d'ouvrir la visionneuse (`combinedClickable` ne voit qu'un appui simple).
   Les trois actions de lecture — « Rechercher dans l'application », « Rechercher sur Internet » et
   « Traduire » — viennent d'un `TextToolbar` propre à l'écran (`ArticleTextToolbar`, posé dans
   `LocalTextToolbar` autour du `SelectionContainer`). **Compose 1.12 ignore `LocalTextToolbar`**
@@ -433,8 +449,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   « Copier ») puis relit le presse-papiers (`selectionText`). La recherche **dans l'application**
   (écran article seulement, pas les pages À propos/journal) pose la portée du flux de l'article
   (`onSearch(Scope(feedId = …))`), écrit le texte dans `vm.searchQuery` et lance `vm.runSearch()`
-  aussitôt. Ne pas chercher une API de sélection à la place : il n'y en a pas dans cette
-  version ; monter de Compose la rendrait disponible (`TextToolbarState`).
+  aussitôt. Depuis Compose 1.12, la sélection a une API publique : `SelectionContainer(state =
+  rememberSelectionState())` et `SelectionState.clear()` — c'est ce qui remplace le contournement
+  par recréation (voir plus bas).
   **Le menu est dessiné dans la fenêtre de l'écran, pas en `Popup`** (`SelectionActions`) : un
   `Popup` focusable n'y recevait ni l'appui à côté ni Retour (constaté sur l'émulateur). Il se pose
   à **écart constant du doigt** (`MENU_GAP`, 40 dp — plus haut qu'une ligne, sinon il couvre le mot
@@ -442,14 +459,19 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   dessous. Ne pas s'ancrer au `rect` de `showMenu` : c'est bien le rectangle de la sélection (un mot
   fait 160 px de large), mais Compose 1.7 le décale de ~65 dp vers le haut (mesuré à l'écran), d'où
   un menu plusieurs lignes au-dessus du mot touché. `selectionAnchor` (même fichier) mémorise le
-  doigt en passant `Initial`, sans rien consommer. Un voile transparent ferme au
-  premier appui ailleurs,
-  et `BackHandler` le ferme aussi. **Deux temps** : l'appui qui ferme le menu arme le retrait
-  (`clearArmed`), et l'appui suivant **sur le texte** retire la sélection — `selectionAnchor` le
-  voit passer (`Initial`) et incrémente `clearEpoch`, qui entoure la zone sélectionnable d'une
-  `key` : recréer la zone est la seule façon de retirer une sélection en Compose 1.7 (aucune API).
-  L'effacement se fait donc à l'appui sur le texte, sans voile bloquant (un voile armé aurait
-  confisqué le défilement). Deux garde-fous dans `ArticleTextToolbar` : un `hide()` moins de
+  doigt en passant `Initial`, sans rien consommer — sauf le **relâchement d'un appui long** : un
+  lien est un `clickable`, qui ouvre son adresse au relâchement même après un appui long ; le
+  consommer annule ce clic, et l'appui long sélectionne le mot (les liens ne sont plus des
+  `LinkAnnotation`, voir plus haut). Le menu reste **invisible tant que rien ne permet de le
+  poser** (`placed` : origine de la zone, taille de la fenêtre et hauteur mesurée) : à la première
+  composition ces trois valeurs manquent, et le menu apparaissait à l'emplacement par défaut avant
+  de sauter à sa place (visiblement, un saut de plusieurs dizaines de pixels). Un voile transparent
+  ferme au premier appui
+  ailleurs, et `BackHandler` le ferme aussi. **L'appui à côté ferme le menu et retire la sélection
+  d'un seul geste**, par `SelectionState.clear()` (API de Compose 1.12) : la recréation de la zone
+  (`key`) qui servait avant rejouait toute la page, images comprises. Le `BackHandler`, lui, ne
+  ferme que le menu : la sélection reste, avec ses poignées.
+  Deux garde-fous dans `ArticleTextToolbar` : un `hide()` moins de
   250 ms après un `showMenu` est ignoré (un champ éditable voisin le déclenche), et la sélection
   fermée par l'utilisateur n'est pas rallumée par Compose (`dismissedRect`, 800 ms).
   **Les pages de texte ont le même menu** : `SelectableArea` (À propos, Journal des modifications)
@@ -1536,6 +1558,27 @@ articles et favoris du compte compris).
 - Modifier une vue article = toucher `ArticleRow` dans `Components.kt`. Le `MetaLine` (source +
   étoile + heure) est partagé par les 4 vues ; lui donner un paramètre `modifier` plutôt que d'en
   dupliquer une variante.
+- Marges extérieures : les vues compacte (6 dp), carte (6 dp) et magazine (4 dp) portent leur
+  marge sur la ligne elle-même, la page article et les écrans secondaires à 8 dp. **La vue
+  liste ne suit pas** : `ListItem` de Material3 1.4 n'expose plus de `contentPadding` (paramètre
+  retiré de l'API, cf. `javap androidx.compose.material3.ListItemKt`), sa marge interne de 16 dp
+  n'est donc pas réglable sans réécrire la ligne.
+- **Barres de titre : 44 dp** (`expandedHeight = 44.dp` sur chaque `TopAppBar` — Material 3 en
+  donne 64 par défaut). La barre d'état (54 dp chez ce gabarit) est ajoutée **au-dessus** par
+  `windowInsetsPadding`, et le titre est centré dans la hauteur : l'espace entre la barre d'état et
+  le titre, puis entre le titre et la liste (ou le contenu de l'article), tombe ainsi de moitié.
+  **Chaque nouvelle `TopAppBar` doit poser `expandedHeight = 44.dp`**, sinon elle reprend 64 dp et
+  rouvre l'espace. La page article baisse aussi sa marge haute de 8 à 4 dp pour moitié.
+- **La barre de progression de synchro est une surimpression** (`MainActivity`, sous les bandes
+  système) : un trait de 3 dp posé sur `statusBarsPadding()`, donc juste sous la barre d'état, elle
+  ne déplace rien. Elle vivait avant dans le slot `topBar` de chaque écran, où elle poussait le titre
+  vers le bas à chaque passe et se retrouvait **cachée sous la bande noire** de la barre d'état.
+- **Les ascenseurs verticaux partagent un seul gabarit** : `ScrollBarWidth` (3 dp) et
+  `ScrollBarInset` (1,5 dp du bord, `Components.kt`), utilisés par `ColumnPositionIndicator`,
+  `Lazy*PositionIndicator` et les deux barres directes (article, journal). Ne pas remettre une
+  largeur ni un retrait en dur : la barre de Stats était à 4 dp et se voyait plus épaisse. Les pages
+  de texte qui défilent en reçoivent un (À propos, Sauvegarde et Doublons en 1.37 ; le journal et
+  l'article ont leur barre directe).
 - Vue compacte : le titre tient sur 2 lignes, **3** si « Titre sur 3 lignes (vue compacte) » est
   activé (`Prefs.COMPACT_THREE_LINES`, Réglages → Listes d'articles). Le réglage ne concerne que
   cette vue : liste et carte titrent déjà sur 3 lignes, magazine aussi.
@@ -1652,6 +1695,23 @@ articles et favoris du compte compris).
   et la **première lecture** (démarrage) s'applique immédiatement : l'écran s'ouvre dans le thème
   de la pièce, l'attente ne concerne que les changements en cours d'usage. Vérifié sur l'émulateur
   (`adb emu sensor set light 0|1|2`, bascule mesurée à 3 s puis à 10 s après réglage).
+- **Barres système** (`MainActivity`) : `navButtons` dit si le téléphone a des **boutons** de
+  navigation en bas — `tappableElement` y vaut > 0, alors qu'en navigation par geste il vaut zéro et
+  `navigationBars` ne garde que la hauteur du trait. Relu à chaque retour au premier plan, à la
+  prise de focus (`getRootWindowInsets` est vide au premier `onResume` : relire une fois posé) **et
+  à chaque changement de `WindowInsets.navigationBars`** (`LaunchedEffect` dans la composition) :
+  repasser aux gestes ne rend pas le focus à l'activité, et la barre d'état restait noire.
+  Avec des boutons, le contenu est décalé par `navigationBarsPadding()` — l'application ne passe plus
+  dessous — et la bande est peinte en noir, avec `window.isNavigationBarContrastEnforced = false`
+  (sinon le voile gris du système recouvre le noir). En gestes, l'application passe dessous et c'est
+  le **bandeau de synchro** qui remonte (`navigationBarsPadding` sur le `SnackbarHost`) pour ne pas
+  être rogné par le trait et les coins arrondis. La barre d'état noire est une `Box` peinte
+  **au-dessus** du contenu, sur `windowInsetsTopHeight(WindowInsets.statusBars)` : les écrans lui
+  laissent la place (`Scaffold`). Réglage `Prefs.STATUS_BAR` : `auto` (noir avec des boutons, fond de
+  l'application en gestes — défaut), `black`, `app`. Pour essayer les deux modes sur l'émulateur :
+  `adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton`
+  (ou `…navbar.gestural`), puis `settings get secure navigation_mode` (0 = boutons, 2 = gestes) — la
+  bascule est suivie à chaud par l'application.
 - **Menu d'appui long** (accueil, flux, article) : il porte « Recherche » (portée du dossier, du
   flux ou du flux de l'article) et, en tête, le **compte** du flux ou « Local » — seulement si la
   précision distingue (`showFeedAccount` : plusieurs comptes, ou un compte + des flux locaux).

@@ -1492,6 +1492,8 @@ class PressLogicTest {
         // à une restauration.
         assertTrue("light_threshold doit figurer dans ENTRIES", "light_threshold" in names)
         assertTrue("light_delay doit figurer dans ENTRIES", "light_delay" in names)
+        assertTrue("status_bar doit figurer dans ENTRIES", "status_bar" in names)
+        assertEquals("auto", Prefs.STATUS_BAR_AUTO)
         assertEquals(3, Prefs.LIGHT_DELAY_DEFAULT)
         // Défaut d'historique : 1 mois, aligné sur la fenêtre Feedly (~31 j au-delà = lu).
         assertEquals(1, Prefs.HISTORY_MONTHS_DEFAULT)

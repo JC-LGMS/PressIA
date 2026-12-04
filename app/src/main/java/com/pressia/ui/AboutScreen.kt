@@ -80,9 +80,11 @@ fun AboutScreen(onChangelog: () -> Unit = {}) {
     }
     // Texte sélectionnable (mêmes actions que l'écran article : copier, chercher, traduire) —
     // le résumé se cite souvent.
+    val scroll = rememberScrollState()
     SelectableArea {
+    Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
@@ -159,6 +161,11 @@ fun AboutScreen(onChangelog: () -> Unit = {}) {
                 }
             }
         }
+    }
+    ColumnPositionIndicator(
+        scroll,
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
+    )
     }
     }
 }

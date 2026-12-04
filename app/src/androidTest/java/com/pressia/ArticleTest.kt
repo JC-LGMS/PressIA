@@ -1,8 +1,10 @@
 package com.pressia
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +13,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import com.pressia.data.local.Prefs
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Écran article : rendu des blocs, sélection, gestes et visionneuse d'image. */
@@ -72,6 +77,65 @@ class ArticleTest : AppTest() {
             swipeRight(startX = 20f, endX = right - 20f, durationMillis = 400)
         }
         awaitText("Alpha news")
+    }
+
+    /**
+     * Double appui sur un nœud de l'article, puis vérification que l'action réglée (« marquer
+     * lu ») a bien inversé l'icône de la barre — sa description suit l'état lu/non lu, dont le
+     * point de départ dépend de l'ouverture (un article ouvert est marqué lu).
+     */
+    private fun doubleTapAndExpectReadToggle(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        val wasUnread = compose.onAllNodesWithContentDescription("marquer lu")
+            .fetchSemanticsNodes().isNotEmpty()
+        node.performTouchInput {
+            click()
+            advanceEventTime(120) // dans la fenêtre de 300 ms du double appui
+            click()
+        }
+        awaitDisplayedDesc(if (wasUnread) "marquer non lu" else "marquer lu")
+    }
+
+    @Test
+    fun double_appui_declenche_l_action_sans_selectionner_un_mot() {
+        // L'action par défaut (Readability) sortirait sur le réseau de l'article amorcé : on la
+        // remplace par « marquer lu », dont l'icône de la barre dit l'état (« marquer non lu »).
+        seedDefault()
+        runBlocking { Prefs(ctx).setByName("double_tap_action", "read") }
+        launch()
+        clickText("Tech")
+        awaitText("Alpha news")
+        clickText("Alpha news")
+        awaitText("Le corps de l'article.")
+
+        doubleTapAndExpectReadToggle(compose.onNodeWithText("Le corps de l'article."))
+        // Compose 1.12 prenait ce second appui pour sélectionner le mot : son menu remplaçait
+        // l'action.
+        assertFalse("le menu de sélection s'est ouvert", exists("Copier"))
+    }
+
+    @Test
+    fun double_appui_sur_une_image_garde_l_action_sans_visionneuse() {
+        seed(listOf(Seed("i1", "Article image", imageUrl = startImageServer())))
+        runBlocking { Prefs(ctx).setByName("double_tap_action", "read") }
+        launch()
+        clickText("Tech")
+        awaitText("Article image")
+        clickText("Article image")
+        awaitText("Le corps de l'article.")
+        compose.waitUntil(10_000) {
+            runCatching {
+                compose.onNodeWithTag("articleImage").fetchSemanticsNode().size.height > 0
+            }.getOrDefault(false)
+        }
+
+        doubleTapAndExpectReadToggle(compose.onNodeWithTag("articleImage"))
+        // Le second appui est consommé : `combinedClickable` ne voit qu'un appui simple et
+        // ouvrirait la visionneuse par-dessus l'action. Laisse passer le délai du double appui.
+        Thread.sleep(1_000)
+        assertFalse(
+            "la visionneuse s'est ouverte",
+            compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+        )
     }
 
     @Test

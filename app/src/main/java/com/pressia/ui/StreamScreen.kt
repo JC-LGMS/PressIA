@@ -64,13 +64,8 @@ fun StreamScaffold(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            // Column explicite : sans elle, SyncProgress et TopAppBar se superposent dans le
-            // slot topBar et le titre opaque couvre la barre.
-            Column {
-                // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-                if (vm.syncing) SyncProgress()
-                TopAppBar(
-                    title = {
+            TopAppBar(
+                title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (feed != null) {
                                 FeedAvatar(feed, 28)
@@ -116,9 +111,11 @@ fun StreamScaffold(
                             // le dit assez.
                             IconButton({ vm.markAllRead() }) { Icon(Icons.Filled.DoneAll, "tout marquer lu") }
                         }
-                    }
+                    },
+                    // Barre plus basse : l'espace au-dessus et au-dessous du titre est réduit de
+                    // moitié (voir `ScaffoldWithMenu`).
+                    expandedHeight = 44.dp
                 )
-            }
         }
     ) { pad ->
         // Le PullToRefreshBox enveloppe TOUS les états (chargement, vide, articles) : le geste de

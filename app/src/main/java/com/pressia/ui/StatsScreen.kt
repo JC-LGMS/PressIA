@@ -79,7 +79,7 @@ fun StatsScreen(vm: PressVM) {
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.padding(16.dp).verticalScroll(scroll).fillMaxSize(),
+        Modifier.padding(horizontal = 8.dp, vertical = 8.dp).verticalScroll(scroll).fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,7 +214,7 @@ fun StatsScreen(vm: PressVM) {
             Text("Remettre les statistiques à zéro")
         }
         }
-        ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp))
+        ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
     }
     if (confirmReset) {
         AlertDialog(

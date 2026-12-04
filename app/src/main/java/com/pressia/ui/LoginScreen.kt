@@ -103,7 +103,7 @@ fun LoginScreen(
     val loginScroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).verticalScroll(loginScroll).fillMaxSize(),
+        Modifier.padding(horizontal = 8.dp, vertical = 12.dp).verticalScroll(loginScroll).fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text("Agrégateur de flux RSS", style = MaterialTheme.typography.titleMedium)
@@ -441,7 +441,7 @@ fun LoginScreen(
         }
         if (msg.isNotBlank()) Text(msg, color = MaterialTheme.colorScheme.primary)
         }
-        ColumnPositionIndicator(loginScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp))
+        ColumnPositionIndicator(loginScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
     }
 
     removingFeed?.let { f ->

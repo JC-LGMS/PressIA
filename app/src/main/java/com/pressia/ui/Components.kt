@@ -218,7 +218,7 @@ fun ArticleRow(
                 modifier = Modifier.fillMaxWidth().longPressMenu(onOpen, onLongPress)
                     .background(if (isHighlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent)
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).alpha(alpha)) {
+                Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).alpha(alpha)) {
 
             // Favicon, titre et action de fin partagent le même Row centré : tout se cale sur les
             // lignes du titre seul, et non sur le centre de la ligne entière (titre + méta).
@@ -228,7 +228,7 @@ fun ArticleRow(
                     Modifier.size(28.dp).longPressInert(leadTap),
                     contentAlignment = Alignment.Center
                 ) { FeedAvatar(feeds[a.feedId], 24, a.feedTitle) }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(title, fontSize = titleSp.sp, lineHeight = (titleSp * 1.2f).sp,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f),
@@ -238,7 +238,7 @@ fun ArticleRow(
             // La méta est calée sur le titre : retrait du favicon à gauche, bord du bouton à
             // droite. Le onSizeChanged est après le padding, donc la hauteur relevée inclut l'écart.
             MetaLine(src, a.published, dateSp, metaStar,
-                modifier = Modifier.padding(start = 36.dp, end = trailW, top = 3.dp)
+                modifier = Modifier.padding(start = 32.dp, end = trailW, top = 3.dp)
                     .onSizeChanged { metaH = with(density) { it.height.toDp() } },
                 showSource = showSource)
             }
@@ -246,7 +246,7 @@ fun ArticleRow(
         }
         "magazine" -> {
             Box(
-                modifier = Modifier.fillMaxWidth().padding(8.dp).longPressMenu(onOpen, onLongPress)
+                modifier = Modifier.fillMaxWidth().padding(4.dp).longPressMenu(onOpen, onLongPress)
                     .background(if (isHighlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent, shape = MaterialTheme.shapes.medium)
             ) {
                 Card(
@@ -290,7 +290,7 @@ fun ArticleRow(
         }
                 "card" -> {
             Box(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).longPressMenu(onOpen, onLongPress)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp).longPressMenu(onOpen, onLongPress)
                     .background(if (isHighlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent, shape = MaterialTheme.shapes.medium)
             ) {
                 Card(
@@ -898,6 +898,10 @@ fun ScrollJumpOverlay(onTop: () -> Unit, onBottom: () -> Unit, modifier: Modifie
     }
 }
 
+/** Gabarit commun de tous les ascenseurs : 3 dp de large, à 1,5 dp du bord de l'écran. */
+internal val ScrollBarWidth = 3.dp
+internal val ScrollBarInset = 1.5.dp
+
 /**
  * Curseur de position pour une colonne défilante : même dessin que [ScrollBar] (les deux familles
  * d'indicateurs n'en font plus qu'une). Hauteur de fenêtre relevée à la composition ; l'état de
@@ -905,7 +909,7 @@ fun ScrollJumpOverlay(onTop: () -> Unit, onBottom: () -> Unit, modifier: Modifie
  */
 @Composable
 fun ColumnPositionIndicator(state: ScrollState, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.width(4.dp).padding(vertical = 8.dp)) {
+    BoxWithConstraints(modifier.width(ScrollBarWidth).padding(vertical = 8.dp)) {
         val viewportPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
         ScrollBar(
             fraction = { viewportPx / (viewportPx + state.maxValue.coerceAtLeast(0)) },
@@ -944,7 +948,7 @@ fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifie
                 )
             }
         },
-        modifier = modifier.width(4.dp).padding(vertical = 8.dp),
+        modifier = modifier.width(ScrollBarWidth).padding(vertical = 8.dp),
         color = MaterialTheme.colorScheme.primary,
         track = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     )
@@ -964,7 +968,7 @@ fun LazyGridPositionIndicator(state: LazyGridState, modifier: Modifier = Modifie
                 )
             }
         },
-        modifier = modifier.width(4.dp).padding(vertical = 8.dp),
+        modifier = modifier.width(ScrollBarWidth).padding(vertical = 8.dp),
         color = MaterialTheme.colorScheme.primary,
         track = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     )
@@ -1114,7 +1118,7 @@ fun ArticleList(
             }
             LazyGridPositionIndicator(
                 gridState,
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp)
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
             )
             ArticleLongPressMenu(articles, menuFor, menuAt, { gridState.layoutInfo.viewportSize }, vm, onSearch) { menuFor = null }
         }
@@ -1200,7 +1204,7 @@ fun ArticleList(
             }
             LazyListPositionIndicator(
                 listState,
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp)
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
             )
             ArticleLongPressMenu(articles, menuFor, menuAt, { listState.layoutInfo.viewportSize }, vm, onSearch) { menuFor = null }
         }
@@ -1344,7 +1348,7 @@ private fun DayHeader(label: String) {
         Text(
             label, style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
         )
     }
 }
@@ -1464,15 +1468,15 @@ internal fun ScrollBar(
 }
 
 /**
- * Barre de chargement de synchronisation, un peu plus haute que le trait fin par défaut.
- * Animations coupées : balayage maison (la version M3 démarre en retrait du bord et avance
+ * Barre de chargement de synchronisation : un trait de 3 dp, en surimpression sous la barre
+ * d'état. Animations coupées : balayage maison (la version M3 démarre en retrait du bord et avance
  * par à-coups) — un segment qui part du bord gauche et grandit en continu, sans API d'animation.
  */
 @Composable
 fun SyncProgress() {
     val ctx = LocalContext.current
     if (remember { animatorScale(ctx) } > 0f) {
-        LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp))
+        LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
     } else {
         var f by remember { mutableFloatStateOf(0f) }
         LaunchedEffect(Unit) {
@@ -1482,7 +1486,7 @@ fun SyncProgress() {
             }
         }
         Box(
-            Modifier.fillMaxWidth().height(6.dp)
+            Modifier.fillMaxWidth().height(3.dp)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
         ) {
             Box(

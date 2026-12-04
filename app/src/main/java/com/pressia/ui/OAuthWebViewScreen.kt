@@ -132,17 +132,14 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
 
     Scaffold(
         topBar = {
-            Column {
-                // Barre de synchro tout en haut de l'écran, au-dessus du titre.
-                if (vm.syncing) SyncProgress()
                 TopAppBar(
                     title = { Text(if (provider == "feedly") "Connexion Feedly" else "Connexion Inoreader", fontSize = 19.sp) },
                     navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "retour") } },
                     actions = {
                         IconButton({ webView?.reload() }) { Icon(Icons.Filled.Refresh, "recharger") }
-                    }
+                    },
+                    expandedHeight = 44.dp
                 )
-            }
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

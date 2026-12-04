@@ -233,8 +233,10 @@ fun BackupScreen(vm: PressVM) {
         }
     }
 
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -307,6 +309,11 @@ fun BackupScreen(vm: PressVM) {
             }) { Text("Exporter en OPML…") }
         }
         if (backupMsg.isNotBlank()) Text(backupMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    ColumnPositionIndicator(
+        scroll,
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
+    )
     }
     if (showExportDialog) {
         SectionPickerDialog(
