@@ -106,3 +106,16 @@ Jsoup 1.17.
 Le numéro de version avance à chaque modification livrée. Toucher le numéro de
 version (bas du tiroir ou écran À propos) ouvre le journal des modifications,
 qui liste chaque changement avec sa date, son heure et son détail.
+
+## Licence
+
+Copyright © 2026 Jean-Cyril Poiraud.
+
+PressIA est distribué sous **GNU Affero General Public License v3.0**
+(`LICENSE`) : usage, modification et redistribution libres, à condition de
+conserver les mentions de copyright et de mettre le code source correspondant à
+disposition — y compris quand le logiciel est proposé en service réseau.
+
+Un **usage commercial sans les obligations de l'AGPL** (intégration dans un
+produit fermé, service en ligne sans publication des sources) demande une
+**licence commerciale**, délivrée sur demande : voir `LICENSING.md`.
