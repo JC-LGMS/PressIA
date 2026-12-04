@@ -10,6 +10,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -19,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +63,28 @@ fun changelog(): List<ChangelogEntry> = listOf(
         listOf(
             ChangelogItem(
                 "2026-12-04",
+                "Journal : onglet Synchronisation (48 h) et état d'un flux",
+                "La page du Journal (ouverte par le numéro de version) a deux onglets : " +
+                    "« Modifications » (l'ancien journal des changements) et « Synchronisation » (les " +
+                    "48 dernières heures : passes réussies, échecs de compte et de flux local avec " +
+                    "leur cause, images non récupérées avec leur cause et leur adresse copiable d'un " +
+                    "geste, refus définitifs de la file avec le pourquoi). L'onglet a un champ de " +
+                    "recherche, du texte sélectionnable et un ascenseur ; le menu « ⋮ » d'un flux " +
+                    "porte « État de la synchronisation » : dernière réussite, dernière erreur, son " +
+                    "type et sa cause. Le lien « Journal » du menu disparaît.",
+                time = "23:21"
+            ),
+            ChangelogItem(
+                "2026-12-04",
+                "Barres du haut : menu « ⋮ »",
+                "Sur l'Accueil et sur « Tous les articles », « Actualiser », « Ajouter un flux » et " +
+                    "« Nouveau dossier » passent dans un menu « ⋮ » ; la page d'un dossier ou d'un " +
+                    "flux n'y met qu'« Actualiser ». L'œil lu/non-lu et le marquage groupé restent " +
+                    "en icônes.",
+                time = "23:21"
+            ),
+            ChangelogItem(
+                "2026-12-04",
                 "Favicons : une icône déclarée en SVG ne laisse plus l'avatar vide",
                 "Dealabs (et d'autres sites) déclarent d'abord leur icône en SVG. AndroidSVG rend " +
                     "mal les couleurs CSS modernes qu'elle emploie (`color(display-p3 …)`), et " +
@@ -68,7 +93,7 @@ fun changelog(): List<ChangelogEntry> = listOf(
                     "compris) avant le SVG, puis l'icône déclarée et la plus grande taille. " +
                     "L'icône fournie par Feedly pour Dealabs répond 404 : c'est désormais le " +
                     "favicon du site qui est repris.",
-                time = "16:17"
+                time = "23:21"
             )
         )
     ),
@@ -2191,11 +2216,27 @@ fun changelog(): List<ChangelogEntry> = listOf(
 )
 
 /**
- * Écran « Journal des modifications » : version par version, les changements repris des messages
- * de commit. Pas d'en-tête : la page s'ouvre sur la recherche et le décompte, puis les versions.
+ * Écran « Journal », en deux onglets : les **modifications** (version par version, reprises des
+ * messages de commit) et la **synchronisation** (les 48 dernières heures, voir `JournalScreen.kt`).
  */
 @Composable
-fun ChangelogScreen() {
+fun ChangelogScreen(vm: PressVM) {
+    var tab by rememberSaveable { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Modifications") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Synchronisation") })
+        }
+        when (tab) {
+            0 -> ChangelogTab()
+            else -> SyncJournalTab(vm)
+        }
+    }
+}
+
+/** Onglet « Modifications » : la recherche, le décompte et les versions. */
+@Composable
+private fun ChangelogTab() {
     // Journal (et son historique de 208 entrées) construit **à l'ouverture de cette page**, et
     // seulement retenu tant qu'elle est affichée : la liste repart à la fermeture, rien ne reste
     // en mémoire pour une page consultée une fois.

@@ -2026,6 +2026,42 @@ class PressRepository(
     private val failuresByAccount = java.util.concurrent.ConcurrentHashMap<String, String>()
     val accountFailures: Map<String, String> get() = failuresByAccount.toMap()
 
+    /** Verrou du journal : lecture-modification-écriture de [Prefs.SYNC_LOG]. */
+    private val syncLogMutex = Mutex()
+
+    /**
+     * Ajoute une ligne au journal de synchronisation (7 jours, voir `data/SyncLog.kt`). Un échec
+     * d'écriture est avalé : un journal ne doit jamais faire échouer une passe.
+     */
+    suspend fun logSync(
+        kind: String,
+        who: String,
+        msg: String,
+        feedId: String? = null,
+        link: String? = null
+    ) {
+        runCatching {
+            syncLogMutex.withLock {
+                val now = System.currentTimeMillis()
+                val current = decodeSyncLog(prefs.data.first()[Prefs.SYNC_LOG])
+                prefs.set(
+                    Prefs.SYNC_LOG,
+                    encodeSyncLog(
+                        appendSyncLog(current, SyncLogEvent(now, kind, who, feedId, msg, link), now)
+                    )
+                )
+            }
+        }
+    }
+
+    /** Journal des 7 derniers jours, du plus récent au plus ancien. */
+    suspend fun syncLog(): List<SyncLogEvent> {
+        val now = System.currentTimeMillis()
+        return decodeSyncLog(runCatching { prefs.data.first()[Prefs.SYNC_LOG] }.getOrNull())
+            .filter { it.at >= now - SYNC_LOG_KEEP_MS }
+            .sortedByDescending { it.at }
+    }
+
     /** Cause courte d'un échec de compte, pour le message final. */
     private fun syncFailureCause(e: Throwable): String = when (e) {
         is java.net.SocketTimeoutException -> "délai dépassé"
@@ -2115,6 +2151,15 @@ class PressRepository(
         if (failuresByAccount.isEmpty()) {
             prefs.set(Prefs.LAST_SYNC_AT, System.currentTimeMillis())
         }
+        // Journal (7 jours) : la réussite globale, ou une ligne par compte en échec avec sa cause.
+        if (failuresByAccount.isEmpty()) {
+            logSync(SyncLogKind.OK, "", "Synchronisation terminée")
+        } else {
+            val labels = cloudAccounts().associate { it.id to it.label }
+            failuresByAccount.forEach { (id, cause) ->
+                logSync(SyncLogKind.ERROR, labels[id] ?: id, cause)
+            }
+        }
         // Copie automatique (flux locaux, favoris, lus) : c'est elle que la sauvegarde Google
         // emporte, la base en étant exclue. Réécrite après chaque passe réussie.
         writeAutoBackup()
@@ -2163,12 +2208,15 @@ class PressRepository(
                     local.onFeed = { label, done, total ->
                         syncStep.value = "Réception des articles… (flux locaux $done/$total : $label)"
                     }
+                    // Flux en échec : une ligne du journal par flux, avec son identifiant.
+                    local.onError = { id, label, err -> logSync(SyncLogKind.ERROR, label, err, id) }
                     val page = try {
                         local.stream(null, feedId, null, max)
                     } finally {
                         // Le rappel ne doit pas survivre à la passe, même en échec : laissé en place, il
                         // réécrivait l'étape du bandeau pendant la synchro suivante.
                         local.onFeed = null
+                        local.onError = null
                     }
                     android.util.Log.i("PressIA", "flux locaux : ${local.feeds.size} flux interrogés, ${page.articles.size} articles")
                     // Nom du flux : il remplace l'URL, seule étiquette possible d'un flux saisi à la main
@@ -2449,6 +2497,15 @@ class PressRepository(
             val title = row.title.ifBlank { row.url }
             urls.mapNotNull { url -> failed[url]?.let { FailedImage(feed, title, url, it) } }
         } + lostFailures).distinctBy { it.url }
+        // Journal : une ligne par image manquante (article et cause), rattachée à son flux quand
+        // la miniature le permet — les images du corps n'ont pas de flux dans cette passe.
+        val feedOfThumb = HashMap<String, String>()
+        byId.forEach { (_, r) ->
+            r.imageUrl?.takeIf { it.isNotBlank() }?.let { feedOfThumb[it] = r.feedId }
+        }
+        imageFailures.take(50).forEach { f ->
+            logSync(SyncLogKind.IMAGE, f.feed, "${f.title} — ${f.cause}", feedOfThumb[f.url], f.url)
+        }
         done.count { it == null }
     }
 
@@ -2549,6 +2606,15 @@ class PressRepository(
             if (withThumbs) syncFaviconsIfNeeded()
             if (failuresByAccount.isEmpty()) {
                 prefs.set(Prefs.LAST_SYNC_AT, System.currentTimeMillis())
+            }
+            // Journal : même ligne de réussite/échec que la fin du pipeline (première connexion).
+            if (failuresByAccount.isEmpty()) {
+                logSync(SyncLogKind.OK, "", "Synchronisation terminée (première connexion)")
+            } else {
+                val labels = cloudAccounts().associate { it.id to it.label }
+                failuresByAccount.forEach { (id, cause) ->
+                    logSync(SyncLogKind.ERROR, labels[id] ?: id, cause)
+                }
             }
             // Même copie automatique qu'en fin de pipeline : une première connexion est longue,
             // et une application tuée avant le prochain passage en arrière-plan laisserait la
@@ -4053,6 +4119,11 @@ class PressRepository(
                     android.util.Log.w(
                         "PressIA",
                         "file: ${rows.size} ${rows.firstOrNull()?.kind} refusée(s) définitivement, retirée(s)"
+                    )
+                    // Journal : le refus et sa cause (le service a dit non, la ligne est jetée).
+                    logSync(
+                        SyncLogKind.QUEUE, account.label,
+                        "${rows.size} × ${rows.firstOrNull()?.kind} : ${syncFailureCause(e)}"
                     )
                     rows.map { it.rowId }.chunked(500).forEach { dao.dequeueAll(it) }
                     onDropped(rows.size)

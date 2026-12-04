@@ -1575,6 +1575,34 @@ articles et favoris du compte compris).
   ~0,5 dp d'espace par dp de barre). **Chaque nouvelle `TopAppBar` doit poser
   `expandedHeight = 54.dp`**, sinon elle reprend 64 dp et rouvre l'espace. La page article baisse
   aussi sa marge haute de 8 à 4 dp.
+- **Journal de synchronisation** (`data/SyncLog.kt`, onglet **« Synchronisation »** de la page
+  Journal — `ui/JournalScreen.kt`, `SyncJournalTab`) : les **48
+  dernières heures** en DataStore (`Prefs.SYNC_LOG`, jamais exporté), **300 lignes** au plus, plus
+  récentes d'abord. Quatre natures (`SyncLogKind`) : `ok` (passe réussie), `err` (compte ou flux
+  local en échec, avec la cause de `syncFailureCause`), `img` (image non récupérée, article,
+  cause et **adresse** — copiée d'un geste dans l'écran) et `queue` (ligne de la file refusée
+  **définitivement**, cause comprise). Écriture sous `syncLogMutex` et **jamais bloquante**
+  (`runCatching`) : un journal ne fait pas échouer une passe.
+  Hooks : fin de `syncPipeline` et d'`initialSync` (réussite globale ou une ligne par compte),
+  fin de `syncImages` (50 images au plus par passe), `postpone` de `pushPage` pour les refus
+  permanents, et `LocalProvider.onError` (même motif que `onFeed`, suspend) pour les flux locaux.
+  `appendSyncLog`, `encodeSyncLog`/`decodeSyncLog` et `feedSyncState` sont **purs** (testés dans
+  `SyncLogTest`) ; l'onglet groupe par jour (« Aujourd'hui », « Hier », puis `dd/MM/yyyy`) et porte
+  un **champ de recherche** (nature, compte, message, adresse, terme surligné), un
+  `SelectableArea` (même barre de sélection que l'article) et son **ascenseur** au gabarit commun.
+  **La page Journal** (`ChangelogScreen(vm)`, route `changelog`, titre « Journal », ouverte par le
+  numéro de version) a deux onglets : « Modifications » (l'ancien journal des changements,
+  `ChangelogTab`) et « Synchronisation ». Il n'y a **plus** de route `journal` ni d'entrée dans le
+  tiroir : ne pas les réintroduire, l'onglet est le seul accès.
+  Le menu `⋮` d'un flux porte « État de la synchronisation » : dernière réussite (globale) et
+  dernière erreur **qui le vise** — par identifiant de flux, ou par le libellé de son compte
+  quand l'échec porte sur la passe — avec son type et sa cause.
+- **Actions de la barre du haut** : l'Accueil (`SubscriptionsScreen`) et « Tous les articles »
+  (`StreamScaffold` sans périmètre) rangent « Actualiser », « Ajouter un flux » et « Nouveau
+  dossier » dans un menu `⋮` (`IconButton` + `DropdownMenu`, `Icons.Filled.MoreVert`) ; la page d'un
+  dossier ou d'un flux n'y met qu'« Actualiser ». L'œil lu/non-lu et le marquage groupé
+  (`DoneAll`/`Undo`) restent des icônes. `AddFeedDialog` et `FolderNameDialog` sont `internal`
+  (`SubscriptionsScreen.kt`) et servent aussi à `StreamScaffold` ; ne pas les dupliquer.
 - **La barre de progression de synchro est une surimpression** (`MainActivity`, sous les bandes
   système) : un trait de 3 dp posé sur `statusBarsPadding()`, donc juste sous la barre d'état, elle
   ne déplace rien. Elle vivait avant dans le slot `topBar` de chaque écran, où elle poussait le titre

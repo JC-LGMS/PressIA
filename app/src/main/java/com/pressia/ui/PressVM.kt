@@ -196,8 +196,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     var categories by mutableStateOf<List<CategoryEntity>>(emptyList())
     /** Dossiers affichés (un par dossier, ou fusionnés entre comptes selon [mergeFolders]). */
     var folders by mutableStateOf<List<PressRepository.Folder>>(emptyList())
-    var subs by mutableStateOf<List<SubscriptionEntity>>(emptyList())
-    /**
+    var subs by mutableStateOf<List<SubscriptionEntity>>(emptyList())    /**
      * Synchronisations de premier plan en cours (manuelle, démarrage, favicons…).
      * Un compteur plutôt qu'un booléen : deux opérations parties ensemble ne doivent
      * pas éteindre l'indicateur à la première finie.
@@ -281,6 +280,25 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     var folderUnreads by mutableStateOf<Map<String, Int>>(emptyMap())
     /** Comptes externes connectés (plusieurs comptes par service possibles). */
     var accounts by mutableStateOf<List<com.pressia.data.CloudAccount>>(emptyList())
+
+    /** Journal de synchronisation des 7 derniers jours, relu à l'ouverture de l'écran Journal. */
+    var syncLog by mutableStateOf<List<com.pressia.data.SyncLogEvent>>(emptyList())
+        private set
+
+    suspend fun loadSyncLog() {
+        syncLog = repo.syncLog()
+    }
+
+    /**
+     * État de synchronisation d'un flux pour son menu : dernière passe réussie (globale) et
+     * dernière erreur qui le vise, tirées du journal — par son identifiant, ou par le libellé de
+     * son compte quand l'échec porte sur la passe entière.
+     */
+    suspend fun feedSyncState(feedId: String): com.pressia.data.FeedSyncState {
+        val label = subs.firstOrNull { it.id == feedId }
+            ?.let { com.pressia.data.feedAccountLabel(it.provider, accounts) }
+        return com.pressia.data.feedSyncState(repo.syncLog(), feedId, label)
+    }
     /** Dossiers repliés : la flèche et son état survivent à l'application. */
     var collapsedFolders by mutableStateOf<Set<String>>(emptySet())
     /** Flux RSS saisis à la main, pour l'écran Comptes. */

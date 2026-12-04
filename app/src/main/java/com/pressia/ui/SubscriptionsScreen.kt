@@ -78,6 +78,9 @@ fun SubscriptionsScreen(
     var addingTo by remember { mutableStateOf<PressRepository.Folder?>(null) } // ajout d'un flux (depuis un dossier)
     var adding by remember { mutableStateOf(false) }                            // ajout d'un flux, sans dossier
     var removing by remember { mutableStateOf<SubscriptionEntity?>(null) }      // désabonnement d'un flux
+    // Menu « ⋮ » de la barre : actualiser, ajouter un flux, créer un dossier (icônes rangées là
+    // pour laisser le titre respirer).
+    var menu by remember { mutableStateOf(false) }
     // Cibles d'un ajout : « Local » puis les comptes connectés, sous leur libellé.
     val feedOwners = (listOf(com.pressia.data.LOCAL_PROVIDER) + vm.accounts.map { it.id })
         .map { it to com.pressia.data.feedAccountLabel(it, vm.accounts) }
@@ -103,12 +106,33 @@ fun SubscriptionsScreen(
                                 else "masquer les flux sans article non lu"
                             )
                         }
-                        SyncButton(vm, "actualiser") {
-                            toast(ctx, "Actualisation des abonnements")
-                            vm.sync()
+                        // Actualiser, ajouter un flux et créer un dossier : dans le menu « ⋮ ».
+                        Box {
+                            IconButton({ menu = true }) {
+                                Icon(Icons.Filled.MoreVert, "plus d'actions")
+                            }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Actualiser") },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                    onClick = {
+                                        menu = false
+                                        toast(ctx, "Actualisation des abonnements")
+                                        vm.sync()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Ajouter un flux") },
+                                    leadingIcon = { RssAddIcon(null) },
+                                    onClick = { menu = false; adding = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Nouveau dossier") },
+                                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
+                                    onClick = { menu = false; creating = true }
+                                )
+                            }
                         }
-                        IconButton({ adding = true }) { RssAddIcon("ajouter un flux") }
-                        IconButton({ creating = true }) { Icon(Icons.Filled.CreateNewFolder, "nouveau dossier") }
                     },
                     // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
                     // entre la barre d'état et le haut du titre tombe à ~19 dp.
@@ -574,7 +598,7 @@ private fun FolderRow(
  * le premier est coché. Rien à choisir quand il n'y en a qu'un : le dossier part chez lui.
  */
 @Composable
-private fun FolderNameDialog(
+internal fun FolderNameDialog(
     title: String,
     initial: String,
     choices: List<Pair<String, String>> = emptyList(),
@@ -659,7 +683,7 @@ private fun MoveTargetRow(
  * le premier est coché). Le choix n'est affiché que s'il y a plusieurs cibles.
  */
 @Composable
-private fun AddFeedDialog(
+internal fun AddFeedDialog(
     title: String,
     choices: List<Pair<String, String>> = emptyList(),
     onDismiss: () -> Unit,

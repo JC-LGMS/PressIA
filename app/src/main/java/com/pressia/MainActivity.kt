@@ -720,9 +720,9 @@ class MainActivity : ComponentActivity() {
                                  composable("changelog") {
                                      BackRule()
                                      ScaffoldWithMenu(
-                                         "Journal des modifications", { openDrawer() },
+                                         "Journal", { openDrawer() },
                                          drawerIconFor("changelog"), vm
-                                     ) { ChangelogScreen() }
+                                     ) { ChangelogScreen(vm) }
                                  }
                                 composable("feedly-signin") {
                                     BackRule()

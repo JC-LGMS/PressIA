@@ -416,11 +416,13 @@ internal val ABOUT_TOPICS = listOf(
             "zéro est un bouton de cet écran, avec confirmation, et les compteurs repartent de là."
     ),
     AboutTopic(
-        "Version et journal des modifications",
+        "Version et Journal",
         "Le numéro de version avance tout seul à chaque modification de l'application. Toucher le numéro de " +
-            "version avec sa date de build — en bas du menu ou sur cet écran — ouvre le journal des " +
-            "modifications : chaque changement livré, avec sa date, son heure et son détail, depuis la " +
-            "première version."
+            "version avec sa date de build — en bas du menu ou sur cet écran — ouvre le Journal : " +
+            "l'onglet « Modifications » liste chaque changement livré, avec sa date, son heure et son " +
+            "détail, depuis la première version ; l'onglet « Synchronisation » montre les 48 dernières " +
+            "heures de synchronisation (réussites, erreurs et leurs causes, images manquantes et leur " +
+            "adresse, refus de la file)."
     ),
     AboutTopic(
         "Apparence et confort de lecture",

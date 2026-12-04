@@ -60,6 +60,11 @@ class Prefs(private val ctx: Context) {
          */
         val STATUS_BAR = stringPreferencesKey("status_bar")
         const val STATUS_BAR_AUTO = "auto"
+        /**
+         * Journal de synchronisation des 7 derniers jours (JSON, voir `data/SyncLog.kt`) : état de
+         * l'appareil, comme `last_sync_at`, jamais exporté.
+         */
+        val SYNC_LOG = stringPreferencesKey("sync_log")
         val VIEW_MODE = stringPreferencesKey("view_mode") // "list"|"card"|"magazine"|"compact"
         /** Titre des articles sur 3 lignes dans la vue compacte (2 par défaut). */
         val COMPACT_THREE_LINES = booleanPreferencesKey("compact_three_lines")

@@ -915,6 +915,11 @@ class LocalProvider : FeedProvider {
      * flux en cours. Les flux partent 8 en parallèle, l'ordre d'arrivée varie.
      */
     var onFeed: ((label: String, done: Int, total: Int) -> Unit)? = null
+    /**
+     * Appelé à chaque flux en échec (identifiant, libellé, cause) : le journal de synchronisation
+     * y trouve le flux précis et son pourquoi. Suspend : le dépôt y écrit DataStore.
+     */
+    var onError: (suspend (feedId: String, label: String, error: String) -> Unit)? = null
     override suspend fun categories(token: String?) = emptyList<CategoryEntity>()
     override suspend fun subscriptions(token: String?) = feeds
     override suspend fun stream(token: String?, feedId: String?, categoryId: String?, max: Int, continuation: String?, newerThanMs: Long?): StreamPage {
@@ -933,7 +938,10 @@ class LocalProvider : FeedProvider {
                         val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max)
                         // Un flux qui échoue ne doit pas disparaître dans le silence : c'est
                         // ainsi qu'une URL enregistrée avec un caractère parasite restait invisible.
-                        if (res.error != null) android.util.Log.w("PressIA", "flux local ${f.id} : ${res.error}")
+                        if (res.error != null) {
+                            android.util.Log.w("PressIA", "flux local ${f.id} : ${res.error}")
+                            onError?.invoke(f.id, f.title.ifBlank { f.id }, res.error!!)
+                        }
                         onFeed?.invoke(f.title.ifBlank { f.id }, done.incrementAndGet(), targets.size)
                         res
                     }

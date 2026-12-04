@@ -59,6 +59,16 @@ fun StreamScaffold(
     // Non-lus du périmètre, affichés entre parenthèses à côté du titre (« Tous les articles (12) »,
     // « Dossier (3) », « Flux (7) ») — même convention que « Accueil (n) », rien quand c'est à zéro.
     val unreadCount = vm.unreadCountFor()
+    // Menu « ⋮ » : « Actualiser » partout ; sur « Tous les articles » (aucun périmètre), il porte
+    // aussi l'ajout d'un flux et la création d'un dossier, comme l'Accueil.
+    var menu by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    // État de synchro d'un flux (menu « ⋮ » d'un flux uniquement).
+    var syncStateOpen by remember { mutableStateOf(false) }
+    val atRoot = vm.scope.feedId == null && vm.scope.categoryId == null
+    val feedOwners = (listOf(com.pressia.data.LOCAL_PROVIDER) + vm.accounts.map { it.id })
+        .map { it to com.pressia.data.feedAccountLabel(it, vm.accounts) }
     // Avancement du balayage, pour le repère (icône) affiché dès le début du geste.
     val backProgress = swipe.progress
     Scaffold(
@@ -96,7 +106,6 @@ fun StreamScaffold(
                                 if (unreadOnly) "afficher aussi les lus" else "ne montrer que les non-lus"
                             )
                         }
-                        SyncButton(vm)
                         // Le marquage groupé en cours laisse sa place au bouton d'annulation,
                         // qui reste tant qu'on n'a pas quitté la page (la pastille du bas,
                         // elle, s'efface au bout de 6 s).
@@ -110,6 +119,41 @@ fun StreamScaffold(
                             // (l'annulation est proposée avant l'écriture, voir `markAllRead`)
                             // le dit assez.
                             IconButton({ vm.markAllRead() }) { Icon(Icons.Filled.DoneAll, "tout marquer lu") }
+                        }
+                        // « Actualiser » (et, sur « Tous les articles », les deux ajouts) dans le
+                        // menu « ⋮ » : la barre ne garde que les états (œil, marquage).
+                        Box {
+                            IconButton({ menu = true }) {
+                                Icon(Icons.Filled.MoreVert, "plus d'actions")
+                            }
+                            DropdownMenu(menu, { menu = false }) {
+                                // Flux précis : son état de synchro (dernière réussite, dernière
+                                // erreur et sa cause), tiré du journal de 7 jours.
+                                if (vm.scope.feedId != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("État de la synchronisation") },
+                                        leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                        onClick = { menu = false; syncStateOpen = true }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Actualiser") },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                    onClick = { menu = false; vm.sync() }
+                                )
+                                if (atRoot) {
+                                    DropdownMenuItem(
+                                        text = { Text("Ajouter un flux") },
+                                        leadingIcon = { RssAddIcon(null) },
+                                        onClick = { menu = false; adding = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Nouveau dossier") },
+                                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
+                                        onClick = { menu = false; creating = true }
+                                    )
+                                }
+                            }
                         }
                     },
                     // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
@@ -179,6 +223,95 @@ fun StreamScaffold(
                 SwipeBackHint(backProgress, swipeIcon, swipeLabel, Modifier.align(Alignment.CenterStart))
             }
         }
+    }
+    // État de synchronisation du flux ouvert, demandé au journal (dernière réussite, dernière
+    // erreur et sa cause).
+    if (syncStateOpen) {
+        val feedId = vm.scope.feedId
+        var state by remember(feedId) { mutableStateOf<com.pressia.data.FeedSyncState?>(null) }
+        LaunchedEffect(feedId) {
+            if (feedId != null) state = vm.feedSyncState(feedId)
+        }
+        AlertDialog(
+            onDismissRequest = { syncStateOpen = false },
+            title = { Text("Synchronisation du flux") },
+            text = {
+                Column {
+                    val s = state
+                    if (s == null) {
+                        Text("Lecture du journal…")
+                    } else {
+                        Text(
+                            "Dernière réussite : " +
+                                (s.lastOkAt?.let { fmtDateTimeFr(it) } ?: "jamais")
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (s.lastErrorAt != null) {
+                            Text("Dernière erreur : ${fmtDateTimeFr(s.lastErrorAt)}")
+                            Text(
+                                "Type : " + when (s.lastErrorKind) {
+                                    com.pressia.data.SyncLogKind.IMAGE -> "image non récupérée"
+                                    com.pressia.data.SyncLogKind.QUEUE -> "refus de la file"
+                                    com.pressia.data.SyncLogKind.ERROR -> "échec de synchronisation"
+                                    else -> "erreur"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                s.lastError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text("Aucune erreur enregistrée sur les 48 dernières heures.")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({ syncStateOpen = false }) { Text("Fermer") }
+            }
+        )
+    }
+    // Les deux ajouts du menu « Tous les articles » : les mêmes dialogues que l'Accueil.
+    if (adding) {
+        AddFeedDialog(
+            title = "Ajouter un flux",
+            choices = feedOwners,
+            onDismiss = { adding = false },
+            onConfirm = { url, owner ->
+                adding = false
+                vm.addFeed(url, null, owner) { res -> toast(ctx, res.message) }
+            }
+        )
+    }
+    if (creating) {
+        val owners = com.pressia.data.folderOwners(vm.accounts, vm.localFeeds)
+            .map { it to com.pressia.data.feedAccountLabel(it, vm.accounts) }
+        FolderNameDialog(
+            title = "Nouveau dossier",
+            initial = "",
+            choices = owners,
+            onDismiss = { creating = false },
+            onConfirm = { name, provider ->
+                creating = false
+                vm.createFolder(name, provider) { created ->
+                    toast(
+                        ctx,
+                        when {
+                            created == null -> "Dossier non créé"
+                            com.pressia.data.isLocalProvider(provider) ||
+                                !com.pressia.data.isLocalProvider(created.providers.first()) ->
+                                "Dossier « ${created.label} » créé"
+                            else -> "Dossier « ${created.label} » local : il rejoindra " +
+                                com.pressia.data.serviceLabel(com.pressia.data.providerBase(provider)) +
+                                " au premier flux qui y sera rangé"
+                        }
+                    )
+                }
+            }
+        )
     }
 }
 
