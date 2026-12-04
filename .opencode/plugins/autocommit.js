@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-only
 // Auto-commit + push automatique à la fin de chaque itération OpenCode (« session.idle »).
 // Chargé automatiquement au démarrage : aucune entrée dans opencode.json n'est nécessaire.
 //

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-only
 // Les imports d'un script sont compilés comme ceux d'un fichier Kotlin : en tête, avant `plugins`.
 import java.security.MessageDigest
 import java.text.SimpleDateFormat

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
 
 import androidx.compose.foundation.Canvas
@@ -58,6 +60,23 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  * l'ouverture de la page ([changelog] n'est pas une constante chargée au démarrage).
  */
 fun changelog(): List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        "1.41",
+        listOf(
+            ChangelogItem(
+                "2026-12-05",
+                "Licence AGPL-3.0, en-têtes SPDX et écran des composants",
+                "PressIA déclare sa licence : GNU AGPL-3.0 « seulement » (AGPL-3.0-only), en tête de " +
+                    "chaque fichier source avec le nom et l'adresse de l'auteur, dans le README et sous " +
+                    "le numéro de version de l'écran " +
+                    "À propos (« Distribué sous GNU AGPL-3.0 »). Un sujet « Licences et code source » " +
+                    "liste les bibliothèques assemblées et leur licence (Apache-2.0, MIT). " +
+                    "CONTRIBUTING.md décrit la signature DCO exigée des contributions, nécessaire à la " +
+                    "double licence AGPL / commerciale.",
+                time = "00:55"
+            )
+        )
+    ),
     ChangelogEntry(
         "1.40",
         listOf(
@@ -351,7 +370,7 @@ fun changelog(): List<ChangelogEntry> = listOf(
                 "- Flux local réparé : les articles, leurs lus et leurs étoiles sont conservés " +
                     "(réécriture des identifiants) au lieu d'être retéléchargés à neuf.\n\n" +
                 "- Nettoyage : journal de diagnostic temporaire retiré.",
-                time = "00:28"
+                time = "00:55"
             )
         )
     ),
@@ -1295,7 +1314,7 @@ fun changelog(): List<ChangelogEntry> = listOf(
                     "comme les articles collants de la session.\n" +
                     "- WorkManager est retiré : plus rien ne planifie de synchronisation (elle ne " +
                     "tourne qu'application ouverte).",
-                time = "00:28"
+                time = "00:55"
             )
         )
     ),
@@ -1779,7 +1798,7 @@ fun changelog(): List<ChangelogEntry> = listOf(
                     "lecture au passage. La touche est maintenant rendue à l'application, en plein " +
                     "écran comme dans l'article : le plein écran se referme d'abord, l'article se " +
                     "quitte ensuite.",
-                time = "00:28"
+                time = "00:55"
             )
         )
     ),

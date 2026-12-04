@@ -111,8 +111,9 @@ qui liste chaque changement avec sa date, son heure et son détail.
 
 Copyright © 2026 Jean-Cyril Poiraud.
 
-PressIA est distribué sous **GNU Affero General Public License v3.0**
-(`LICENSE`) : usage, modification et redistribution libres, à condition de
+PressIA est distribué sous **GNU Affero General Public License v3.0, et rien
+d'autre** — `AGPL-3.0-only`, pas « ou toute version ultérieure » (voir
+`LICENSE`) : usage, modification et redistribution libres, à condition de
 conserver les mentions de copyright et de mettre le code source correspondant à
 disposition — y compris quand le logiciel est proposé en service réseau.
 

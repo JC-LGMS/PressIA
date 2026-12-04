@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-only
 @file:OptIn(coil.annotation.ExperimentalCoilApi::class)
 
 package com.pressia.ui
@@ -104,6 +106,12 @@ fun AboutScreen(onChangelog: () -> Unit = {}) {
                     modifier = Modifier.clickable(onClick = onChangelog)
                 )
             }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Distribué sous GNU AGPL-3.0",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 "Lecteur RSS Android développé grâce à OpenCode, Muse Spark 1.3 free et " +
@@ -439,5 +447,14 @@ internal val ABOUT_TOPICS = listOf(
         "Thème de nuit (sombre, AMOLED), accent, fond, quatre tailles de police, échelles du menu " +
             "et de l'accueil : tout est réglable et exporté avec la sauvegarde. L'apparence automatique " +
             "suit la lumière ambiante — seuil et délai de bascule (3 secondes par défaut) se règlent."
+    ),
+    AboutTopic(
+        "Licences et code source",
+        "PressIA est distribué sous GNU AGPL-3.0 « seulement » (et non « ou toute version ultérieure ») : " +
+            "le code source accompagne chaque version publiée, sur le dépôt GitHub, et une licence " +
+            "commerciale sans obligation de publication est délivrée sur demande. Les bibliothèques " +
+            "assemblées dans l'application gardent leurs propres licences, compatibles : AndroidX, " +
+            "Jetpack Compose, Room, DataStore, WorkManager, Kotlin et kotlinx, OkHttp, Retrofit, Coil, " +
+            "AndroidSVG (Apache-2.0) et Jsoup (MIT) ; leurs mentions de copyright sont conservées."
     )
 )

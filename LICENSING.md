@@ -4,10 +4,15 @@ Copyright © 2026 Jean-Cyril Poiraud.
 
 PressIA est publié sous **deux licences**, au choix de celui qui l'utilise.
 
-## 1. GNU Affero General Public License v3.0 (logiciel libre)
+## 1. GNU Affero General Public License v3.0 — « only » (logiciel libre)
 
 Le texte complet est dans [`LICENSE`](LICENSE). C'est la licence par défaut,
 celle qui s'applique tant qu'aucune licence commerciale n'a été accordée.
+
+C'est la version 3 **exactement**, et non « la 3 ou toute version ultérieure » :
+la forme courte `AGPL-3.0-only` (SPDX) est celle reprise en tête de chaque
+fichier source. Aucun tiers ne peut donc choisir à votre place une version
+future de la licence que l'auteur n'aurait pas lue.
 
 Elle autorise l'usage, l'étude, la modification et la redistribution, à trois
 conditions :
