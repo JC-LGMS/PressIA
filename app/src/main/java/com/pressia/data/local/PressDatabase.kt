@@ -82,6 +82,11 @@ data class ArticleEntity(
     val titleHash: String = "",  // pour déduplication
     val readAt: Long? = null,
     /**
+     * Surbrillance posée par une règle de recherche active (voir `data/Rules.kt`) : recalculée à
+     * chaque application des règles, donc jamais éditée à la main.
+     */
+    val highlighted: Boolean = false,
+    /**
      * Titre du flux **au moment de l'enregistrement** : les listes lisent la source dans
      * `subscriptions`, or la ligne disparaît quand le flux est supprimé — les favoris d'un flux
      * désabonné perdaient alors leur provenance. Cette copie la conserve.
@@ -332,7 +337,7 @@ interface PressDao {
      * retéléchargé à chaque fois).
      */
     @SuppressWarnings(androidx.room.RoomWarnings.CURSOR_MISMATCH)
-    @Query("SELECT id, starred, laterSaved, laterProvider, imageCached, unread, readAt, imageUrl, feedTitle, fullFetched FROM articles WHERE id IN (:ids)")
+    @Query("SELECT id, starred, laterSaved, laterProvider, imageCached, unread, readAt, imageUrl, feedTitle, fullFetched, highlighted FROM articles WHERE id IN (:ids)")
     suspend fun flagsOf(ids: List<String>): List<ArticleFlags>
     /**
      * Corps HTML des seuls articles déjà extraits (Readability), relu à part : `flagsOf` ne
@@ -405,6 +410,16 @@ interface PressDao {
     suspend fun markIdsRead(ids: List<String>, now: Long)
     @Query("UPDATE articles SET unread = 1, readAt = NULL WHERE id IN (:ids)")
     suspend fun markIdsUnread(ids: List<String>)
+    /** Surbrillance des règles : recalculée entièrement à chaque application (voir `Rules.kt`). */
+    @Query("UPDATE articles SET highlighted = 1 WHERE id IN (:ids)")
+    suspend fun markHighlighted(ids: List<String>)
+    @Query("UPDATE articles SET highlighted = 0 WHERE highlighted = 1")
+    suspend fun clearHighlighted()
+    /** Filtres des règles : n'agir que sur ce qui n'est pas déjà dans l'état voulu (pas de poussée inutile). */
+    @Query("SELECT id FROM articles WHERE id IN (:ids) AND unread = 1")
+    suspend fun unreadIdsOf(ids: List<String>): List<String>
+    @Query("SELECT id FROM articles WHERE id IN (:ids) AND starred = 0 AND laterSaved = 0")
+    suspend fun unstarredIdsOf(ids: List<String>): List<String>
     @Query("UPDATE articles SET content = :html, fullFetched = 1 WHERE id = :id")
     suspend fun saveFullContent(id: String, html: String)
 
@@ -829,7 +844,9 @@ data class ArticleFlags(
     val feedTitle: String = "",
     /** Article complet déjà extrait (Readability) : son HTML est repris tel quel. */
     val fullFetched: Boolean = false,
-    val content: String? = null
+    val content: String? = null,
+    /** Surbrillance des règles, conservée à travers la resynchronisation (recalculée ensuite). */
+    val highlighted: Boolean = false
 )
 
 /**
@@ -868,7 +885,7 @@ fun capArticleHtml(html: String?): String? =
  */
 internal const val ARTICLE_LIST_COLUMNS =
     "id, feedId, title, author, url, '' AS summary, '' AS content, imageUrl, published, " +
-        "unread, starred, laterSaved, fullFetched, imageCached, titleHash, readAt, feedTitle, laterProvider"
+        "unread, starred, laterSaved, fullFetched, imageCached, titleHash, readAt, feedTitle, laterProvider, highlighted"
 
 /**
  * Index de recherche FTS4, **à contenu externe** (les textes ne sont pas dupliqués : l'index
@@ -914,7 +931,7 @@ val ARTICLE_FTS_CALLBACK = object : RoomDatabase.Callback() {
 
 @Database(
     entities = [CategoryEntity::class, SubscriptionEntity::class, ArticleEntity::class, SyncActionEntity::class, ReadingEventEntity::class, ExtractEventEntity::class],
-    version = 11, exportSchema = false
+    version = 12, exportSchema = false
 )
 abstract class PressDatabase : RoomDatabase() {
     abstract fun dao(): PressDao
@@ -1051,6 +1068,13 @@ abstract class PressDatabase : RoomDatabase() {
         val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 createArticleFts(db, populate = true)
+            }
+        }
+
+        /** v11 → v12 : surbrillance des articles visés par une règle de recherche. */
+        val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `articles` ADD COLUMN `highlighted` INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

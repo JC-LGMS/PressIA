@@ -65,7 +65,7 @@ fun decodeSyncLog(raw: String?): List<SyncLogEvent> {
 }
 
 /**
- * Ajoute [event] à [events] et ne garde que la fenêtre de 7 jours, [SYNC_LOG_MAX] entrées au plus,
+ * Ajoute [event] à [events] et ne garde que la fenêtre de 48 heures, [SYNC_LOG_MAX] entrées au plus,
  * de la plus récente à la plus ancienne. Pure (testée) : le dépôt n'a qu'à la lire et l'écrire.
  */
 fun appendSyncLog(

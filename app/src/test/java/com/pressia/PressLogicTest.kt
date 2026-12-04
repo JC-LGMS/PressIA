@@ -1517,6 +1517,8 @@ class PressLogicTest {
         assertTrue("light_threshold doit figurer dans ENTRIES", "light_threshold" in names)
         assertTrue("light_delay doit figurer dans ENTRIES", "light_delay" in names)
         assertTrue("status_bar doit figurer dans ENTRIES", "status_bar" in names)
+        // Règles de recherche : réglage utilisateur, il survit à une restauration.
+        assertTrue("rules doit figurer dans ENTRIES", "rules" in names)
         assertEquals("auto", Prefs.STATUS_BAR_AUTO)
         assertEquals(3, Prefs.LIGHT_DELAY_DEFAULT)
         // Défaut d'historique : 1 mois, aligné sur la fenêtre Feedly (~31 j au-delà = lu).
@@ -2506,8 +2508,9 @@ class PressLogicTest {
         assertEquals(emptyList<String>(), ftsTokens("% %%"))
         // Chaque mot est un prefixe, cite (un mot-cle FTS comme « or » reste un mot).
         assertEquals("\"alpha\"* \"beta\"*", ftsAll(listOf("alpha", "beta")))
-        assertEquals("title:(\"or\"*)", ftsColumn("title", listOf("or")))
-        assertEquals("author:(\"alpha\"* \"beta\"*)", ftsColumn("author", listOf("alpha", "beta")))
+        // FTS4 n'accepte la portee de colonne que sous la forme `colonne:mot*` (voir `ftsColumn`)
+        assertEquals("title:or*", ftsColumn("title", listOf("or")))
+        assertEquals("author:alpha* author:beta*", ftsColumn("author", listOf("alpha", "beta")))
     }
 
     @Test fun `curseur de defilement - part visible et avancement`() {

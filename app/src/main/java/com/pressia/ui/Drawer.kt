@@ -122,6 +122,9 @@ fun PressDrawer(vm: PressVM, currentRoute: String, onNavigate: (String) -> Unit,
             DrawerRow(Icons.Filled.Search, "Recherche", currentRoute == "search", feedSp) {
                 onNavigate("search"); onClose()
             }
+            DrawerRow(Icons.Filled.Rule, "Règles", currentRoute == "rules", feedSp) {
+                onNavigate("rules"); onClose()
+            }
             DrawerRow(Icons.Filled.BarChart, "Stats", currentRoute == "stats", feedSp) {
                 onNavigate("stats"); onClose()
             }

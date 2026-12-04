@@ -107,7 +107,11 @@ le cache se complète, puis on revient au hors-ligne.
   chaque synchronisation (`NoSuchMethodException` sur tous les tests, y compris en 3.7.0).
 - Le socle (`AppTest`) amorce la base **avant** de lancer l'activité
   (`createEmptyComposeRule()` + `ActivityScenario`, pas `createAndroidComposeRule` qui lance trop
-  tôt), coupe la synchro (`sync_interval_min = 0`) et écarte le rappel de sauvegarde.
+  tôt), coupe la synchro (`sync_interval_min = 0`) et écarte le rappel de sauvegarde. Les
+  **règles** (`rules`) sont vidées aussi : elles vivent dans DataStore et s'appliqueraient au
+  test suivant. `RulesScreenTest` couvre création → page Règles → « Rechercher » → suppression,
+  et la modification depuis la page ; la modale se cible par `isDialog()` (un second champ de
+  saisie et un second « Enregistrer » vivent derrière elle).
 - **Le tiroir est toujours composé**, même fermé (hors cadre) : `exists()` voit « Accueil »,
   « Réglages », « Favoris »… Une assertion d'écran passe donc par `awaitDisplayed` /
   `awaitNotDisplayed` (visibilité), jamais par `awaitText` seul — sinon un retour raté reste vert.
@@ -1261,8 +1265,9 @@ articles et favoris du compte compris).
 ## Pièges connus — données, cache et stockage
 
 - Pas de migration Room à écrire pour une simple requête DAO ou colonne déjà existante ;
-  `exportSchema = false`, version DB actuelle : 10 (provenance du « Read later », `MIGRATION_8_9` ;
-  index de la file et d'`imageUrl`, `MIGRATION_9_10`).
+  `exportSchema = false`, version DB actuelle : 12 (provenance du « Read later », `MIGRATION_8_9` ;
+  index de la file et d'`imageUrl`, `MIGRATION_9_10` ; index FTS de recherche `MIGRATION_10_11` ;
+  surbrillance des règles `MIGRATION_11_12`).
 - **Un ajout d'`Index` sur une entité exige une migration** (Room compare le schéma et son
   empreinte à l'ouverture : sans `MIGRATION_6_7`, l'app plantait sur une base v6 existante) :
   `CREATE INDEX IF NOT EXISTS` sur les trois index des stats (`articles.readAt`,
@@ -1896,6 +1901,32 @@ articles et favoris du compte compris).
   marquait que les premières. L'action est une **icône** de la barre des résultats, comme celle des
   listes : `DoneAll` devient `Undo` tant que l'annulation porte sur ces résultats
   (`undoOffer.ids` tous affichés) — un marquage fait ailleurs ne se confond pas avec celui-ci.
+- **FTS4 n'honore la portée de colonne que sous `colonne:mot*`** : `title:(…)` ou
+  `title:"mot"*` retombent sur **toutes** les colonnes (constaté en direct : « titre seul » pour
+  « nvidia » remontait 140 articles, 71 avec la bonne forme — le corps suffisait). `ftsColumn`
+  n'émet donc que des tokens nus ; c'est sans risque, `ftsTokens` les réduit aux lettres/chiffres
+  en minuscules (un mot-clé FTS comme `OR` s'écrit en majuscules). La recherche titre garde son
+  `OR author` (l'auteur compte comme un titre), d'où deux sous-requêtes.
+- **Règles de recherche** (`data/Rules.kt`, page `ui/RulesScreen.kt`, route `rules`) : une
+  recherche enregistrée (mots-clés, portée `feedId`/`categoryId`, option texte) avec des actions
+  automatiques (marquer lu, favori, surbrillance, notification) et un état actif/inactif. Elles
+  vivent dans `Prefs.RULES` (JSON, **exporté** avec les réglages), suivies par `rulesFlow`.
+  `applyRules` tourne **après chaque synchro** (`syncPipeline`, `initialSync`, sous `runCatching`)
+  et à l'enregistrement/suppression/bascule d'une règle : chaque règle active marque **tous** ses
+  résultats (`searchAllIds`), pas seulement les nouveaux. « Lu » passe par `markArticlesRead` (donc
+  la file montante), « favori » par `setStarred` (il suit le « Read later » des comptes), «
+  surbrillance » par la colonne `articles.highlighted` (`MIGRATION_11_12`, préservée par
+  `mergeIncomingArticle`, affichée par `ArticleRow` via `isHighlighted`). La surbrillance est
+  **recalculée entièrement** à chaque application (effacement puis marquage par les règles
+  actives) : désactiver ou supprimer une règle retire ses marques, et aucune table de provenance
+  n'est nécessaire. La notification compare `published` au `lastRunAt` de la règle
+  (`searchCount(..., newerThanMs)`), puis avance ce repère ; une règle neuve part de l'heure de sa
+  création pour ne pas annoncer ses résultats existants. Le bandeau vit dans
+  `PressRepository.ruleNotice` (`MutableStateFlow`), dessiné par `MainActivity` au-dessus du
+  bandeau de synchro (« Voir » ouvre la page Règles, la croix referme) — il n'est pas un snackbar,
+  il survit à la navigation. « Créer » / « Modifier » ouvrent l'écran Recherche paramétré
+  (`PressVM.beginNewRule` / `beginRuleEdit`, état `editingRule`) ; le bouton « Règle » y ouvre
+  `RuleDialog` et enregistre avec les critères courants.
 - Choix de portée (Recherche, Favoris) : `scopeEntries` / `ScopeChooser` (`ui/ScopeChooser.kt`)
   donnent **le même ordre que la page Accueil** — dossiers dans l'ordre de `vm.folders`, chacun
   suivi de ses flux triés par `sortOrder` (un dossier fusionné rassemble les flux de tous ses

@@ -82,6 +82,8 @@ abstract class AppTest {
             // L'œil lu/non-lu est mémorisé par périmètre dans DataStore : d'un test à l'autre,
             // un choix laissé ouvert fausserait celui du suivant.
             p.set(Prefs.UNREAD_ONLY_BY_FEED, "")
+            // Règles de recherche : elles survivent à la base et s'appliqueraient au test suivant.
+            p.setByName("rules", "")
         }
     }
 

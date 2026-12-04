@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -1588,16 +1589,26 @@ class PressRepository(
     /**
      * Nombre total de résultats de la recherche : même prédicat que [search], sans pagination.
      * La liste reste chargée par pages de [SEARCH_PAGE] ; ce compteur ne fait qu'un `COUNT(*)`.
+     * [newerThanMs] restreint aux articles publiés après cette date (notification des règles).
      */
     suspend fun searchCount(
         q: String, feedId: String?, catId: String?, withBody: Boolean = false,
-        unreadOnly: Boolean = false
+        unreadOnly: Boolean = false, newerThanMs: Long? = null
     ): Int {
         val query = searchQuery(
             q, feedId, catId, withBody, unreadOnly, limit = 0, offset = 0,
-            idsOnly = true, countOnly = true
+            idsOnly = true, countOnly = true, newerThanMs = newerThanMs
         ) ?: return 0
         return dao.rawCount(query)
+    }
+
+    /** Tous les identifiants qui correspondent à une règle, sans pagination (voir [applyRules]). */
+    suspend fun searchAllIds(
+        q: String, feedId: String?, catId: String?, withBody: Boolean = false
+    ): List<String> {
+        val query = searchQuery(q, feedId, catId, withBody, unreadOnly = false, 0, 0, idsOnly = true)
+            ?: return emptyList()
+        return dao.rawSearchIds(query)
     }
 
     /**
@@ -1606,7 +1617,8 @@ class PressRepository(
      */
     private suspend fun searchQuery(
         q: String, feedId: String?, catId: String?, withBody: Boolean,
-        unreadOnly: Boolean, limit: Int, offset: Int, idsOnly: Boolean, countOnly: Boolean = false
+        unreadOnly: Boolean, limit: Int, offset: Int, idsOnly: Boolean, countOnly: Boolean = false,
+        newerThanMs: Long? = null
     ): SimpleSQLiteQuery? {
         val tokens = ftsTokens(q)
         if (tokens.isEmpty()) return null
@@ -1622,6 +1634,10 @@ class PressRepository(
             args.addAll(catFeeds)
         }
         if (unreadOnly) conditions += "unread = 1"
+        if (newerThanMs != null && newerThanMs > 0) {
+            conditions += "published > ?"
+            args += newerThanMs
+        }
         if (withBody) {
             conditions += "rowid IN (SELECT docid FROM article_fts WHERE article_fts MATCH ?)"
             args += ftsAll(tokens)
@@ -1647,6 +1663,93 @@ class PressRepository(
             args += offset
         }
         return SimpleSQLiteQuery(sql, args.toTypedArray())
+    }
+
+    // ----- Règles de recherche automatique (voir `data/Rules.kt`) -----
+
+    private val rulesMutex = Mutex()
+    /** Bandeau des règles : « Règle « X » : 2 nouveaux articles », posé après une synchro. */
+    val ruleNotice = MutableStateFlow<String?>(null)
+    val rulesFlow: Flow<List<Rule>> = prefs.flow(Prefs.RULES, "").map { decodeRules(it) }
+
+    private suspend fun storedRules(): List<Rule> =
+        decodeRules(prefs.data.first()[Prefs.RULES])
+
+    /** Enregistre (ou remplace par identifiant) une règle ; l'ordre de la liste est conservé. */
+    suspend fun saveRule(rule: Rule) = rulesMutex.withLock {
+        val all = storedRules()
+        val next = if (all.any { it.id == rule.id }) all.map { if (it.id == rule.id) rule else it }
+        else all + rule
+        prefs.set(Prefs.RULES, encodeRules(next))
+    }
+
+    suspend fun deleteRule(id: String) = rulesMutex.withLock {
+        prefs.set(Prefs.RULES, encodeRules(storedRules().filterNot { it.id == id }))
+    }
+
+    suspend fun setRuleActive(id: String, active: Boolean) = rulesMutex.withLock {
+        prefs.set(
+            Prefs.RULES,
+            encodeRules(storedRules().map { if (it.id == id) it.copy(active = active) else it })
+        )
+    }
+
+    /**
+     * Applique les règles **actives** : marquage lu, favori et surbrillance sur les articles
+     * trouvés, puis notification des articles publiés depuis leur dernier passage.
+     *
+     * La surbrillance est **recalculée entièrement** (effacée puis reposée par les règles
+     * actives) : désactiver ou supprimer une règle retire donc ses marques à la passe suivante,
+     * sans avoir à retenir quelle règle avait marqué quel article.
+     *
+     * Appelée après chaque synchronisation (pipeline, première connexion) et à l'enregistrement
+     * d'une règle. Jamais fatale : l'appelant enveloppe l'appel dans `runCatching`.
+     */
+    suspend fun applyRules(): List<String> = withContext(Dispatchers.IO) {
+        val all = storedRules()
+        // Effacé même sans règle : supprimer la dernière règle doit retirer ses surbrillances
+        // (la requête ne touche que les lignes marquées).
+        dao.clearHighlighted()
+        if (all.isEmpty()) return@withContext emptyList()
+        val active = all.filter { it.active }
+        val now = System.currentTimeMillis()
+        val notices = ArrayList<String>()
+        active.forEach { rule ->
+            val ids = searchAllIds(rule.query, rule.feedId, rule.categoryId, rule.withBody)
+            if (rule.markRead && ids.isNotEmpty()) {
+                val todo = ids.chunked(500).flatMap { dao.unreadIdsOf(it) }
+                if (todo.isNotEmpty()) markArticlesRead(todo)
+            }
+            if (rule.star && ids.isNotEmpty()) {
+                // Évite une « save » poussée à chaque synchronisation pour des articles déjà
+                // favoris : `setStarred` ne vérifie pas l'état courant, l'appelant le fait.
+                ids.chunked(500).flatMap { dao.unstarredIdsOf(it) }.forEach { setStarred(it, true) }
+            }
+            if (rule.highlight && ids.isNotEmpty()) {
+                articlesMutex.withLock { ids.chunked(500).forEach { dao.markHighlighted(it) } }
+            }
+            if (rule.notify) {
+                val fresh = searchCount(
+                    rule.query, rule.feedId, rule.categoryId, rule.withBody,
+                    newerThanMs = rule.lastRunAt
+                )
+                if (fresh > 0) {
+                    notices += "Règle « ${rule.name} » : $fresh nouvel${if (fresh > 1) "aux" else ""} " +
+                        "article${if (fresh > 1) "s" else ""}"
+                }
+            }
+        }
+        if (active.isNotEmpty()) {
+            val done = active.mapTo(HashSet()) { it.id }
+            rulesMutex.withLock {
+                prefs.set(
+                    Prefs.RULES,
+                    encodeRules(storedRules().map { if (it.id in done) it.copy(lastRunAt = now) else it })
+                )
+            }
+        }
+        ruleNotice.value = if (notices.isEmpty()) null else notices.joinToString(" · ")
+        notices
     }
 
     // ----- Actions utilisateur (optimiste + file de sync sauf en local) -----
@@ -2143,6 +2246,8 @@ class PressRepository(
             thumbs.await()
             later.await()
         }
+        // Règles de recherche actives : après la réception, sur la base à jour (voir `applyRules`).
+        runCatching { applyRules() }
         val tFav = System.currentTimeMillis()
         if (withThumbs) syncFaviconsIfNeeded()
         // Toute synchro bien finie recule le garde-fou : le lancement suivant saute si
@@ -2603,6 +2708,8 @@ class PressRepository(
                 thumbs.await()
                 later.await()
             }
+            // Règles de recherche actives : même application qu'en fin de pipeline.
+            runCatching { applyRules() }
             if (withThumbs) syncFaviconsIfNeeded()
             if (failuresByAccount.isEmpty()) {
                 prefs.set(Prefs.LAST_SYNC_AT, System.currentTimeMillis())
@@ -5056,6 +5163,9 @@ fun mergeIncomingArticle(
         // base) était à refaire à la prochaine ouverture.
         fullFetched = prev.fullFetched,
         content = if (prev.fullFetched) prev.content ?: incoming.content else incoming.content,
+        // La surbrillance est recalculée après la passe (voir `applyRules`) : la perdre ici
+        // ferait clignoter les listes pendant la synchronisation.
+        highlighted = prev.highlighted,
         // readAt date le passage en lu **local** (statistiques « passés en lu sans ouvrir ») :
         // le service ne le transporte pas, donc le réécrire avec l'entrée distante l'effaçait à
         // chaque synchro et le compteur retombait à zéro. Il ne part que si l'article est
@@ -5224,11 +5334,14 @@ fun ftsAll(tokens: List<String>): String =
 
 /**
  * Expression `MATCH` limitée à une colonne (titre ou auteur) : tous les mots doivent y figurer.
- * Un mot est mis entre guillemets, sinon un mot-clé FTS (`OR`, `NOT`…) serait pris pour un
- * opérateur.
+ *
+ * FTS4 n'honore la portée de colonne que sous la forme `colonne:mot*`. Avec `colonne:(…)` ou
+ * `colonne:"mot"*` il retombe sur **toutes** les colonnes : le « titre seul » remontait des
+ * articles dont seul le corps citait le mot. La forme nue est sans risque, [ftsTokens] ayant déjà
+ * réduit les mots aux lettres/chiffres en minuscules (un mot-clé FTS est en majuscules).
  */
 fun ftsColumn(column: String, tokens: List<String>): String =
-    if (tokens.isEmpty()) "" else "$column:(" + tokens.joinToString(" ") { "\"$it\"*" } + ")"
+    tokens.joinToString(" ") { "$column:$it*" }
 
 fun buildDatabase(ctx: Context): PressDatabase =
     Room.databaseBuilder(ctx, PressDatabase::class.java, "pressia.db")
@@ -5236,7 +5349,8 @@ fun buildDatabase(ctx: Context): PressDatabase =
             PressDatabase.MIGRATION_1_2, PressDatabase.MIGRATION_2_3,
             PressDatabase.MIGRATION_3_4, PressDatabase.MIGRATION_4_5, PressDatabase.MIGRATION_5_6,
             PressDatabase.MIGRATION_6_7, PressDatabase.MIGRATION_7_8, PressDatabase.MIGRATION_8_9,
-            PressDatabase.MIGRATION_9_10, PressDatabase.MIGRATION_10_11
+            PressDatabase.MIGRATION_9_10, PressDatabase.MIGRATION_10_11,
+            PressDatabase.MIGRATION_11_12
         )
         // Table virtuelle FTS4 + triggers : Room ne les connaît pas (voir `createArticleFts`).
         .addCallback(com.pressia.data.local.ARTICLE_FTS_CALLBACK)

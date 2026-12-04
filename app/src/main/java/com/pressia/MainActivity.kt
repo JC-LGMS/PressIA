@@ -11,8 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -679,6 +681,26 @@ class MainActivity : ComponentActivity() {
                                              onSearch = { a -> openSearchForArticle(a) })
                                      }
                                  }
+                                 composable("rules") {
+                                     BackRule()
+                                     ScaffoldWithMenu("Règles", { openDrawer() }, drawerIconFor("rules"), vm) {
+                                         RulesScreen(
+                                             vm,
+                                             onCreate = {
+                                                 vm.beginNewRule()
+                                                 nav.navigate("search") { launchSingleTop = true }
+                                             },
+                                             onRun = { rule ->
+                                                 vm.runRule(rule)
+                                                 nav.navigate("search") { launchSingleTop = true }
+                                             },
+                                             onEdit = { rule ->
+                                                 vm.beginRuleEdit(rule)
+                                                 nav.navigate("search") { launchSingleTop = true }
+                                             }
+                                         )
+                                     }
+                                 }
                                  composable("dedup") {
                                      BackRule()
                                      ScaffoldWithMenu("Doublons", { openDrawer() }, drawerIconFor("dedup"), vm) {
@@ -859,6 +881,42 @@ class MainActivity : ComponentActivity() {
                                         vm.syncMsg = null
                                         showDetail = true
                                     }) { Text("Voir le détail") }
+                                }
+                            }
+                        }
+                    }
+                    // Bandeau des règles : les nouveaux articles trouvés par une règle notifiante
+                    // apparaissent ici après la synchro, et y restent tant qu'on ne les a pas vus
+                    // (« Voir » ouvre la page Règles, la croix referme). Au-dessus du bandeau de
+                    // synchro, qui garde le bas de l'écran.
+                    val ruleNotice by vm.repo.ruleNotice.collectAsState()
+                    ruleNotice?.let { notice ->
+                        Surface(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                                .then(
+                                    if (navButtons.value) Modifier
+                                    else Modifier.navigationBarsPadding()
+                                )
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 84.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            tonalElevation = 3.dp
+                        ) {
+                            Row(
+                                Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Rule, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(notice, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = {
+                                    vm.dismissRuleNotice()
+                                    nav.navigate("rules") { launchSingleTop = true }
+                                }) { Text("Voir") }
+                                IconButton(onClick = { vm.dismissRuleNotice() }) {
+                                    Icon(Icons.Filled.Close, "fermer le bandeau")
                                 }
                             }
                         }
@@ -1044,7 +1102,7 @@ internal fun contentReturnTarget(routes: List<String>): String? =
  * sans avoir à remonter l'empilement des écrans précédents.
  */
 private val UTILITY_ROUTES = setOf(
-    "starred", "search", "dedup", "stats", "settings", "login", "backup", "feedly-signin", "inoreader-signin", "oauth", "about", "changelog"
+    "starred", "search", "rules", "dedup", "stats", "settings", "login", "backup", "feedly-signin", "inoreader-signin", "oauth", "about", "changelog"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

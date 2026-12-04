@@ -844,6 +844,7 @@ fun drawerIconFor(route: String): ImageVector? = when (route) {
     "starred" -> Icons.Filled.Star
     "dedup" -> Icons.Filled.ContentCopy
     "search" -> Icons.Filled.Search
+    "rules" -> Icons.Filled.Rule
     "stats" -> Icons.Filled.BarChart
     "settings" -> Icons.Filled.Settings
     "login" -> Icons.Filled.AccountCircle
@@ -1048,7 +1049,7 @@ fun ArticleList(
                 menuFor = a
                 menuAt = with(density) { DpOffset(pressPx.x.toDp(), pressPx.y.toDp()) }
             },
-            isHighlighted = menuFor?.id == a.id,
+            isHighlighted = a.highlighted || menuFor?.id == a.id,
             compactThreeLines = compactThreeLines)
     }
     if (mode == "magazine") {

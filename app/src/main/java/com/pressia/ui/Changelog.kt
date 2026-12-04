@@ -59,6 +59,28 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.40",
+        listOf(
+            ChangelogItem(
+                "2026-12-05",
+                "Règles de recherche automatique",
+                "Nouvelle page « Règles » (menu) : une règle reprend une recherche (mots-clés, " +
+                    "portée, titre seul ou titre + texte) sous un nom. Depuis l'écran Recherche, le " +
+                    "bouton « Règle » l'enregistre ; la modale choisit les actions automatiques — " +
+                    "passer les articles trouvés en lus, les ajouter aux favoris, les mettre en " +
+                    "surbrillance — et une notification des nouveaux articles dans un bandeau. Les " +
+                    "règles actives s'appliquent après chaque synchronisation ; « Rechercher » " +
+                    "relance la recherche d'une règle et « Modifier » la rouvre paramétrée. La page " +
+                    "permet de supprimer une règle et de l'activer ou la désactiver. Les articles " +
+                    "en surbrillance portent un fond coloré dans toutes les listes. La recherche " +
+                    "« titre seul » est corrigée (l'index FTS la faisait porter sur le texte " +
+                    "complet) et la liste des résultats occupe toute la largeur, avec l'ascenseur " +
+                    "au bord comme sur « Tous les articles ».",
+                time = "00:20"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.39",
         listOf(
             ChangelogItem(

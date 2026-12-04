@@ -61,10 +61,12 @@ class Prefs(private val ctx: Context) {
         val STATUS_BAR = stringPreferencesKey("status_bar")
         const val STATUS_BAR_AUTO = "auto"
         /**
-         * Journal de synchronisation des 7 derniers jours (JSON, voir `data/SyncLog.kt`) : état de
-         * l'appareil, comme `last_sync_at`, jamais exporté.
+         * Journal de synchronisation des 48 dernières heures (JSON, voir `data/SyncLog.kt`) : état
+         * de l'appareil, comme `last_sync_at`, jamais exporté.
          */
         val SYNC_LOG = stringPreferencesKey("sync_log")
+        /** Règles de recherche automatique (JSON, voir `data/Rules.kt`) : exportées avec les réglages. */
+        val RULES = stringPreferencesKey("rules")
         val VIEW_MODE = stringPreferencesKey("view_mode") // "list"|"card"|"magazine"|"compact"
         /** Titre des articles sur 3 lignes dans la vue compacte (2 par défaut). */
         val COMPACT_THREE_LINES = booleanPreferencesKey("compact_three_lines")
@@ -357,7 +359,8 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Str("feedly_client_id", FEEDLY_CLIENT_ID), PrefEntry.Str("feedly_client_secret", FEEDLY_CLIENT_SECRET),
             PrefEntry.Str("instapaper_user", INSTAPAPER_USER), PrefEntry.Str("instapaper_pass", INSTAPAPER_PASS),
             PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE),
-            PrefEntry.Str("expired_accounts", EXPIRED_ACCOUNTS)
+            PrefEntry.Str("expired_accounts", EXPIRED_ACCOUNTS),
+            PrefEntry.Str("rules", RULES)
         )
     }
 

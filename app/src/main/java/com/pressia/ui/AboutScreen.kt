@@ -346,6 +346,16 @@ internal val ABOUT_TOPICS = listOf(
             "lu sauf le plus récent."
     ),
     AboutTopic(
+        "Règles de recherche",
+        "Une règle est une recherche enregistrée sous un nom, avec sa portée et l'option « texte ». " +
+            "Depuis l'écran Recherche, le bouton « Règle » l'enregistre ; la modale choisit ce " +
+            "qu'elle fait des articles trouvés (les marquer lus, les ajouter aux favoris, les mettre " +
+            "en surbrillance) et si elle signale les nouveaux articles dans un bandeau. Une règle " +
+            "active s'applique après chaque synchronisation ; la page Règles permet de la lancer, " +
+            "de la modifier, de la désactiver ou de la supprimer. Les surbrillances sont recalculées " +
+            "à chaque application : désactiver ou supprimer une règle retire les siennes."
+    ),
+    AboutTopic(
         "Ce qui reste non lu",
         "Un article ouvert devient lu, et son retour en non lu est possible depuis l'en-tête de l'article. " +
             "Les agrégateurs balaient eux-mêmes les non-lus : Feedly au-delà de 31 jours, Inoreader " +

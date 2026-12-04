@@ -78,6 +78,9 @@ import kotlinx.coroutines.withContext
 fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (ArticleEntity) -> Unit = {}) {
     val ctx = LocalContext.current
     var showScope by remember { mutableStateOf(false) }
+    // Modale de règle : elle fige la requête, la portée et l'option « texte » de la recherche
+    // en cours (modifier la recherche derrière une modale n'est pas possible).
+    var showRule by remember { mutableStateOf(false) }
     // Même vue que les listes (compacte / liste / carte / magazine) : la recherche est une liste
     // d'articles comme les autres, elle suit le réglage d'affichage.
     val viewMode by vm.viewMode.collectAsState()
@@ -97,153 +100,183 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
 
     Column(
         Modifier.fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+            .padding(top = 4.dp, bottom = 8.dp)
     ) {
-        OutlinedTextField(
-            vm.searchQuery, { vm.searchQuery = it },
-            Modifier.fillMaxWidth().focusRequester(focus),
-            label = { Text("Rechercher…") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            // Croix rouge : efface la requête et rend le clavier, pour repartir d'une recherche
-            // neuve sans se battre avec le champ.
-            trailingIcon = {
-                if (vm.searchQuery.isNotEmpty()) {
-                    IconButton({
-                        vm.clearSearch()
-                        focus.requestFocus()
-                        keyboard?.show()
-                    }) { Icon(Icons.Filled.Clear, "effacer la recherche", tint = MaterialTheme.colorScheme.error) }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.runSearch() })
-        )
-        Spacer(Modifier.height(6.dp))
-
-        // Portée courante, visible et modifiable.
-        Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { showScope = !showScope }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                if (vm.searchScope.feedId != null) Icons.Filled.RssFeed else Icons.Filled.FolderOpen,
-                null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Portée : ${vm.searchScope.label}", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "Touchez pour élargir la recherche",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                if (showScope) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                "élargir la portée", tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (showScope) {
-            // Le panneau peut lister des dizaines de dossiers et de flux : il défile tout seul
-            // et se borne en hauteur, sinon le bouton « Chercher » et les résultats sortaient
-            // de l'écran (l'écran, lui, n'était pas défilant). Ordre et icônes de la page
-            // Accueil (dossiers puis leurs flux, favicons) : mêmes repères que la navigation.
-            ScopeChooser(
-                vm,
-                selectedCategoryId = vm.searchScope.categoryId,
-                selectedFeedId = vm.searchScope.feedId,
-                // Choisir une portée referme la liste et relance la recherche en cours : les
-                // résultats affichés étaient ceux de l'ancienne portée, les garder serait faux.
-                onPick = {
-                    vm.selectSearchScope(it)
-                    showScope = false
-                    if (vm.searchQuery.trim().length >= 2) {
-                        keyboard?.hide()
-                        vm.runSearch()
+        // Les contrôles gardent la marge de 16 dp ; la liste de résultats, elle, occupe toute la
+        // largeur (ses lignes portent déjà leurs marges) : ses bordures et son ascenseur tombent
+        // au même endroit que sur « Tous les articles ».
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            OutlinedTextField(
+                vm.searchQuery, { vm.searchQuery = it },
+                Modifier.fillMaxWidth().focusRequester(focus),
+                label = { Text("Rechercher…") },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                // Croix rouge : efface la requête et rend le clavier, pour repartir d'une recherche
+                // neuve sans se battre avec le champ.
+                trailingIcon = {
+                    if (vm.searchQuery.isNotEmpty()) {
+                        IconButton({
+                            vm.clearSearch()
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }) { Icon(Icons.Filled.Clear, "effacer la recherche", tint = MaterialTheme.colorScheme.error) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp)
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.runSearch() })
             )
-        }
+            Spacer(Modifier.height(6.dp))
 
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                { keyboard?.hide(); vm.runSearch() },
-                enabled = vm.searchQuery.trim().length >= 2 && !vm.searchLoading
-            ) { Text("Chercher") }
-            if (vm.searchLoading) {
-                Spacer(Modifier.width(10.dp))
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            }
-            Spacer(Modifier.width(8.dp))
-            // Recherche sur le titre par défaut : le texte intégral (contenu de l'article) est une
-            // option, il ramenait beaucoup de résultats hors sujet quand il était systématique.
+            // Portée courante, visible et modifiable.
             Row(
-                Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-                    .clickable { vm.setSearchBody(!vm.searchWithBody) }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { showScope = !showScope }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Switch(checked = vm.searchWithBody, onCheckedChange = { vm.setSearchBody(it) })
-                Spacer(Modifier.width(6.dp))
-                Column {
-                    Text("Inclure le texte", style = MaterialTheme.typography.labelLarge)
+                Icon(
+                    if (vm.searchScope.feedId != null) Icons.Filled.RssFeed else Icons.Filled.FolderOpen,
+                    null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Portée : ${vm.searchScope.label}", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        if (vm.searchWithBody) "titre + texte" else "titre seul",
+                        "Touchez pour élargir la recherche",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-        }
-        if (vm.searchRan) {
-            // Une seule action à cet endroit, en icône : marquer tous les résultats lus, puis —
-            // comme le bouton de la barre des listes — annuler ce marquage. L'annulation
-            // s'affiche si elle vient de cet écran (`origin = "search"`) ou si tous ses
-            // identifiants sont des résultats affichés (menu d'appui long) : un marquage fait
-            // ailleurs ne se confond pas avec celui-ci, même avec l'œil « non-lus » actif.
-            val shown = remember(vm.searchResults) { vm.searchResults.mapTo(HashSet()) { it.id } }
-            val offer = vm.undoOffer?.takeIf { o -> o.origin == "search" || o.ids.all { it in shown } }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Nombre **total** de résultats (COUNT sur le même prédicat), alors que la liste
-                // continue de se charger par pages de 200 au défilement : le compteur ne bouge
-                // donc plus quand une page arrive.
-                Text(
-                    "${maxOf(vm.searchTotal, vm.searchResults.size)} résultat(s) · ${vm.searchScope.label}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    if (showScope) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    "élargir la portée", tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                // Œil : ne montrer que les non-lus (les lus restent accessibles d'un appui).
-                IconButton({
-                    vm.showOnlyUnread(!vm.searchUnreadOnly)
-                    toast(ctx, if (vm.searchUnreadOnly) "Seulement les non-lus" else "Tous les résultats")
-                }) {
-                    Icon(
-                        if (vm.searchUnreadOnly) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        if (vm.searchUnreadOnly) "afficher aussi les résultats lus"
-                        else "ne montrer que les résultats non lus"
+            }
+
+            if (showScope) {
+                // Le panneau peut lister des dizaines de dossiers et de flux : il défile tout seul
+                // et se borne en hauteur, sinon le bouton « Chercher » et les résultats sortaient
+                // de l'écran (l'écran, lui, n'était pas défilant). Ordre et icônes de la page
+                // Accueil (dossiers puis leurs flux, favicons) : mêmes repères que la navigation.
+                ScopeChooser(
+                    vm,
+                    selectedCategoryId = vm.searchScope.categoryId,
+                    selectedFeedId = vm.searchScope.feedId,
+                    // Choisir une portée referme la liste et relance la recherche en cours : les
+                    // résultats affichés étaient ceux de l'ancienne portée, les garder serait faux.
+                    onPick = {
+                        vm.selectSearchScope(it)
+                        showScope = false
+                        if (vm.searchQuery.trim().length >= 2) {
+                            keyboard?.hide()
+                            vm.runSearch()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp)
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+            // Modification d'une règle : on est bien sur l'écran Recherche, avec ses critères ; le
+            // bouton « Règle » enregistre la version modifiée.
+            vm.editingRule?.let { editing ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Modification de la règle « ${editing.name} »",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
                     )
+                    TextButton(onClick = { vm.cancelRuleEdit() }) { Text("Annuler") }
                 }
-                when {
-                    offer != null -> IconButton({ vm.undoMarkRead() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Undo,
-                            "annuler le marquage (${offer.label})"
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    { keyboard?.hide(); vm.runSearch() },
+                    enabled = vm.searchQuery.trim().length >= 2 && !vm.searchLoading
+                ) { Text("Chercher") }
+                if (vm.searchLoading) {
+                    Spacer(Modifier.width(10.dp))
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+                Spacer(Modifier.width(8.dp))
+                // Recherche sur le titre par défaut : le texte intégral (contenu de l'article) est une
+                // option, il ramenait beaucoup de résultats hors sujet quand il était systématique.
+                Row(
+                    Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                        .clickable { vm.setSearchBody(!vm.searchWithBody) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Switch(checked = vm.searchWithBody, onCheckedChange = { vm.setSearchBody(it) })
+                    Spacer(Modifier.width(6.dp))
+                    Column {
+                        Text("Inclure le texte", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            if (vm.searchWithBody) "titre + texte" else "titre seul",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    vm.searchResults.any { it.unread } -> IconButton(
-                        { vm.markAllSearchRead() }, enabled = !vm.syncing
-                    ) {
-                        Icon(Icons.Filled.DoneAll, "marquer tous les résultats lus")
+                }
+                // Règle : enregistre la recherche en cours (mots-clés, portée, option « texte »)...
+                TextButton(
+                    onClick = { showRule = true },
+                    enabled = vm.searchQuery.trim().length >= 2
+                ) {
+                    Icon(Icons.Filled.Rule, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (vm.editingRule != null) "Enregistrer" else "Règle")
+                }
+            }
+            if (vm.searchRan) {
+                // Une seule action à cet endroit, en icône : marquer tous les résultats lus, puis —
+                // comme le bouton de la barre des listes — annuler ce marquage. L'annulation
+                // s'affiche si elle vient de cet écran (`origin = "search"`) ou si tous ses
+                // identifiants sont des résultats affichés (menu d'appui long) : un marquage fait
+                // ailleurs ne se confond pas avec celui-ci, même avec l'œil « non-lus » actif.
+                val shown = remember(vm.searchResults) { vm.searchResults.mapTo(HashSet()) { it.id } }
+                val offer = vm.undoOffer?.takeIf { o -> o.origin == "search" || o.ids.all { it in shown } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // Nombre **total** de résultats (COUNT sur le même prédicat), alors que la liste
+                    // continue de se charger par pages de 200 au défilement : le compteur ne bouge
+                    // donc plus quand une page arrive.
+                    Text(
+                        "${maxOf(vm.searchTotal, vm.searchResults.size)} résultat(s) · ${vm.searchScope.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    // Œil : ne montrer que les non-lus (les lus restent accessibles d'un appui).
+                    IconButton({
+                        vm.showOnlyUnread(!vm.searchUnreadOnly)
+                        toast(ctx, if (vm.searchUnreadOnly) "Seulement les non-lus" else "Tous les résultats")
+                    }) {
+                        Icon(
+                            if (vm.searchUnreadOnly) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            if (vm.searchUnreadOnly) "afficher aussi les résultats lus"
+                            else "ne montrer que les résultats non lus"
+                        )
+                    }
+                    when {
+                        offer != null -> IconButton({ vm.undoMarkRead() }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Undo,
+                                "annuler le marquage (${offer.label})"
+                            )
+                        }
+                        vm.searchResults.any { it.unread } -> IconButton(
+                            { vm.markAllSearchRead() }, enabled = !vm.syncing
+                        ) {
+                            Icon(Icons.Filled.DoneAll, "marquer tous les résultats lus")
+                        }
                     }
                 }
             }
@@ -265,6 +298,17 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                     onEndReached = { vm.loadMoreSearch() }
                 )
             }
+        }
+        if (showRule) {
+            RuleDialog(
+                vm.editingRule, vm.searchQuery, vm.searchScope, vm.searchWithBody,
+                onDismiss = { showRule = false },
+                onSave = { rule ->
+                    vm.saveRule(rule)
+                    showRule = false
+                    toast(ctx, "Règle « ${rule.name} » enregistrée")
+                }
+            )
         }
     }
 }

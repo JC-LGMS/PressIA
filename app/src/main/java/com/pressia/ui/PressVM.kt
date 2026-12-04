@@ -17,6 +17,7 @@ import com.pressia.data.isSyncFresh
 import com.pressia.data.movedFolderOrder
 import com.pressia.data.rateLimitMessage
 import com.pressia.data.ReadingStats
+import com.pressia.data.Rule
 import com.pressia.data.StatsPeriod
 import com.pressia.data.isLocalProvider
 import com.pressia.data.backupReminderDue
@@ -178,6 +179,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         private set
     /** Recherche en cours : une nouvelle saisie annule la précédente (pas de résultat périmé). */
     private var searchJob: Job? = null
+    /** Règles enregistrées (voir `data/Rules.kt`), suivies depuis DataStore. */
+    var rules by mutableStateOf<List<Rule>>(emptyList())
+    /** Règle en cours de modification : la page Recherche paramétrée la reprend à l'enregistrement. */
+    var editingRule by mutableStateOf<Rule?>(null)
     /**
      * Identifiants du périmètre, dans l'ordre d'affichage : voisins du balayage de l'écran
      * article. Des identifiants, pas des articles — `SELECT *` chargeait 2000 articles complets,
@@ -449,6 +454,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // qu'il assigne doivent donc être déclarées **plus haut** que ce bloc.
         viewModelScope.launch { migrateAppearance() }
         viewModelScope.launch { migrateArticleActions() }
+        // Règles de recherche : la page Règles et l'écran Recherche suivent DataStore.
+        viewModelScope.launch { repo.rulesFlow.collect { rules = it } }
         // Identifiants d'application Inoreader (`AppId` / `AppKey`) : l'API les exige sur
         // chaque appel, en plus de l'authentification utilisateur. Ils sont publiés au
         // démarrage (l'utilisateur peut les redéfinir dans les Réglages) — sans eux,
@@ -1539,6 +1546,60 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchTotal = 0
         searchRan = false
         searchDone = false
+    }
+
+    /**
+     * Ouvre la page Recherche sur les critères d'une règle et lance la recherche :
+     * « Lancer la recherche » de la page Règles, et le retour d'une modification.
+     */
+    fun runRule(rule: Rule) {
+        editingRule = null
+        applyRuleSearch(rule)
+    }
+
+    /** Modification d'une règle : la page Recherche est paramétrée avec elle, prête à l'enregistrer. */
+    fun beginRuleEdit(rule: Rule) {
+        editingRule = rule
+        applyRuleSearch(rule)
+    }
+
+    /** Création : la page Recherche garde sa requête courante, la règle part d'elle. */
+    fun beginNewRule() { editingRule = null }
+
+    fun cancelRuleEdit() { editingRule = null }
+
+    fun saveRule(rule: Rule) {
+        viewModelScope.launch {
+            repo.saveRule(rule)
+            editingRule = null
+            // Application immédiate (surbrillance comprise) : la règle neuve se voit sans attendre
+            // une synchronisation. `lastRunAt` est posé à sa création, rien n'est donc annoncé.
+            runCatching { repo.applyRules() }
+        }
+    }
+
+    fun deleteRule(id: String) {
+        viewModelScope.launch {
+            repo.deleteRule(id)
+            if (editingRule?.id == id) editingRule = null
+            runCatching { repo.applyRules() }
+        }
+    }
+
+    fun setRuleActive(id: String, active: Boolean) {
+        viewModelScope.launch {
+            repo.setRuleActive(id, active)
+            runCatching { repo.applyRules() }
+        }
+    }
+
+    fun dismissRuleNotice() { repo.ruleNotice.value = null }
+
+    private fun applyRuleSearch(rule: Rule) {
+        prepareSearch(Scope(rule.feedId, rule.categoryId, rule.scopeLabel))
+        searchQuery = rule.query
+        searchWithBody = rule.withBody
+        runSearch()
     }
 
     /** Page suivante de résultats, au défilement en bas de l'écran Recherche. */
