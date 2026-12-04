@@ -156,6 +156,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Faux par défaut : la recherche porte sur le titre, l'option ajoute le texte des articles. */
     var searchWithBody by mutableStateOf(false)
     var searchResults by mutableStateOf<List<ArticleEntity>>(emptyList())
+    /** Nombre total de résultats de la recherche en cours (les pages, elles, arrivent par 200). */
+    var searchTotal by mutableStateOf(0)
+        private set
     /** Filtre d'affichage des résultats : « seulement les non-lus » (œil de l'écran Recherche). */
     var searchUnreadOnly by mutableStateOf(false)
         private set
@@ -732,6 +735,12 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
     }
 
+    /** Compteurs de non-lus seuls (lecture d'un article) : deux requêtes, pas le rafraîchissement complet. */
+    private suspend fun refreshUnreadCounts() {
+        unreads = repo.unreadByFeed()
+        folderUnreads = repo.unreadByFolder()
+    }
+
     /** Bascule « masquer les flux sans dossier », pour l'écran Accueil. */
     fun toggleHideEmptySubs() = viewModelScope.launch {
         prefs.set(Prefs.HIDE_EMPTY_SUBS, !hideEmptySubs.value)
@@ -1279,8 +1288,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         if (dupsActive && !unread) dups = repo.duplicateGroups()
         // Compteurs du titre, du tiroir et des pastilles : `unreads` est un instantané, et
         // `repo.setRead` n'émet pas `listsChanged`. Sans ce rappel, le nombre restait à sa
-        // valeur d'avant la lecture jusqu'à la synchronisation suivante.
-        refreshNow()
+        // valeur d'avant la lecture jusqu'à la synchronisation suivante. Seuls les compteurs
+        // sont relus : `refreshNow()` rejouait huit requêtes (catégories, dossiers, flux,
+        // identifiants de balayage…) pour un seul article lu.
+        refreshUnreadCounts()
     }
     fun setStar(id: String, star: Boolean) = viewModelScope.launch {
         // Même garde que `setRead` : une écriture refusée ne doit pas fermer l'application.
@@ -1405,6 +1416,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchScopeInit = true
         searchScope = s
         searchResults = emptyList()
+        searchTotal = 0
         searchRan = false
         searchDone = false
     }
@@ -1415,8 +1427,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * où l'on efface — la navigation, elle, les conserve.
      */
     fun selectSearchScope(s: Scope) {
+        searchJob?.cancel()
         searchScope = s
         searchResults = emptyList()
+        searchTotal = 0
         searchRan = false
         searchDone = false
     }
@@ -1424,8 +1438,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Option « inclure le texte » : même raison, les résultats en cours deviennent faux. */
     fun setSearchBody(on: Boolean) {
         if (searchWithBody == on) return
+        searchJob?.cancel()
         searchWithBody = on
         searchResults = emptyList()
+        searchTotal = 0
         searchRan = false
         searchDone = false
     }
@@ -1451,13 +1467,27 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     private suspend fun runSearchNow(bumpEpoch: Boolean = true) {
         val q = searchQuery.trim()
         // Deux caractères au minimum : une lettre seule ramenait la moitié de la bibliothèque.
-        if (q.length < 2) return
+        // Sortir sans rien vider laissait les résultats de la requête précédente affichés sous
+        // un texte qui n'est plus le leur (action « rechercher » du clavier, non désactivée).
+        if (q.length < 2) {
+            searchResults = emptyList()
+            searchTotal = 0
+            searchRan = false
+            searchDone = false
+            return
+        }
         searchLoading = true
         try {
             if (bumpEpoch) { searchResults = emptyList(); searchDone = false }
             // Relecture (après un marquage) : on redemande exactement la fenêtre déjà affichée,
             // pour ne pas perdre la position. Nouvelle recherche : première page seulement.
             val limit = if (bumpEpoch) SEARCH_PAGE else maxOf(SEARCH_PAGE, searchResults.size)
+            // Le total vient d'un COUNT sur le même prédicat (pas des lignes) : il suit l'œil
+            // « non-lus » et se recalcule à chaque passe, sans toucher à la pagination.
+            searchTotal = repo.searchCount(
+                q, searchScope.feedId, searchScope.categoryId, searchWithBody,
+                unreadOnly = searchUnreadOnly
+            )
             val rows = repo.search(
                 q, searchScope.feedId, searchScope.categoryId, searchWithBody,
                 unreadOnly = searchUnreadOnly, limit = limit, offset = 0
@@ -1484,8 +1514,11 @@ class PressVM(val repo: PressRepository) : ViewModel() {
 
     /** Croix du champ de recherche : vide la requête (et les résultats qui allaient avec). */
     fun clearSearch() {
+        // Une recherche encore en vol ne doit pas reposer ses résultats sur un champ vidé.
+        searchJob?.cancel()
         searchQuery = ""
         searchResults = emptyList()
+        searchTotal = 0
         searchRan = false
         searchDone = false
     }

@@ -358,8 +358,13 @@ fun laterActionTarget(
     accounts: List<CloudAccount>
 ): CloudAccount? {
     if (laterSaved && laterProvider.isNotBlank()) {
-        accounts.firstOrNull { providerUsesSaved(it.id) && it.service == laterProvider }
-            ?.let { return it }
+        // Le compte du flux d'abord quand il est du même service : avec deux comptes du même
+        // agrégateur, prendre « le premier du service » envoyait le retrait à un compte qui ne
+        // portait pas la marque (il répond OK sans rien retirer, et la replongée du tableau la
+        // remettait). Sans compte propriétaire, on retombe sur le premier du service.
+        val owner = feedOwnerId?.let { o -> accounts.firstOrNull { sameAccount(it.id, o) } }
+        if (owner != null && owner.service == laterProvider) return owner
+        accounts.firstOrNull { providerUsesSaved(it.id) && it.service == laterProvider }?.let { return it }
     }
     feedOwnerId?.let { owner ->
         accounts.firstOrNull { sameAccount(it.id, owner) }?.let { return it }

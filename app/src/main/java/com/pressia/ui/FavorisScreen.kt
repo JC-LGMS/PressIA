@@ -121,9 +121,9 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                     // c'est toujours une synchro complète (qui inclut le « Read later »).
                     SyncButton(vm, "actualiser les favoris") { vm.sync() }
                 },
-                // Barre plus basse : l'espace au-dessus et au-dessous du titre est réduit de
-                // moitié (voir `ScaffoldWithMenu`).
-                expandedHeight = 44.dp
+                // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
+                // entre la barre d'état et le haut du titre tombe à ~19 dp.
+                expandedHeight = 54.dp
             )
         }
     ) { pad ->

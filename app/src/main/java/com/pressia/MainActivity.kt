@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.pressia.data.FAVICON_SOURCE_AGGREGATOR
 import com.pressia.data.FAVICON_SOURCE_DIRECT
 import com.pressia.data.parseResolved
 import com.pressia.data.local.Prefs
@@ -536,8 +535,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val density = LocalDensity.current
                     val faviconDirect by remember(vm.repo.prefs) {
-                        vm.repo.prefs.flow(Prefs.FAVICON_SOURCE, FAVICON_SOURCE_AGGREGATOR)
-                    }.collectAsState(initial = FAVICON_SOURCE_AGGREGATOR)
+                        vm.repo.prefs.flow(Prefs.FAVICON_SOURCE, FAVICON_SOURCE_DIRECT)
+                    }.collectAsState(initial = FAVICON_SOURCE_DIRECT)
                     // Icônes de sites résolues (source directe) : décodées une fois ici, lues par
                     // les avatars via le CompositionLocal (voir `FeedAvatar`).
                     val faviconResolved by remember(vm.repo.prefs) {
@@ -1060,9 +1059,9 @@ fun ScaffoldWithMenu(
     Scaffold(topBar = {
         TopAppBar(title = { ViewTitle(icon, title) },
             navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } },
-            // Barre plus basse (48 dp au lieu de 64) : l'espace entre la barre d'état et le
-            // titre, puis entre le titre et la liste, est réduit de moitié.
-            expandedHeight = 44.dp)
+            // Barre resserrée (54 dp au lieu de 64) : l'espace entre la barre d'état et le haut
+            // du titre tombe à ~19 dp, et celui sous le titre suit.
+            expandedHeight = 54.dp)
     }) { pad ->
         Box(Modifier.padding(pad)) { content() }
     }

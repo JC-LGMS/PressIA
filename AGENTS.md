@@ -165,13 +165,14 @@ Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `r
 - **Évolution abandonnée** après l'incrément (tout annulé) : rendre `version.properties` au
   commité (`git restore version.properties`) puis recompiler ; sinon le fichier porte un numéro
   pour un changement qui n'existe pas.
-- **Ce que l'application affiche** : « v1.6 (2026-11-11 23:04) » sous le tiroir et sur l'écran À
-  propos (le journal, lui, n'a plus d'en-tête : il s'ouvre sur le décompte des changements). Le
-  numéro vient du `PackageManager`, la date de `BuildConfig.BUILD_TIME` — donc du **build de
-  l'APK**, pas du commit. Un APK construit avant la dernière édition montre une date plus
-  ancienne, et c'est ce qui le trahit.
+- **Ce que l'application affiche** : « v1.6 » sous le tiroir, et « v1.6 (2026-11-11 23:04) » sur
+  l'écran À propos (le journal, lui, n'a plus d'en-tête : il s'ouvre sur la recherche et le décompte
+  des changements). `appVersionName(ctx, withBuildDate = false)` pour le tiroir, la forme par défaut
+  pour À propos. Le numéro vient du `PackageManager`, la date de `BuildConfig.BUILD_TIME` — donc du
+  **build de l'APK**, pas du commit. Un APK construit avant la dernière édition montre une date plus
+  ancienne, et c'est ce qui le trahit. La date n'apparaît plus dans le menu.
 - **Journal des modifications** (`ui/Changelog.kt`, écran `ChangelogScreen`) : ouvert en touchant
-  le numéro de version avec sa date de build, en bas du tiroir ou sur l'écran À propos. **À
+  le numéro de version en bas du tiroir ou sur l'écran À propos. **À
   chaque commit qui touche l'application, ajouter un `ChangelogItem`** (date, heure du commit,
   titre, détail = le message de commit) **en tête de la version courante** de `changelog()`
   (`Changelog.kt` ; l'historique de 208 commits est à part, dans `changelogHistory()` de
@@ -185,6 +186,10 @@ Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `r
   signal. La page n'affiche **qu'une date et une heure par version**, dans l'en-tête de la
   version : celles de son **dernier** changement (le commit qui la clôt). Les lignes de
   changements n'en portent plus, ce qui laisse toute la largeur au texte.
+  **La page a un champ de recherche** : il filtre les changements sur le titre et le détail (casse
+  ignorée), surligne le terme (`highlightTerm`, le même que l'écran À propos), met le décompte à
+  jour et ramène la liste en haut ; l'en-tête d'une version garde la date du dernier changement de
+  la version **entière**, pas du sous-ensemble filtré.
 - **Un commit qui ne touche ni `app/src/main` ni `app/build.gradle.kts`** (tests, documentation,
   outillage — ce fichier compris) **ne change ni la version ni le journal** : l'empreinte ne
   couvre que ces sources, et la page ne consigne que ce qui est livré dans l'APK.
@@ -1563,12 +1568,13 @@ articles et favoris du compte compris).
   liste ne suit pas** : `ListItem` de Material3 1.4 n'expose plus de `contentPadding` (paramètre
   retiré de l'API, cf. `javap androidx.compose.material3.ListItemKt`), sa marge interne de 16 dp
   n'est donc pas réglable sans réécrire la ligne.
-- **Barres de titre : 44 dp** (`expandedHeight = 44.dp` sur chaque `TopAppBar` — Material 3 en
+- **Barres de titre : 54 dp** (`expandedHeight = 54.dp` sur chaque `TopAppBar` — Material 3 en
   donne 64 par défaut). La barre d'état (54 dp chez ce gabarit) est ajoutée **au-dessus** par
   `windowInsetsPadding`, et le titre est centré dans la hauteur : l'espace entre la barre d'état et
-  le titre, puis entre le titre et la liste (ou le contenu de l'article), tombe ainsi de moitié.
-  **Chaque nouvelle `TopAppBar` doit poser `expandedHeight = 44.dp`**, sinon elle reprend 64 dp et
-  rouvre l'espace. La page article baisse aussi sa marge haute de 8 à 4 dp pour moitié.
+  le haut du titre tombe à **~19 dp** (mesuré : 24 dp à 64, 14 dp à 44 — la relation est linéaire,
+  ~0,5 dp d'espace par dp de barre). **Chaque nouvelle `TopAppBar` doit poser
+  `expandedHeight = 54.dp`**, sinon elle reprend 64 dp et rouvre l'espace. La page article baisse
+  aussi sa marge haute de 8 à 4 dp.
 - **La barre de progression de synchro est une surimpression** (`MainActivity`, sous les bandes
   système) : un trait de 3 dp posé sur `statusBarsPadding()`, donc juste sous la barre d'état, elle
   ne déplace rien. Elle vivait avant dans le slot `topBar` de chaque écran, où elle poussait le titre
@@ -1581,7 +1587,8 @@ articles et favoris du compte compris).
   l'article ont leur barre directe).
 - Vue compacte : le titre tient sur 2 lignes, **3** si « Titre sur 3 lignes (vue compacte) » est
   activé (`Prefs.COMPACT_THREE_LINES`, Réglages → Listes d'articles). Le réglage ne concerne que
-  cette vue : liste et carte titrent déjà sur 3 lignes, magazine aussi.
+  cette vue : liste et carte titrent déjà sur 3 lignes, magazine aussi. Le favicon y est à **20 dp**
+  (repli d'initiale compris) dans une zone cliquable de 28 dp, sans image d'article à sa place.
 - La position du rond lu/non-lu (`dotAtStart`) pilote aussi celle de l'étoile de swipe : les deux
   doivent rester du même côté, sinon l'information saute d'un bout à l'autre de la ligne au geste.
   Il ne vaut que pour la vue **magazine** : en liste, carte et compacte le bouton de raccourci
@@ -1838,8 +1845,10 @@ articles et favoris du compte compris).
   partielle (Feedly ne renvoie que quelques entrées) : l'interroger masquait les articles déjà en
   base et le nombre de résultats affiché n'était pas celui de la bibliothèque. La requête du DAO
   est **paginée** (`LIMIT/OFFSET`, `SEARCH_PAGE` = 200) : l'écran charge la page suivante au
-  défilement (`onEndReached` d'`ArticleList`) et écrit « 200+ résultat(s), faites défiler » tant
-  que la fin n'est pas atteinte. L'œil de l'écran ne montre que les non-lus (`searchUnreadOnly`,
+  défilement (`onEndReached` d'`ArticleList`), et le compteur affiche le **total** (`searchCount`,
+  un `COUNT(*)` sur le même prédicat — `rawCount`), pas la taille des pages chargées. Le compteur
+  se recalcule à chaque passe (œil « non-lus », marquage) sans toucher à la pagination. L'œil de
+  l'écran ne montre que les non-lus (`searchUnreadOnly`,
   filtre dans la requête) et le dit par un toast ; l'annulation d'un marquage groupé y reste
   affichée même avec l'œil fermé (les articles marqués lus sortent de la liste, c'est elle qui les
   ramène). Choisir une portée referme le panneau et relance la recherche en cours. La croix rouge

@@ -6,10 +6,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,6 +55,80 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  * l'ouverture de la page ([changelog] n'est pas une constante chargée au démarrage).
  */
 fun changelog(): List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        "1.38",
+        listOf(
+            ChangelogItem(
+                "2026-12-04",
+                "Audit 5 : sauvegarde restaurée, synchro, dossiers et recherche",
+                "- Copie automatique : elle n'écrase plus la sauvegarde Google qui vient d'être " +
+                    "rendue avant que la restauration ne l'ait lue (base vide et marqueur absent " +
+                    "l'empêchent) — les flux locaux, favoris et lus locaux ne peuvent plus " +
+                    "disparaître au premier passage en arrière-plan.\n\n" +
+                "- Article complet : l'extraction Readability et son retour à l'extrait RSS passent " +
+                    "sous le verrou des articles ; une synchro concurrente ne les écrase plus.\n\n" +
+                "- Réconciliation lu/non-lu : ses écritures prennent le même verrou, pour qu'un " +
+                    "approvisionnement parallèle ne rouvre pas les articles qu'elle vient de fermer.\n\n" +
+                "- Suppression d'un dossier : tous les appels au compte partent avant la moindre " +
+                    "écriture locale (plus de dossier à moitié supprimé quand le second refusait), " +
+                    "et un dossier fusionné local + compte se supprime enfin.\n\n" +
+                "- Article : le texte placé dans un <div> à côté d'une image n'est plus perdu.\n\n" +
+                "- Favicons : source « en direct » par défaut (seuls les sites suivis sont " +
+                    "contactés) ; l'agrégateur Google devient un choix explicite, avec un message " +
+                    "sous l'option.\n\n" +
+                "- Étoile : avec deux comptes du même service, le retrait d'un « Read later » part " +
+                    "au compte propriétaire du flux au lieu du premier du service, et l'icône de " +
+                    "l'écran article ne reste plus allumée après un retrait.\n\n" +
+                "- Flux locaux : le corps n'est plus stocké deux fois (summary et content) ; le " +
+                    "dossier des miniatures est listé une seule fois par synchro.\n\n" +
+                "- Recherche : une saisie trop courte ou la croix vide les anciens résultats, et " +
+                    "une recherche en vol est annulée au changement de portée ou de filtre.\n\n" +
+                "- Performance : lire un article ne relit plus que les compteurs de non-lus (deux " +
+                    "requêtes au lieu de huit), et « file non vide » se demande en une requête.\n\n" +
+                "- Journal des modifications : l'en-tête d'une version affiche la date et l'heure " +
+                    "de son dernier changement, comme annoncé.",
+                time = "13:33"
+            ),
+            ChangelogItem(
+                "2026-12-04",
+                "Barres de titre à 54 dp",
+                "L'espace entre la barre d'état et le haut du titre passe à environ 19 dp " +
+                    "(24 dp avec la barre Material de 64 dp, 14 dp avec les 44 dp de la 1.37), et " +
+                    "celui entre le titre et la liste ou le contenu de l'article suit.",
+                time = "01:35"
+            ),
+            ChangelogItem(
+                "2026-12-04",
+                "Journal des modifications : recherche",
+                "Un champ de recherche filtre les changements sur leur titre et leur détail, casse " +
+                    "ignorée, et surligne le terme trouvé ; le décompte suit et la liste repart du " +
+                    "haut à chaque recherche.",
+                time = "01:35"
+            ),
+            ChangelogItem(
+                "2026-12-04",
+                "Menu : version sans la date de build",
+                "Le pied du menu n'affiche plus que « v1.38 » (la date de build reste sur l'écran " +
+                    "À propos) ; le numéro ouvre toujours le journal des modifications.",
+                time = "01:35"
+            ),
+            ChangelogItem(
+                "2026-12-04",
+                "Recherche : nombre total de résultats",
+                "L'écran Recherche affiche le nombre total de résultats (un comptage sur le même " +
+                    "prédicat) au lieu de « 200+ … faites défiler » ; la liste continue de se " +
+                    "charger par pages de 200 au défilement, et le compteur suit l'œil « non-lus ».",
+                time = "01:35"
+            ),
+            ChangelogItem(
+                "2026-12-04",
+                "Vue compacte : favicon plus petit",
+                "Le favicon passe de 24 à 20 dp dans la vue compacte ; la zone cliquable reste à " +
+                    "28 dp.",
+                time = "01:35"
+            )
+        )
+    ),
     ChangelogEntry(
         "1.37",
         listOf(
@@ -2091,7 +2175,7 @@ fun changelog(): List<ChangelogEntry> = listOf(
 
 /**
  * Écran « Journal des modifications » : version par version, les changements repris des messages
- * de commit. Pas d'en-tête : la page s'ouvre sur le décompte, puis les versions.
+ * de commit. Pas d'en-tête : la page s'ouvre sur la recherche et le décompte, puis les versions.
  */
 @Composable
 fun ChangelogScreen() {
@@ -2099,18 +2183,47 @@ fun ChangelogScreen() {
     // seulement retenu tant qu'elle est affichée : la liste repart à la fermeture, rien ne reste
     // en mémoire pour une page consultée une fois.
     val entries = remember { changelog() }
-    val total = remember { entries.sumOf { it.items.size } }
+    // Recherche : le terme filtre sur le titre et le détail, casse ignorée, et reste surligné
+    // (`highlightTerm`) pour qu'on voie pourquoi la ligne est là.
+    var query by remember { mutableStateOf("") }
+    val shown = remember(query, entries) {
+        if (query.isBlank()) entries.map { it to it.items }
+        else entries.mapNotNull { entry ->
+            val hits = entry.items.filter {
+                it.title.contains(query, ignoreCase = true) ||
+                    (it.detail?.contains(query, ignoreCase = true) == true)
+            }
+            if (hits.isEmpty()) null else entry to hits
+        }
+    }
+    val total = remember(shown) { shown.sumOf { it.second.size } }
     val listState = rememberLazyListState()
+    // Nouvelle recherche : on repart du haut (la liste change de longueur sous les yeux).
+    LaunchedEffect(query) { listState.scrollToItem(0) }
     // Texte sélectionnable (mêmes actions que l'écran article : copier, chercher, traduire) :
     // les entrées du journal se citent souvent pour décrire une version.
     SelectableArea {
     Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            query, { query = it },
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+            label = { Text("Rechercher…") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            singleLine = true,
+            trailingIcon = if (query.isBlank()) null else {
+                {
+                    IconButton({ query = "" }) { Icon(Icons.Filled.Close, "effacer la recherche") }
+                }
+            }
+        )
         Text(
-            "$total changement(s) consigné(s), du plus récent au plus ancien",
+            if (query.isBlank()) "$total changement(s) consigné(s), du plus récent au plus ancien"
+            else if (total == 0) "Aucun changement pour « $query »"
+            else "$total changement(s) pour « $query »",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)
         )
         HorizontalDivider()
         // La liste et sa barre de défilement partagent le même espace : la barre se pose au bord
@@ -2124,13 +2237,16 @@ fun ChangelogScreen() {
                 state = listState,
                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 32.dp)
             ) {
-                entries.forEach { entry ->
+                shown.forEach { (entry, items) ->
                     item {
                         // Une seule date/heure pour la version : celle du **dernier** changement
                         // qu'elle porte, c'est-à-dire du commit qui l'a close. Les changements
-                        // d'une même version ne répètent donc plus de date à chaque ligne.
-                        val stampDate = entry.items.lastOrNull()?.date.orEmpty()
-                        val stampTime = entry.items.lastOrNull()?.time
+                        // d'une même version ne répètent donc plus de date à chaque ligne. Le
+                        // filtre ne la change pas : elle vient de la version entière. Les
+                        // changements sont rangés du plus récent au plus ancien : le dernier
+                        // changement est donc le **premier** de la liste.
+                        val stampDate = entry.items.firstOrNull()?.date.orEmpty()
+                        val stampTime = entry.items.firstOrNull()?.time
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2150,8 +2266,8 @@ fun ChangelogScreen() {
                         }
                         Spacer(Modifier.height(8.dp))
                     }
-                    entry.items.forEach { change ->
-                        item { ChangelogRow(change) }
+                    items.forEach { change ->
+                        item { ChangelogRow(change, query) }
                     }
                     item {
                         Spacer(Modifier.height(18.dp))
@@ -2202,15 +2318,15 @@ private fun ChangelogScrollBar(state: LazyListState, modifier: Modifier = Modifi
 }
 
 /** Un changement du journal : titre puis détail du commit. La date et l'heure sont portées par
- *  l'en-tête de la version, une seule fois. */
+ *  l'en-tête de la version, une seule fois. [query] surligne le terme cherché. */
 @Composable
-private fun ChangelogRow(item: ChangelogItem) {
+private fun ChangelogRow(item: ChangelogItem, query: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(item.title, style = MaterialTheme.typography.bodyMedium)
+        Text(highlightTerm(item.title, query), style = MaterialTheme.typography.bodyMedium)
         if (!item.detail.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
-                item.detail,
+                highlightTerm(item.detail, query),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

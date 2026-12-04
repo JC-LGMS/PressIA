@@ -90,7 +90,7 @@ fun SettingsScreen(vm: PressVM) {
     var wifiOnly by remember { mutableStateOf(true) }
     var maxItems by remember { mutableStateOf(1000) }
     var historyMonths by remember { mutableStateOf(Prefs.HISTORY_MONTHS_DEFAULT) }
-    var faviconSource by remember { mutableStateOf(com.pressia.data.FAVICON_SOURCE_AGGREGATOR) }
+    var faviconSource by remember { mutableStateOf(com.pressia.data.FAVICON_SOURCE_DIRECT) }
     var imagesOffline by remember { mutableStateOf(true) }
     var interval by remember { mutableStateOf(Prefs.SYNC_INTERVAL_DEFAULT) }
     var openMode by remember { mutableStateOf("internal") }
@@ -143,7 +143,7 @@ fun SettingsScreen(vm: PressVM) {
         dateFont = get(Prefs.DATE_FONT_SIZE, 12)
         wifiOnly = get(Prefs.WIFI_ONLY, true); maxItems = get(Prefs.MAX_ITEMS, 1000)
         historyMonths = get(Prefs.HISTORY_MONTHS, Prefs.HISTORY_MONTHS_DEFAULT)
-        faviconSource = get(Prefs.FAVICON_SOURCE, com.pressia.data.FAVICON_SOURCE_AGGREGATOR)
+        faviconSource = get(Prefs.FAVICON_SOURCE, com.pressia.data.FAVICON_SOURCE_DIRECT)
         imagesOffline = get(Prefs.IMAGES_OFFLINE, true); interval = get(Prefs.SYNC_INTERVAL_MIN, Prefs.SYNC_INTERVAL_DEFAULT)
         openMode = get(Prefs.OPEN_MODE, "internal"); mergeFolders = get(Prefs.MERGE_FOLDERS, true)
         readabilitySticky = get(Prefs.READABILITY_STICKY, false)
@@ -782,15 +782,21 @@ fun SettingsScreen(vm: PressVM) {
             FaviconSourceRow(
                 faviconSource == com.pressia.data.FAVICON_SOURCE_AGGREGATOR,
                 "Agrégateur",
-                "Icônes via le service Google, sans visiter les sites (défaut).",
+                "Icônes via le service Google : le domaine de chaque flux suivi lui est envoyé.",
                 refreshing = vm.refreshingFavicons
             ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_AGGREGATOR) }
             FaviconSourceRow(
                 faviconSource == com.pressia.data.FAVICON_SOURCE_DIRECT,
                 "Sources en direct",
-                "Icônes déclarées par les sites eux-mêmes (repli : /favicon.ico).",
+                "Icônes déclarées par les sites eux-mêmes (repli : /favicon.ico). Défaut.",
                 refreshing = vm.refreshingFavicons
             ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_DIRECT) }
+            Text(
+                "« Sources en direct » ne contacte que les sites que vous suivez ; « Agrégateur » " +
+                    "transmet leur domaine à Google à chaque passe de favicons (une fois par mois).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         // Le bandeau de synchro se pose au-dessus du bas de l'écran, par-dessus le contenu :
         // sans cette réserve, la dernière section (Favicons) restait cachée derrière lui sans

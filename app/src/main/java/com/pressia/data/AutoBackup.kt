@@ -61,6 +61,12 @@ internal fun autoBackupReadSince(nowMs: Long, months: Int): Long =
  */
 suspend fun PressRepository.writeAutoBackup() = withContext(Dispatchers.IO) {
     autoBackupWrite.withLock {
+        // Base vide et copie jamais écrite sur cet appareil : c'est une restauration Google en
+        // cours de reprise. Écrire maintenant la copie vide (et le marqueur `.ecrit`) ferait
+        // refuser `restoreAutoBackupIfEmpty`, qui perdrait alors les flux locaux et les favoris.
+        if (autoBackupWorthRestoring(db.dao().subscriptions().size, db.dao().starredCount(), autoBackupMarkFile().exists())) {
+            return@withLock
+        }
         runCatching {
             // Flux locaux seulement : la base exclue de la sauvegarde Google ne contient de toute
             // façon que les leurs (dossiers locaux), et y mêler ceux des comptes les détacherait de

@@ -213,13 +213,11 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
             val shown = remember(vm.searchResults) { vm.searchResults.mapTo(HashSet()) { it.id } }
             val offer = vm.undoOffer?.takeIf { o -> o.origin == "search" || o.ids.all { it in shown } }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Résultats paginés (200 par page, la suite au défilement) : tant que la dernière
-                // page n'est pas atteinte, le compteur le dit au lieu de laisser croire que la
-                // liste s'arrête là.
+                // Nombre **total** de résultats (COUNT sur le même prédicat), alors que la liste
+                // continue de se charger par pages de 200 au défilement : le compteur ne bouge
+                // donc plus quand une page arrive.
                 Text(
-                    (if (vm.searchDone) "${vm.searchResults.size} résultat(s)"
-                    else "${vm.searchResults.size}+ résultat(s), faites défiler") +
-                        " · ${vm.searchScope.label}",
+                    "${maxOf(vm.searchTotal, vm.searchResults.size)} résultat(s) · ${vm.searchScope.label}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)

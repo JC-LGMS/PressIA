@@ -359,9 +359,24 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
         // cas des Numériques) : le sélecteur ne trouverait que l'image et l'article s'afficherait
         // sans son corps. Ces nœuds texte sont enveloppés dans un paragraphe pour suivre le même
         // chemin que les autres, à leur place dans le document.
-        doc.body()?.childNodes()?.filterIsInstance<org.jsoup.nodes.TextNode>()
-            ?.filter { it.text().isNotBlank() }?.toList()
-            ?.forEach { it.replaceWith(org.jsoup.nodes.Element("p").text(it.text())) }
+        // Tout texte hors d'un bloc (sous un `<div>`, un `<span>`…) est enveloppé dans un
+        // paragraphe : le sélecteur ne prend que les blocs, et ce texte était perdu dès que le
+        // conteneur portait aussi une image (`<div>texte<img></div>` n'affichait que l'image ;
+        // le repli « texte seul » ne s'applique que si rien d'autre n'est sorti). Un texte dont
+        // un ancêtre est déjà un bloc, ou un lien isolé (rendu par le repli ci-dessous), n'est
+        // pas touché : l'envelopper dupliquerait ou casserait son rendu.
+        val blockTags = ARTICLE_BLOCK_TAGS + "table"
+        doc.body()?.getAllElements()?.forEach { el ->
+            val tag = el.tagName()
+            if (tag in blockTags || tag == "a" || tag == "script" || tag == "style" ||
+                tag == "noscript" || tag == "template"
+            ) return@forEach
+            val texts = el.childNodes().filterIsInstance<org.jsoup.nodes.TextNode>()
+                .filter { it.text().isNotBlank() }
+            if (texts.isEmpty()) return@forEach
+            if (el.parents().any { it.tagName() in blockTags || it.tagName() == "a" }) return@forEach
+            texts.forEach { it.replaceWith(org.jsoup.nodes.Element("p").text(it.text())) }
+        }
         val out = mutableListOf<ABlock>()
         val seen = mutableSetOf<String>()
         fun abs(u: String): String? {

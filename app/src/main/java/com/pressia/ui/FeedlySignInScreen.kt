@@ -272,7 +272,7 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
                     actions = {
                         IconButton({ webView?.loadUrl(authUrl) }) { Icon(Icons.Filled.Refresh, "recharger") }
                     },
-                    expandedHeight = 44.dp
+                    expandedHeight = 54.dp
                 )
         }
     ) { pad ->

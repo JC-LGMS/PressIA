@@ -602,6 +602,10 @@ interface PressDao {
     @RawQuery(observedEntities = [ArticleEntity::class])
     suspend fun rawSearchIds(query: SupportSQLiteQuery): List<String>
 
+    /** Même prédicat que [rawSearch], réduit au **nombre** de résultats (compteur de l'écran). */
+    @RawQuery(observedEntities = [ArticleEntity::class])
+    suspend fun rawCount(query: SupportSQLiteQuery): Int
+
     // --- Sync queue ---
     @Insert
     suspend fun enqueue(a: SyncActionEntity)
@@ -617,6 +621,9 @@ interface PressDao {
     // l'ordre des actions d'un même article) doit rester celui de l'insertion.
     @Query("SELECT * FROM sync_queue WHERE (:skipEmpty = 1 OR COALESCE(feedId, '') NOT IN (:skipFeeds)) ORDER BY createdAt, rowId LIMIT 100")
     suspend fun pendingSyncExcept(skipFeeds: List<String>, skipEmpty: Int): List<SyncActionEntity>
+    /** La file montante contient-elle au moins une ligne ? (`SELECT *` limité à 100 pour un booléen). */
+    @Query("SELECT EXISTS(SELECT 1 FROM sync_queue)")
+    suspend fun hasQueuedActions(): Int
     /**
      * Articles avec une action lu/non-lu en attente, **toute la file** : la réconciliation
      * doit les protéger en entier. Avec la page de [pendingSync] (100 lignes), un marquage

@@ -138,7 +138,7 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
                     actions = {
                         IconButton({ webView?.reload() }) { Icon(Icons.Filled.Refresh, "recharger") }
                     },
-                    expandedHeight = 44.dp
+                    expandedHeight = 54.dp
                 )
         }
     ) { pad ->

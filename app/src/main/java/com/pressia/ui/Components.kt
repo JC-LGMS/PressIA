@@ -227,7 +227,7 @@ fun ArticleRow(
                 Box(
                     Modifier.size(28.dp).longPressInert(leadTap),
                     contentAlignment = Alignment.Center
-                ) { FeedAvatar(feeds[a.feedId], 24, a.feedTitle) }
+                ) { FeedAvatar(feeds[a.feedId], 20, a.feedTitle) }
                 Spacer(Modifier.width(4.dp))
                 Text(title, fontSize = titleSp.sp, lineHeight = (titleSp * 1.2f).sp,
                     fontWeight = FontWeight.Normal,
@@ -1513,26 +1513,23 @@ fun RssAddIcon(description: String? = null, modifier: Modifier = Modifier) {
     }
 }
 
-/** Nom de version affiché (drawer, écran À propos) : suit le `versionName` du build. */
-fun appVersionName(ctx: Context): String? = runCatching {
+/** Nom de version affiché (drawer, écran À propos) : suit le `versionName` du build.
+ *  [withBuildDate] ajoute la date du build entre parenthèses ; le menu s'en passe (le numéro seul
+ *  suffit à ouvrir le journal), l'écran À propos la garde. */
+fun appVersionName(ctx: Context, withBuildDate: Boolean = true): String? = runCatching {
     val pm = ctx.packageManager
     val pkg = ctx.packageName
-    if (android.os.Build.VERSION.SDK_INT >= 33) {
-        val info = pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(0))
-        val version = info.versionName
-        val buildDate = try { com.pressia.BuildConfig.BUILD_TIME } catch (_: Exception) {
-            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.FRANCE)
-                .format(java.util.Date(info.lastUpdateTime))
-        }
-        "$version ($buildDate)"
+    val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(0))
     } else {
         @Suppress("DEPRECATION")
-        val info = pm.getPackageInfo(pkg, 0)
-        val version = info.versionName
-        val buildDate = try { com.pressia.BuildConfig.BUILD_TIME } catch (_: Exception) {
-            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.FRANCE)
-                .format(java.util.Date(info.lastUpdateTime))
-        }
-        "$version ($buildDate)"
+        pm.getPackageInfo(pkg, 0)
     }
+    val version = info.versionName
+    if (!withBuildDate) return@runCatching version
+    val buildDate = try { com.pressia.BuildConfig.BUILD_TIME } catch (_: Exception) {
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.FRANCE)
+            .format(java.util.Date(info.lastUpdateTime))
+    }
+    "$version ($buildDate)"
 }.getOrNull()

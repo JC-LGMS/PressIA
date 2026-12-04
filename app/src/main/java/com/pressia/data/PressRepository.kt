@@ -1282,7 +1282,10 @@ class PressRepository(
      * supprimé en local.
      */
     suspend fun deleteFolder(id: String, providers: List<String>, merged: Boolean): Boolean = withContext(Dispatchers.IO) {
-        if (merged && providers.size > 1) return@withContext false
+        // Un dossier fusionné de plusieurs **comptes** reste refusé (une suppression par
+        // compte). Les composantes locales, elles, n'ont aucun appel réseau : un dossier
+        // fusionné local + compte se supprime donc normalement.
+        if (merged && providers.filterNot { isLocalProvider(it) }.distinct().size > 1) return@withContext false
         // Un identifiant fusionné (`merged:Nom`) n'existe pas dans `categories` : il désigne un
         // ou plusieurs dossiers homonymes, y compris chez un seul compte (deux dossiers du même
         // nom). Les résoudre d'abord, sinon la suppression ne trouvait rien et rendait `true`
@@ -1290,13 +1293,20 @@ class PressRepository(
         val ids = resolveCategoryIds(id).orEmpty()
         val cats = dao.categories().filter { it.id in ids }
         if (cats.isEmpty()) return@withContext true
-        cats.forEach { cat ->
+        // Pousser **toutes** les suppressions avant d'écrire : une boucle qui supprimait au fur
+        // et à mesure laissait le premier dossier déjà effacé quand le second compte refusait,
+        // et l'écran annonçait « refusé » sur un dossier à moitié disparu.
+        val targets = ArrayList<Pair<CategoryEntity, List<String>>>()
+        for (cat in cats) {
             val feeds = dao.subscriptionsForCategory(cat.id).map { it.id }
             if (!isLocalProvider(cat.provider)) {
                 val account = cloudAccounts().firstOrNull { it.id == cat.provider }
                     ?: return@withContext false
                 if (!pushDelete(account, cat, feeds)) return@withContext false
             }
+            targets += cat to feeds
+        }
+        targets.forEach { (cat, feeds) ->
             // Les flux contenus sont explicitement détachés : la clé étrangère les détachait de la
             // même façon, mais on veut un état net explicite et indépendant du ordre des requêtes.
             dao.moveFeeds(feeds, null)
@@ -1576,12 +1586,27 @@ class PressRepository(
     }
 
     /**
+     * Nombre total de résultats de la recherche : même prédicat que [search], sans pagination.
+     * La liste reste chargée par pages de [SEARCH_PAGE] ; ce compteur ne fait qu'un `COUNT(*)`.
+     */
+    suspend fun searchCount(
+        q: String, feedId: String?, catId: String?, withBody: Boolean = false,
+        unreadOnly: Boolean = false
+    ): Int {
+        val query = searchQuery(
+            q, feedId, catId, withBody, unreadOnly, limit = 0, offset = 0,
+            idsOnly = true, countOnly = true
+        ) ?: return 0
+        return dao.rawCount(query)
+    }
+
+    /**
      * Construit la requête de recherche (SQL brut : `article_fts` n'est pas une entité Room).
      * Rend null quand la saisie ne contient aucun mot (ponctuation seule) : pas de `MATCH ''`.
      */
     private suspend fun searchQuery(
         q: String, feedId: String?, catId: String?, withBody: Boolean,
-        unreadOnly: Boolean, limit: Int, offset: Int, idsOnly: Boolean
+        unreadOnly: Boolean, limit: Int, offset: Int, idsOnly: Boolean, countOnly: Boolean = false
     ): SimpleSQLiteQuery? {
         val tokens = ftsTokens(q)
         if (tokens.isEmpty()) return null
@@ -1608,9 +1633,13 @@ class PressRepository(
             args += ftsColumn("title", tokens)
             args += ftsColumn("author", tokens)
         }
-        var sql = "SELECT " + (if (idsOnly) "id" else ARTICLE_LIST_COLUMNS) +
-            " FROM articles WHERE " + conditions.joinToString(" AND ")
-        if (!idsOnly) {
+        var sql = if (countOnly) {
+            "SELECT COUNT(*) FROM articles WHERE " + conditions.joinToString(" AND ")
+        } else {
+            "SELECT " + (if (idsOnly) "id" else ARTICLE_LIST_COLUMNS) +
+                " FROM articles WHERE " + conditions.joinToString(" AND ")
+        }
+        if (!idsOnly && !countOnly) {
             // `id DESC` départage deux articles de même date : sans lui, deux pages successives
             // pouvaient répéter ou sauter des lignes.
             sql += " ORDER BY published DESC, id DESC LIMIT ? OFFSET ?"
@@ -1870,7 +1899,10 @@ class PressRepository(
                 // Le HTML est plafonné : une page de plusieurs Mo en base ferait échouer toute
                 // lecture de la ligne (fenêtre de curseur d'Android, ~2 Mo).
                 val html = capArticleHtml(r.html) ?: r.html
-                dao.saveExtractedContent(id, html, fromFeed = !a.fullFetched)
+                // Sous le verrou des articles : `storeArticles` relit les drapeaux puis
+                // remplace la ligne entière, et écraserait cette extraction (Readability
+                // « disparaît » quand on ouvre un article pendant une synchro).
+                articlesMutex.withLock { dao.saveExtractedContent(id, html, fromFeed = !a.fullFetched) }
                 dao.logExtract(ExtractEventEntity(articleId = id, feedId = a.feedId, ok = true))
                 FullFetch(html, FullOutcome.OK)
             }
@@ -1878,7 +1910,10 @@ class PressRepository(
                 // Purge une extraction vérolée restée en cache — mais pas un contenu de flux :
                 // un flux « complet » en donne plus que l'extrait RSS, et le remplacer par lui
                 // perdrait le corps de l'article (cas de Next).
-                if (a.fullFetched && !a.summary.isNullOrBlank()) dao.revertFullContent(id, a.summary)
+                val summary = a.summary
+                if (a.fullFetched && !summary.isNullOrBlank()) {
+                    articlesMutex.withLock { dao.revertFullContent(id, summary) }
+                }
                 dao.logExtract(ExtractEventEntity(articleId = id, feedId = a.feedId, ok = false))
                 FullFetch(null, FullOutcome.BLOCKED)
             }
@@ -1895,7 +1930,9 @@ class PressRepository(
      * par l'icône, lui, est celui de la session et reste piloté par `readabilityOn`.
      */
     suspend fun revertFullContent(id: String, html: String) = withContext(Dispatchers.IO) {
-        dao.revertFullContent(id, html)
+        // Même verrou que `ensureFull` : une resynchronisation qui relit les drapeaux puis
+        // réécrit la ligne annulerait la coupe (l'extrait reviendrait à la réouverture).
+        articlesMutex.withLock { dao.revertFullContent(id, html) }
     }
 
     // ----- Sync descendante -----
@@ -2632,11 +2669,16 @@ class PressRepository(
         // remonte pas, et rien n'est lu au-delà de ce que le serveur a nommé.
         val states = ids.chunked(500).flatMap { dao.readStatesByIds(account.id, it) }
         val (toRead, toUnread) = readMarksTargets(states, marks.read, marks.keptUnread, pending)
-        if (toRead.isNotEmpty()) {
-            val now = System.currentTimeMillis()
-            toRead.chunked(500).forEach { dao.markIdsRead(it, now) }
+        // Sous le verrou des articles : le provisionnement (`storeArticles`, en parallèle du
+        // compte) relit puis réécrit `unread`/`readAt` de la ligne entière, et déferait ce
+        // marquage — l'article resterait non lu jusqu'au contrôle complet périodique.
+        if (toRead.isNotEmpty() || toUnread.isNotEmpty()) articlesMutex.withLock {
+            if (toRead.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                toRead.chunked(500).forEach { dao.markIdsRead(it, now) }
+            }
+            if (toUnread.isNotEmpty()) toUnread.chunked(500).forEach { dao.markIdsUnread(it) }
         }
-        if (toUnread.isNotEmpty()) toUnread.chunked(500).forEach { dao.markIdsUnread(it) }
         android.util.Log.i(
             "PressIA",
             "reconcileReadState ${account.id} : delta ${System.currentTimeMillis() - startedAt}ms " +
@@ -2938,7 +2980,10 @@ class PressRepository(
                     // Seulement si des articles sont partis : une ligne gardée (vérification
                     // impossible) ne doit pas déclencher un VACUUM à chaque synchronisation.
                     if (purged) {
-                        val keptThumbs = gcThumbs()
+                        // Seules les URLs encore réclamées sont épargnées : la requête suffit,
+                        // le listing du dossier (`gcThumbs`) est fait une fois en fin de passe
+                        // par `syncDown` — le refaire ici listait 6 000 fichiers deux fois.
+                        val keptThumbs = dao.allThumbUrls().toHashSet()
                         purgeImages(removedImages.filterNot { it in keptThumbs })
                         vacuum()
                     }
@@ -3120,12 +3165,16 @@ class PressRepository(
         val split = computeReadReconciliation(localUnread, remote.ids, localReadAmongRemote, pendingIds, remote.complete, hasPendingMarkAll)
         var read = 0
         var unread = 0
-        if (split.markRead.isNotEmpty()) {
-            val now = System.currentTimeMillis()
-            split.markRead.chunked(500).forEach { dao.markIdsRead(it, now); read += it.size }
-        }
-        if (split.markUnread.isNotEmpty()) {
-            split.markUnread.chunked(500).forEach { dao.markIdsUnread(it); unread += it.size }
+        // Même verrou que `reconcileFromMarks` : le provisionnement écrit les mêmes colonnes
+        // en parallèle, et la ligne reconstruite écraserait ce marquage.
+        if (split.markRead.isNotEmpty() || split.markUnread.isNotEmpty()) articlesMutex.withLock {
+            if (split.markRead.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                split.markRead.chunked(500).forEach { dao.markIdsRead(it, now); read += it.size }
+            }
+            if (split.markUnread.isNotEmpty()) {
+                split.markUnread.chunked(500).forEach { dao.markIdsUnread(it); unread += it.size }
+            }
         }
         android.util.Log.i(
             "PressIA",
@@ -3835,7 +3884,7 @@ class PressRepository(
  */
     /** File montante non vide ? (pour n'annoncer l'envoi que s'il a vraiment lieu). */
     suspend fun hasPendingSync(): Boolean = withContext(Dispatchers.IO) {
-        dao.pendingSyncExcept(emptyList(), 1).isNotEmpty()
+        dao.hasQueuedActions() > 0
     }
 
     /**
@@ -4260,7 +4309,9 @@ class PressRepository(
      */
     private suspend fun missingFaviconCount(subs: List<SubscriptionEntity>, data: androidx.datastore.preferences.core.Preferences): Int =
         withContext(Dispatchers.IO) {
-            val direct = data[Prefs.FAVICON_SOURCE] == FAVICON_SOURCE_DIRECT
+            // Source directe par défaut : l'absence de réglage ne doit pas envoyer chaque
+            // domaine suivi au service d'icônes de Google (voir `FAVICON_SOURCE_DIRECT`).
+            val direct = data[Prefs.FAVICON_SOURCE] != FAVICON_SOURCE_AGGREGATOR
             val resolved = parseResolved(data[Prefs.FAVICON_RESOLVED])
             // Cache disque indisponible (mémoire insuffisante au démarrage de Coil) : on ne
             // prétend pas qu'il manque tout, sinon la passe repartait à chaque synchronisation.
@@ -4288,7 +4339,7 @@ class PressRepository(
         val loader = coil.Coil.imageLoader(ctx)
         // Même résolution qu'à l'affichage (voir feedFaviconUrl) : le réglage de source vaut
         // pour les deux, sinon le préchargement remplirait le cache d'URL jamais affichées.
-        val direct = prefs.data.first()[Prefs.FAVICON_SOURCE] == FAVICON_SOURCE_DIRECT
+        val direct = prefs.data.first()[Prefs.FAVICON_SOURCE] != FAVICON_SOURCE_AGGREGATOR
         val subs = dao.subscriptions()
         // Source directe : l'icône déclarée par chaque site (lue dans son HTML, en cache —
         // `/favicon.ico` seul ne suffit pas, beaucoup de sites n'en exposent pas et l'icône
@@ -4381,7 +4432,7 @@ class PressRepository(
                 // Les URLs d'icônes **telles qu'elles étaient en cache** : la même résolution
                 // que `syncFavicons`/l'affichage, avec les icônes résolues encore en préférences.
                 val prefsHead = prefs.data.first()
-                val direct = prefsHead[Prefs.FAVICON_SOURCE] == FAVICON_SOURCE_DIRECT
+                val direct = prefsHead[Prefs.FAVICON_SOURCE] != FAVICON_SOURCE_AGGREGATOR
                 val resolved = parseResolved(prefsHead[Prefs.FAVICON_RESOLVED])
                 purgeImages(
                     dao.subscriptions().mapNotNull { sub ->

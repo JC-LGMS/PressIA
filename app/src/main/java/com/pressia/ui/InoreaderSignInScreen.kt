@@ -224,7 +224,7 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
                     actions = {
                         IconButton({ webView?.loadUrl(INOREADER_LOGIN_URL) }) { Icon(Icons.Filled.Refresh, "recharger") }
                     },
-                    expandedHeight = 44.dp
+                    expandedHeight = 54.dp
                 )
         }
     ) { pad ->

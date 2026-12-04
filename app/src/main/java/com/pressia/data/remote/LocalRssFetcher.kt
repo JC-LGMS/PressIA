@@ -283,8 +283,11 @@ object LocalRssFetcher {
                     title = clean,
                     author = author.ifBlank { null },
                     url = link,
+                    // Le corps du flux vit dans `summary` **seulement** : `content` est réservé à
+                    // l'extraction Readability (`fullFetched`), et `rssHtml` retombe dessus quand
+                    // `summary` manque. Écrire les deux à la même valeur doublait la taille de la
+                    // base pour les flux locaux (le corps est souvent l'essentiel de la ligne).
                     summary = body.ifBlank { null },
-                    content = body.ifBlank { null },
                     imageUrl = image,
                     published = pub,
                     titleHash = dedupHash(clean, link)

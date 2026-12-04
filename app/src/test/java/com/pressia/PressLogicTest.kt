@@ -238,8 +238,12 @@ class PressLogicTest {
             <content:encoded><![CDATA[<p>Corps complet de l'article</p>]]></content:encoded>
             </item></channel></rss>"""
         val a = LocalRssFetcher.parse(xml, "feed1").single()
-        assertTrue("le corps complet doit être gardé", a.content.orEmpty().contains("Corps complet"))
-        assertFalse("l'extrait ne doit pas être concaténé", a.content.orEmpty().contains("Resume court"))
+        assertTrue("le corps complet doit être gardé", a.summary.orEmpty().contains("Corps complet"))
+        assertFalse("l'extrait ne doit pas être concaténé", a.summary.orEmpty().contains("Resume court"))
+        // Un seul exemplaire du corps : `content` est réservé à l'extraction Readability
+        // (`rssHtml` retombe sur lui si `summary` manque). Les deux champs à la même valeur
+        // doublaient la taille en base pour les flux locaux.
+        assertNull(a.content)
     }
     @Test fun `url de flux nettoyee des caracteres de controle`() {
         // Un NUL collé au clavier (invisible à l'écran) devenait `%00` dans la requête :
@@ -1158,6 +1162,18 @@ class PressLogicTest {
         assertTrue(blocks[0] is com.pressia.ui.ABlock.T && (blocks[0] as com.pressia.ui.ABlock.T).text.startsWith("Notre comparatif"))
         assertTrue(blocks[1] is com.pressia.ui.ABlock.I && (blocks[1] as com.pressia.ui.ABlock.I).url == "https://ex.com/b.jpg")
         assertTrue(blocks[2] is com.pressia.ui.ABlock.T && (blocks[2] as com.pressia.ui.ABlock.T).text.contains("bilan"))
+    }
+    @Test fun `blocs article texte sous un div avec image`() {
+        // Même défaut, un niveau plus bas : le texte est dans un `<div>` avec l'image (pas des
+        // nœuds texte de premier niveau). Le sélecteur ne prenait que l'image, et l'article
+        // s'affichait sans son corps.
+        val html = "<div>Le corps de l'article commence ici." +
+            "<img src=\"https://ex.com/b.jpg\">Et se termine là.</div>"
+        val blocks = com.pressia.ui.articleBlocks(html, "https://ex.com")
+        assertEquals(3, blocks.size)
+        assertTrue(blocks[0] is com.pressia.ui.ABlock.T && (blocks[0] as com.pressia.ui.ABlock.T).text.startsWith("Le corps"))
+        assertTrue(blocks[1] is com.pressia.ui.ABlock.I && (blocks[1] as com.pressia.ui.ABlock.I).url == "https://ex.com/b.jpg")
+        assertTrue(blocks[2] is com.pressia.ui.ABlock.T && (blocks[2] as com.pressia.ui.ABlock.T).text.contains("termine"))
     }
     @Test fun `articles regroupes par jour avec entete`() {
         val now = 1_760_000_000_000L
@@ -2561,6 +2577,10 @@ class PressLogicTest {
         assertEquals(ino, laterActionTarget(null, false, "inoreader", listOf(feedly, ino)))
         // Aucun service connu : etoile locale.
         assertNull(laterActionTarget(null, false, "", listOf(feedly, ino)))
+        // Deux comptes du meme service : le retrait part au compte proprietaire du flux, pas au
+        // premier du service (qui repond OK sans rien retirer, et le favori revient).
+        val feedly2 = com.pressia.data.CloudAccount("feedly#b", "feedly", "t3")
+        assertEquals(feedly2, laterActionTarget("feedly#b", true, "feedly", listOf(feedly, feedly2)))
     }
 
     @Test fun `deplacement feedly garde les autres collections`() {

@@ -355,7 +355,10 @@ fun ArticleScreen(
             // Inoreader), étoile locale ailleurs.
             val on = vm.starState(it)
             vm.setStar(it.id, !on)
-            article = if (vm.isSavedInAccount(it)) it.copy(laterSaved = !on)
+            // Le dépôt efface aussi l'étoile locale héritée pour un article de compte (son étoile
+            // EST son « Read later ») : la copie optimiste doit perdre les deux, sinon l'icône
+            // restait pleine alors que la liste (base) n'affichait plus d'étoile.
+            article = if (vm.isSavedInAccount(it)) it.copy(laterSaved = !on, starred = false)
             else it.copy(starred = !on)
             toast(ctx, if (!on) "Ajouté aux favoris" else "Retiré des favoris")
         }
@@ -439,9 +442,9 @@ fun ArticleScreen(
                         }
                         IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") }
                     },
-                    // Barre plus basse : l'espace au-dessus et au-dessous du titre est réduit de
-                    // moitié (voir `ScaffoldWithMenu`).
-                    expandedHeight = 44.dp
+                    // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
+                    // entre la barre d'état et le haut du titre tombe à ~19 dp.
+                    expandedHeight = 54.dp
                 )
         }
     ) { pad ->

@@ -2,12 +2,12 @@ package com.pressia.data
 
 import org.json.JSONObject
 
-/** Favicons via l'agrégateur (service Google) : défaut, sans visiter les sites. */
+/** Favicons via l'agrégateur (service Google) : opt-in, chaque domaine suivi lui étant envoyé. */
 const val FAVICON_SOURCE_AGGREGATOR = "aggregator"
 /**
- * Favicons demandés aux sites eux-mêmes : l'icône déclarée dans le HTML (`<link rel="icon">`,
- * sinon `/favicon.ico` en repli) — `/favicon.ico` seul ne suffit pas, beaucoup de sites
- * (Frandroid, …) n'en exposent pas et déclarent leur icône ailleurs.
+ * Favicons demandés aux sites eux-mêmes (défaut) : l'icône déclarée dans le HTML (`<link
+ * rel="icon">`, sinon `/favicon.ico` en repli) — `/favicon.ico` seul ne suffit pas, beaucoup de
+ * sites (Frandroid, …) n'en exposent pas et déclarent leur icône ailleurs.
  */
 const val FAVICON_SOURCE_DIRECT = "direct"
 
