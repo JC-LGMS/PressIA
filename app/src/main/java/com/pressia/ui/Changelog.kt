@@ -56,6 +56,23 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.39",
+        listOf(
+            ChangelogItem(
+                "2026-12-04",
+                "Favicons : une icône déclarée en SVG ne laisse plus l'avatar vide",
+                "Dealabs (et d'autres sites) déclarent d'abord leur icône en SVG. AndroidSVG rend " +
+                    "mal les couleurs CSS modernes qu'elle emploie (`color(display-p3 …)`), et " +
+                    "l'image sortait transparente : l'avatar du flux restait vide. Le choix " +
+                    "préfère maintenant un format bitmap (PNG, WebP, JPEG, GIF — `apple-touch-icon` " +
+                    "compris) avant le SVG, puis l'icône déclarée et la plus grande taille. " +
+                    "L'icône fournie par Feedly pour Dealabs répond 404 : c'est désormais le " +
+                    "favicon du site qui est repris.",
+                time = "16:17"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.38",
         listOf(
             ChangelogItem(

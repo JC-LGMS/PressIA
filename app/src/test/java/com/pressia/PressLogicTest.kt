@@ -912,6 +912,14 @@ class PressLogicTest {
             com.pressia.data.parseSiteIcon("<link REL=\"Apple-Touch-Icon\" href=\"/icons/i.png\">", "https://ex.com/blog/"))
         assertEquals("https://ex.com/blog/favicon.png",
             com.pressia.data.parseSiteIcon("<link rel='icon' href='favicon.png'>", "https://ex.com/blog/"))
+        // Tête réelle de Dealabs : icônes SVG (clair/sombre), un ICO, et un apple-touch-icon PNG.
+        // Le rendu SVG abandonnait l'image (couleurs CSS modernes) ; le PNG doit gagner.
+        val dealabs = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg?v=2\" media=\"(prefers-color-scheme: light)\">" +
+            "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon-dark.svg?v=2\" media=\"(prefers-color-scheme: dark)\">" +
+            "<link rel=\"icon\" href=\"/favicon.ico?v=2\">" +
+            "<link rel=\"apple-touch-icon\" href=\"https://www.dealabs.com/assets/img/appicon_cbea2.png\">"
+        assertEquals("https://www.dealabs.com/assets/img/appicon_cbea2.png",
+            com.pressia.data.parseSiteIcon(dealabs, "https://www.dealabs.com/"))
         // Rien de déclarable : null (l'appelant retombe sur l'icône du compte / /favicon.ico).
         assertNull(com.pressia.data.parseSiteIcon("<link rel=\"stylesheet\" href=\"/s.css\">", "https://ex.com/"))
         assertNull(com.pressia.data.parseSiteIcon("pas du html", "https://ex.com/"))

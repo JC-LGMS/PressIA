@@ -61,12 +61,15 @@ private val SIZES = Regex("(\\d+)\\s*[x×]\\s*(\\d+)")
 
 /**
  * Icône déclarée par une page HTML (`<link rel="icon" href="…">`), absolutisée contre
- * [pageUrl] — ou null si aucune. Préfère `rel="icon"` (dont `shortcut icon`) à
- * `apple-touch-icon`, et la plus grande taille déclarée ; ignore `mask-icon` (monochrome).
- * Pure et testée (dont un `<head>` réel de Frandroid).
+ * [pageUrl] — ou null si aucune. Préfère dans l'ordre : un format bitmap (PNG, WebP, JPEG, GIF,
+ * qui se décode partout), `rel="icon"` (dont `shortcut icon`) à `apple-touch-icon`, puis la plus
+ * grande taille déclarée ; ignore `mask-icon` (monochrome). Un SVG n'est retenu que faute de
+ * mieux : AndroidSVG rend mal ses couleurs CSS modernes (`color(display-p3 …)`), et l'icône
+ * restait invisible (cas de Dealabs, dont le PNG `apple-touch-icon` prend le relais).
+ * Pure et testée (dont un `<head>` réel de Frandroid et de Dealabs).
  */
 fun parseSiteIcon(html: String, pageUrl: String): String? {
-    data class Cand(val href: String, val kind: Int, val area: Long)
+    data class Cand(val href: String, val kind: Int, val area: Long, val format: Int)
     val cands = LINK_TAG.findAll(html).mapNotNull { m ->
         val attrs = ATTR.findAll(m.value).associate {
             val v = it.groupValues
@@ -83,10 +86,27 @@ fun parseSiteIcon(html: String, pageUrl: String): String? {
         val area = attrs["sizes"]?.let { s ->
             SIZES.find(s)?.let { (it.groupValues[1].toLongOrNull() ?: 0) * (it.groupValues[2].toLongOrNull() ?: 0) }
         } ?: 0
-        Cand(href, kind, area)
+        // Format : un SVG se rend mal (voire pas du tout) avec AndroidSVG quand il emploie les
+        // couleurs CSS modernes (`color(display-p3 …)`, cas de Dealabs : l'icône restait
+        // transparente), et l'ICO n'est pas décodé partout. Un PNG/WebP/JPEG/GIF passe toujours :
+        // il est préféré, même en `apple-touch-icon`, quand les seules icônes déclarées sont
+        // SVG/ICO. À format égal, l'icône déclarée puis la plus grande taille l'emportent.
+        val type = attrs["type"]?.lowercase().orEmpty()
+        val path = href.substringBefore('?').substringBefore('#').lowercase()
+        fun image(vararg ext: String) = ext.any { e -> type.contains(e) || path.endsWith(".$e") }
+        val format = when {
+            image("svg") -> 0
+            image("png", "webp", "gif", "jpg", "jpeg") -> 2
+            else -> 1
+        }
+        Cand(href, kind, area, format)
     }.toList()
     if (cands.isEmpty()) return null
-    val best = cands.sortedWith(compareByDescending<Cand> { it.kind }.thenByDescending { it.area }).first()
+    val best = cands.sortedWith(
+        compareByDescending<Cand> { it.format }
+            .thenByDescending { it.kind }
+            .thenByDescending { it.area }
+    ).first()
     return runCatching { java.net.URI(pageUrl).resolve(best.href).toString() }.getOrNull()
 }
 
