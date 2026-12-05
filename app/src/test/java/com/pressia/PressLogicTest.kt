@@ -1310,7 +1310,7 @@ class PressLogicTest {
         assertTrue(com.pressia.data.dayLabelShort("n-importe").contains("n-importe"))
     }
     @Test fun `sections de sauvegarde et secrets`() {
-        assertEquals(listOf("prefs", "stats", "accounts", "read"), com.pressia.data.Sections.ALL)
+        assertEquals(listOf("prefs", "stats", "accounts", "read", "rules"), com.pressia.data.Sections.ALL)
         // Les secrets ne sont jamais exportés implicitement. Le jeton de renouvellement vit dans
         // le JSON « accounts » (lui aussi secret), pas dans une préférence « refresh ».
         assertTrue("token" in com.pressia.data.SECRET_PREFS)
@@ -1519,8 +1519,9 @@ class PressLogicTest {
         assertTrue("light_threshold doit figurer dans ENTRIES", "light_threshold" in names)
         assertTrue("light_delay doit figurer dans ENTRIES", "light_delay" in names)
         assertTrue("status_bar doit figurer dans ENTRIES", "status_bar" in names)
-        // Règles de recherche : réglage utilisateur, il survit à une restauration.
-        assertTrue("rules doit figurer dans ENTRIES", "rules" in names)
+        // Les règles ont leur propre section de sauvegarde : elles doivent être absentes des
+        // options, sinon décocher « Règles » les restaurerait quand même.
+        assertFalse("rules ne doit pas figurer dans ENTRIES", "rules" in names)
         assertEquals("auto", Prefs.STATUS_BAR_AUTO)
         assertEquals(3, Prefs.LIGHT_DELAY_DEFAULT)
         // Défaut d'historique : 1 mois, aligné sur la fenêtre Feedly (~31 j au-delà = lu).

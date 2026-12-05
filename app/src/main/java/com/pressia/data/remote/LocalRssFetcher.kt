@@ -89,6 +89,8 @@ object LocalRssFetcher {
         .callTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
         .build()
     private const val UA = "Mozilla/5.0 (Linux; Android 14; PressIA) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+    /** User-Agent strictement navigateur, exigé par le relais X (voir [fetchX]). */
+    private const val X_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
     /**
      * Plafond du corps d'un flux. Huit flux sont interrogés en parallèle : un serveur qui
@@ -104,6 +106,8 @@ object LocalRssFetcher {
         val url = sanitizeFeedUrl(feedUrl)
         if (url.isEmpty()) return@withContext LocalFeedFetch(feedId, error = "URL vide")
         if (!isSupportedFeedUrl(url)) return@withContext LocalFeedFetch(feedId, error = "protocole non supporté : $url")
+        // Compte X/Twitter : pas de RSS, la timeline publique passe par le relais (XTimeline).
+        xHandle(url)?.let { return@withContext fetchX(it, feedId, max) }
         // Une URL enregistrée peut être invalide pour OkHttp (`https://`, hôte avec espace) :
         // construire la requête **hors** du try faisait remonter l'IllegalArgumentException et
         // abandonnait toute la synchro des flux locaux, à chaque passe.
@@ -157,6 +161,41 @@ object LocalRssFetcher {
             if (attempt < 2) delay(1500)
         }
         LocalFeedFetch(feedId, error = error)
+    }
+
+    /** Timeline publique d'un compte X : le relais rend du JSON, pas du RSS (voir [xTimeline]). */
+    private suspend fun fetchX(handle: String, feedId: String, max: Int): LocalFeedFetch {
+        val req = try {
+            Request.Builder().url(xTimelineUrl(handle))
+                // Le relais refuse un User-Agent qui n'est pas celui d'un navigateur (404) :
+                // le nôtre porte « PressIA » et n'est donc pas accepté ici.
+                .header("User-Agent", X_UA)
+                .header("Accept", "application/json")
+                .build()
+        } catch (_: IllegalArgumentException) {
+            return LocalFeedFetch(feedId, error = "URL invalide : @$handle")
+        }
+        return try {
+            client.newCall(req).awaitResponse().use { resp ->
+                val body = resp.body ?: return LocalFeedFetch(feedId, error = "réponse vide")
+                val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES)
+                    ?: return LocalFeedFetch(feedId, error = "réponse trop volumineuse")
+                when {
+                    resp.isSuccessful -> xTimeline(String(bytes, Charsets.UTF_8), feedId, max)
+                    resp.code == 404 -> LocalFeedFetch(feedId, error = "compte X introuvable : @$handle")
+                    resp.code == 429 -> LocalFeedFetch(feedId, error = "X : trop de demandes, réessayer plus tard")
+                    else -> LocalFeedFetch(feedId, error = "X : HTTP ${resp.code}")
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            val why = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
+            android.util.Log.i("PressIA", "compte X @$handle : $why")
+            LocalFeedFetch(feedId, error = why)
+        } catch (e: Exception) {
+            LocalFeedFetch(feedId, error = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}")
+        }
     }
 
     /** Parse via Jsoup (mode XML) : gère CDATA, RSS 2.0 et Atom, testable en JVM pure. */

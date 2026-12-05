@@ -111,7 +111,8 @@ le cache se complète, puis on revient au hors-ligne.
   **règles** (`rules`) sont vidées aussi : elles vivent dans DataStore et s'appliqueraient au
   test suivant. `RulesScreenTest` couvre création → page Règles → « Rechercher » → suppression,
   et la modification depuis la page ; la modale se cible par `isDialog()` (un second champ de
-  saisie et un second « Enregistrer » vivent derrière elle).
+  saisie et un second « Enregistrer » vivent derrière elle). `BackupRulesTest` passe par le dépôt :
+  section `rules` exportée, absente des options, et fusion à l'import.
 - **Le tiroir est toujours composé**, même fermé (hors cadre) : `exists()` voit « Accueil »,
   « Réglages », « Favoris »… Une assertion d'écran passe donc par `awaitDisplayed` /
   `awaitNotDisplayed` (visibilité), jamais par `awaitText` seul — sinon un retour raté reste vert.
@@ -786,8 +787,11 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   pendant le geste, dans les quatre sens — flèche du sens quand c'est la navigation, icône de
   l'action sinon (`gestureActionIcon`) —, en `onSurface` (noir en thème clair) tant que la course
   n'atteint pas le seuil, en `primary` dès que le relâchement agira (`swipeTint`). Sans voisin
-  dans ce sens, un message le dit et
-  l'on **revient à la liste**, comme pour le balayage horizontal. Comme les balayages
+  dans ce sens, le geste s'annonce comme un **retour à la liste** (l'icône de liste du tiroir,
+  `AutoMirrored.List`, libellé « retour à la liste ») et le contenu suit le doigt de la même
+  façon : au relâchement, un message dit qu'il
+  n'y a pas d'article de plus et l'on **revient à la liste**, comme pour le balayage horizontal.
+  Comme les balayages
   gauche/droite, chaque sens interdit la navigation inverse de l'autre (« newer » n'est pas
   proposé en haut, « older » pas en bas).
 
@@ -1473,7 +1477,7 @@ articles et favoris du compte compris).
   100 Mo et plus sur une base nourrie, la base plusieurs Mo ; le fichier de métadonnées, quelques
   kilo-octets. Les règles ne savent pas exclure une colonne : exclure le HTML, c'est exclure la base.
 - **La copie automatique (`data/AutoBackup.kt`) est ce qui remplace la base dans la sauvegarde.**
-  `writeAutoBackup()` exporte `Sections.ACCOUNTS` + `Sections.READ` — dossiers et flux **locaux
+  `writeAutoBackup()` exporte `Sections.ACCOUNTS` + `Sections.READ` + `Sections.RULES` — dossiers et flux **locaux
   seulement** (`exportJson(..., localFeedsOnly = true)` ; un flux de compte y perdrait son dossier,
   les dossiers des comptes n'étant pas exportés), étoiles PressIA, lus des flux locaux, jamais le
   contenu — vers `files/sauvegarde-auto.json`, en
@@ -1482,7 +1486,7 @@ articles et favoris du compte compris).
   toujours une copie à jour. Depuis la 1.27, les lus de `Sections.READ` sont **bornés à la
   « Durée d'historique hors favoris »** (`historyCutoffMs` ; les favoris ne sont jamais bornés :
   voir `readStatesWithinHistory`), le JSON est **compact** (`pretty = false`) et la copie n'est
-  **pas réécrite** si les sections `accounts`/`read` n'ont pas changé (empreinte SHA-256 dans
+  **pas réécrite** si les sections `accounts`/`read`/`rules` n'ont pas changé (empreinte SHA-256 dans
   `no_backup/sauvegarde-auto.json.somme`, jamais sauvegardé ; hacher le fichier entier ne marchait
   pas, `generatedAt` changeant à chaque export). Sans ces gardes, un parc de flux locaux faisait
   grossir la copie vers le quota Google de 25 Mo, dont le dépassement fait échouer la sauvegarde
@@ -1506,9 +1510,12 @@ articles et favoris du compte compris).
   - `markStarred` et `existingIds` sont **découpés par paquets de 500** dans la restauration : un
     gros jeu de favoris dépasse la limite de variables SQLite des anciens Android (~999).
 - **La sauvegarde de l'application (écran Sauvegarde/Restauration, `Backup.kt`) reste le chemin
-  complet** : elle exporte par sections (réglages, stats, comptes, favoris et lus) vers un fichier
-  choisi par l'utilisateur, jetons exclus tant qu'il ne coche pas la case. La copie automatique
-  ci-dessus n'en est qu'un sous-ensemble silencieux, pour la sauvegarde Google.
+  complet** : elle exporte par sections (règles, préférences, stats, comptes, favoris et lus) vers
+  un fichier choisi par l'utilisateur, jetons exclus tant qu'il ne coche pas la case. La copie
+  automatique ci-dessus n'en est qu'un sous-ensemble silencieux, pour la sauvegarde Google.
+  Les règles forment leur propre section (`Sections.RULES`, tableau d'objets) : l'export des
+  options **saute** la clé `rules` (sinon le choix serait décoratif), et l'import les fusionne par
+  identifiant avec celles en place.
   Le fichier porte `backupVersion` (`BACKUP_VERSION`), et **l'import le vérifie**
   (`checkBackupFormat`) : un format plus récent est refusé, sinon une version ancienne de
   l'application restaurerait en silence et en moins (sections et réglages inconnus ignorés).
@@ -1910,7 +1917,11 @@ articles et favoris du compte compris).
 - **Règles de recherche** (`data/Rules.kt`, page `ui/RulesScreen.kt`, route `rules`) : une
   recherche enregistrée (mots-clés, portée `feedId`/`categoryId`, option texte) avec des actions
   automatiques (marquer lu, favori, surbrillance, notification) et un état actif/inactif. Elles
-  vivent dans `Prefs.RULES` (JSON, **exporté** avec les réglages), suivies par `rulesFlow`.
+  vivent dans `Prefs.RULES` (JSON), suivies par `rulesFlow`, et forment la section **« rules »** de
+  la sauvegarde (`Sections.RULES`) — **hors de `Prefs.ENTRIES`**, sinon décocher « Règles »
+  restaurerait quand même les règles avec les options. L'import les **fusionne par identifiant**
+  (`mergeRules` : les règles locales absentes du fichier restent), et accepte encore un ancien
+  fichier qui les portait dans les options.
   `applyRules` tourne **après chaque synchro** (`syncPipeline`, `initialSync`, sous `runCatching`)
   et à l'enregistrement/suppression/bascule d'une règle : chaque règle active marque **tous** ses
   résultats (`searchAllIds`), pas seulement les nouveaux. « Lu » passe par `markArticlesRead` (donc

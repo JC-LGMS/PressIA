@@ -22,10 +22,10 @@ const val AUTO_BACKUP_NAME = "sauvegarde-auto.json"
 /**
  * Sections de la copie automatique — exactement ce que la base exclue ne sauvegarde plus :
  * les dossiers et flux **locaux** (ceux des comptes se redécouvrent à la synchro), les favoris
- * PressIA et les articles lus des flux saisis à la main (voir [Sections.READ]). Jamais le
- * contenu des articles.
+ * PressIA et les articles lus des flux saisis à la main (voir [Sections.READ]), et les règles de
+ * recherche (quelques kilo-octets). Jamais le contenu des articles.
  */
-private val AUTO_SECTIONS = listOf(Sections.ACCOUNTS, Sections.READ)
+private val AUTO_SECTIONS = listOf(Sections.ACCOUNTS, Sections.READ, Sections.RULES)
 
 /** Deux passes peuvent se croiser (arrière-plan et fin de synchro) : une seule écrit à la fois. */
 private val autoBackupWrite = kotlinx.coroutines.sync.Mutex()
@@ -89,7 +89,8 @@ suspend fun PressRepository.writeAutoBackup() = withContext(Dispatchers.IO) {
             // et hacher le fichier entier aurait réécrit la copie à chaque passage.
             val root = org.json.JSONObject(json)
             val signature = (root.optJSONObject(Sections.ACCOUNTS)?.toString().orEmpty() +
-                root.optJSONArray(Sections.READ)?.toString().orEmpty())
+                root.optJSONArray(Sections.READ)?.toString().orEmpty() +
+                root.optJSONArray(Sections.RULES)?.toString().orEmpty())
             val hash = java.security.MessageDigest.getInstance("SHA-256")
                 .digest(signature.toByteArray())
                 .joinToString("") { "%02x".format(it) }

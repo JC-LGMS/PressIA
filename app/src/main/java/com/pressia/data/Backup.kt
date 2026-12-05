@@ -22,6 +22,7 @@ import org.json.JSONObject
  *                         avec le bon rattachement, inutile de les figer dans le fichier
  *  - [SECTION_READ]      les favoris PressIA (étoiles locales, tous flux confondus) et les
  *                         articles lus des flux saisis à la main (rejoués à l'import)
+ *  - [SECTION_RULES]     les règles de recherche automatique (nom, critères, actions, état)
  *
  * Les jetons de connexion (mots de passe d'API) ne sont jamais exportés par défaut :
  * il faut cocher [INCLUDE_TOKENS] explicitement.
@@ -31,7 +32,8 @@ object Sections {
     const val STATS = "stats"
     const val ACCOUNTS = "accounts"
     const val READ = "read"
-    val ALL = listOf(PREFS, STATS, ACCOUNTS, READ)
+    const val RULES = "rules"
+    val ALL = listOf(PREFS, STATS, ACCOUNTS, READ, RULES)
     const val INCLUDE_TOKENS = "tokens"
 }
 
@@ -199,9 +201,10 @@ data class ImportReport(
     val prefs: Int = 0,
     val stats: Int = 0,
     val accounts: Int = 0,
-    val read: Int = 0
+    val read: Int = 0,
+    val rules: Int = 0
 ) {
-    val total: Int get() = prefs + stats + accounts + read
+    val total: Int get() = prefs + stats + accounts + read + rules
 }
 
 /** Sérialise l'état demandé vers une chaîne JSON (pretty-print pour rester lisible à la main). */
@@ -252,11 +255,22 @@ suspend fun PressRepository.sauvegardeJson(
     if (Sections.PREFS in sections) {
         val o = JSONObject()
         prefs.data.first().asMap().forEach { (k, v) ->
+            // Les règles ont leur propre section : les laisser aussi dans « options » rendrait
+            // le choix « Règles » inopérant (elles reviendraient avec les préférences).
+            if (k.name == Prefs.RULES.name) return@forEach
             // Les secrets ne sortent que si l'utilisateur a coché « jetons ».
             if (k.name in NON_EXPORTED_PREFS) return@forEach
             if (includeTokens || k.name !in SECRET_PREFS) o.put(k.name, jsonValue(v))
         }
         root.put(Sections.PREFS, o)
+    }
+    if (Sections.RULES in sections) {
+        // Tableau d'objets relu par `decodeRules` à l'import : une règle abîmée est ignorée sans
+        // faire échouer la sauvegarde entière.
+        root.put(
+            Sections.RULES,
+            JSONArray(encodeRules(decodeRules(prefs.data.first()[Prefs.RULES])))
+        )
     }
     if (Sections.ACCOUNTS in sections) {
         val o = JSONObject()
@@ -482,6 +496,20 @@ suspend fun PressRepository.restaurationJson(
             }
             report = report.copy(read = starred.size + read.size)
         }
+    }
+
+    // Les sauvegardes d'avant la section dédiée portaient les règles dans « options » : relues
+    // ici pour ne pas les perdre, même si l'ancien fichier ne liste pas la section.
+    val rawRules = root.optJSONArray(Sections.RULES)?.toString()
+        ?: root.optJSONObject(Sections.PREFS)?.optString(Prefs.RULES.name)
+    if (Sections.RULES in sections && !rawRules.isNullOrBlank()) {
+        // Fusion par identifiant : une règle du fichier remplace la même règle locale, mais les
+        // règles créées depuis la sauvegarde ne sont pas perdues (même esprit que les favoris).
+        // Une entrée illisible est ignorée par `decodeRules`.
+        val imported = decodeRules(rawRules)
+        val current = decodeRules(prefs.data.first()[Prefs.RULES])
+        prefs.set(Prefs.RULES, encodeRules(mergeRules(current, imported)))
+        report = report.copy(rules = imported.size)
     }
     report
 }

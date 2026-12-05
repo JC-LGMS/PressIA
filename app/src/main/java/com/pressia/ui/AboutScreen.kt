@@ -228,7 +228,9 @@ internal val ABOUT_TOPICS = listOf(
             "synchronisé en premier ; reconnecter le " +
             "même utilisateur remplace son jeton sans doublon : dossiers, abonnements et articles restent. " +
             "Les identifiants d'application Inoreader (App ID, App Key, en-tête d'autorisation) se saisissent " +
-            "et se remplacent dans Comptes."
+            "et se remplacent dans Comptes. Une adresse de compte X/Twitter (x.com/<compte>, twitter.com " +
+            "accepté) est lue comme un flux local : ses publications publiques récentes deviennent des " +
+            "articles, par le relais api.fxtwitter.com — X ne propose plus de flux RSS."
     ),
     AboutTopic(
         "Ajouter ou retirer un flux",
@@ -323,7 +325,8 @@ internal val ABOUT_TOPICS = listOf(
             "icônes de l'écran article : tout se règle. Dans l'article ouvert, double-tap, balayage gauche " +
             "et balayage droit se choisissent aussi (navigation entre articles par défaut) ; les articles " +
             "parcourus sont ceux de la liste d'où l'on vient — le flux, mais aussi les Favoris, les résultats " +
-            "de la Recherche et les Doublons ; sur une image, " +
+            "de la Recherche et les Doublons ; au bout du parcours, continuer dans le même sens ramène " +
+            "à la liste, geste et icône compris ; sur une image, " +
             "un simple tap l'ouvre en grand et un double-tap déclenche l'action réglée pour le double-tap. " +
             "Toucher le favicon ou la miniature marque lu sans ouvrir (désactivable)."
     ),
@@ -361,7 +364,9 @@ internal val ABOUT_TOPICS = listOf(
             "en surbrillance) et si elle signale les nouveaux articles dans un bandeau. Une règle " +
             "active s'applique après chaque synchronisation ; la page Règles permet de la lancer, " +
             "de la modifier, de la désactiver ou de la supprimer. Les surbrillances sont recalculées " +
-            "à chaque application : désactiver ou supprimer une règle retire les siennes."
+            "à chaque application : désactiver ou supprimer une règle retire les siennes. Les règles " +
+            "vont dans la sauvegarde (section « Règles de recherche automatique ») et dans la copie " +
+            "automatique du téléphone."
     ),
     AboutTopic(
         "Ce qui reste non lu",
@@ -376,14 +381,16 @@ internal val ABOUT_TOPICS = listOf(
     ),
     AboutTopic(
         "Sauvegarde et restauration",
-        "Un seul fichier : options, statistiques, abonnements et favoris/lus, au choix ; les jetons ne partent " +
+        "Un seul fichier : options, statistiques, abonnements, favoris/lus et règles de recherche, au " +
+            "choix ; les jetons ne partent " +
             "que si on les inclut. L'export n'annonce « Sauvegarde effectuée » qu'après avoir vérifié ce qui " +
             "est réellement écrit dans le fichier. Restaurer deux fichiers d'affilée ne perd rien : les favoris " +
             "et les lus de flux locaux dont les articles ne sont pas encore arrivés s'ajoutent à ceux du " +
-            "fichier précédent, en attente d'une synchronisation. Seuls les dossiers créés en local sont " +
+            "fichier précédent, en attente d'une synchronisation ; les règles du fichier sont fusionnées " +
+            "avec celles déjà présentes (même identifiant : le fichier gagne). Seuls les dossiers créés en local sont " +
             "sauvegardés : ceux des comptes sont re-créés par la synchronisation. En plus, la sauvegarde " +
             "Google du téléphone garde les réglages et les jetons de compte, mais jamais le contenu des " +
-            "articles (trop lourd pour son quota) : flux locaux, favoris et lus sont recopiés dans un petit " +
+            "articles (trop lourd pour son quota) : flux locaux, favoris, lus et règles sont recopiés dans un petit " +
             "fichier, réécrit en arrière-plan et après chaque synchronisation. PressIA rappelle de " +
             "sauvegarder au plus une fois par mois, et seulement si des réglages ont changé depuis la " +
             "dernière sauvegarde. Un fichier OPML s'importe et s'exporte aussi : les flux locaux avec " +

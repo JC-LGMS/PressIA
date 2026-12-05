@@ -699,7 +699,7 @@ internal fun AddFeedDialog(
         text = {
             Column {
                 OutlinedTextField(
-                    url, { url = it }, label = { Text("URL du flux RSS/Atom") },
+                    url, { url = it }, label = { Text("URL du flux RSS/Atom ou d'un compte X") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,

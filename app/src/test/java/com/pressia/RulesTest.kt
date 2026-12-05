@@ -8,6 +8,7 @@ import com.pressia.data.encodeRules
 import com.pressia.data.local.ArticleFlags
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.mergeIncomingArticle
+import com.pressia.data.mergeRules
 import com.pressia.data.ruleActionsLabel
 import com.pressia.data.ruleSearchLabel
 import org.junit.Assert.assertEquals
@@ -45,6 +46,18 @@ class RulesTest {
         assertEquals("« nvidia gpu » · Next · titre + texte", ruleSearchLabel(regle))
         assertEquals("Marquer lu · Favori · Surbrillance · Notifier", ruleActionsLabel(regle))
         assertNull(ruleActionsLabel(regle.copy(markRead = false, star = false, highlight = false, notify = false)))
+    }
+
+    @Test
+    fun `la fusion d une sauvegarde garde les regles locales`() {
+        val locale = regle.copy(id = "local", name = "Locale")
+        val sauvee = regle.copy(id = "r1", name = "Sauvegardée")
+        val remplacee = regle.copy(id = "local", name = "Remplacée")
+        // Une règle locale absente du fichier reste ; une même règle est remplacée par le fichier.
+        assertEquals(
+            listOf("Remplacée", "Sauvegardée"),
+            mergeRules(listOf(locale), listOf(remplacee, sauvee)).map { it.name }
+        )
     }
 
     @Test

@@ -162,7 +162,7 @@ fun BackupScreen(vm: PressVM) {
                     }
                 }
                 backupMsg = "Restauration terminée : ${r.prefs} option(s), ${r.accounts} élément(s) de compte, " +
-                    "${r.stats} statistique(s), ${r.read} favori(s)."
+                    "${r.stats} statistique(s), ${r.read} favori(s), ${r.rules} règle(s)."
                 // L'écran Réglages se recharge à sa prochaine ouverture (son LaunchedEffect) ;
                 // listes et compte affichés suivent ici même, filtre œil y compris.
                 vm.refresh(); vm.loadAccount(); vm.refreshUnreadOnly()
@@ -242,8 +242,9 @@ fun BackupScreen(vm: PressVM) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "Sauvegarder ou restaurer en un seul fichier : les options, les statistiques, les comptes " +
-                "et les favoris de vos flux RSS locaux. Vous choisissez ce que vous voulez inclure.",
+            "Sauvegarder ou restaurer en un seul fichier : les options, les statistiques, les comptes, " +
+                "les favoris de vos flux RSS locaux et les règles de recherche. Vous choisissez ce que " +
+                "vous voulez inclure.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -273,6 +274,7 @@ fun BackupScreen(vm: PressVM) {
                                     "stats" -> list.add("Statistiques")
                                     "accounts" -> list.add("Comptes/flux")
                                     "read" -> list.add("Favoris/lus")
+                                    "rules" -> list.add("Règles")
                                     else -> list.add(sections.getString(i))
                                 }
                             }
@@ -414,7 +416,8 @@ internal fun SectionPickerDialog(
         Sections.PREFS to "Options (thème, couleurs, polices, vues…)",
         Sections.STATS to "Statistiques de lecture et d'extraction",
         Sections.ACCOUNTS to "Comptes et flux (abonnements, dossiers)",
-        Sections.READ to "Favoris (étoiles) et lus des flux locaux"
+        Sections.READ to "Favoris (étoiles) et lus des flux locaux",
+        Sections.RULES to "Règles de recherche automatique"
     )
     var sel by remember { mutableStateOf(Sections.ALL) }
     var tokens by remember { mutableStateOf(false) }

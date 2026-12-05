@@ -80,3 +80,15 @@ fun decodeRules(raw: String?): List<Rule> {
         }.filter { it.id.isNotBlank() && it.query.isNotBlank() }
     }.getOrDefault(emptyList())
 }
+
+/**
+ * Fusion d'une sauvegarde dans les règles en place : les règles du fichier remplacent celles de
+ * même identifiant, celles qui ne sont que locales sont conservées (comme les favoris à
+ * l'import). Une restauration ne doit pas effacer les règles créées depuis la sauvegarde.
+ */
+fun mergeRules(current: List<Rule>, imported: List<Rule>): List<Rule> {
+    val byId = LinkedHashMap<String, Rule>()
+    current.forEach { byId[it.id] = it }
+    imported.forEach { byId[it.id] = it }
+    return byId.values.toList()
+}

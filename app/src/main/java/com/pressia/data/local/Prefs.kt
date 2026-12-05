@@ -67,7 +67,8 @@ class Prefs(private val ctx: Context) {
          * de l'appareil, comme `last_sync_at`, jamais exporté.
          */
         val SYNC_LOG = stringPreferencesKey("sync_log")
-        /** Règles de recherche automatique (JSON, voir `data/Rules.kt`) : exportées avec les réglages. */
+        /** Règles de recherche automatique (JSON, voir `data/Rules.kt`) : section « Règles » de
+         *  la sauvegarde, hors des options (choix indépendant). */
         val RULES = stringPreferencesKey("rules")
         val VIEW_MODE = stringPreferencesKey("view_mode") // "list"|"card"|"magazine"|"compact"
         /** Titre des articles sur 3 lignes dans la vue compacte (2 par défaut). */
@@ -361,8 +362,7 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Str("feedly_client_id", FEEDLY_CLIENT_ID), PrefEntry.Str("feedly_client_secret", FEEDLY_CLIENT_SECRET),
             PrefEntry.Str("instapaper_user", INSTAPAPER_USER), PrefEntry.Str("instapaper_pass", INSTAPAPER_PASS),
             PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE),
-            PrefEntry.Str("expired_accounts", EXPIRED_ACCOUNTS),
-            PrefEntry.Str("rules", RULES)
+            PrefEntry.Str("expired_accounts", EXPIRED_ACCOUNTS)
         )
     }
 

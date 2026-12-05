@@ -61,6 +61,45 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.42",
+        listOf(
+            ChangelogItem(
+                "2026-12-06",
+                "Comptes X/Twitter : suivre un compte comme un flux local",
+                "Une adresse x.com/<compte> (ou twitter.com) s'ajoute comme n'importe quel flux " +
+                    "local et ses publications récentes deviennent des articles : texte, liens " +
+                    "cliquables, photos et miniature de vidéo, auteur, date et lien vers la " +
+                    "publication. X n'offre plus de flux RSS et son API demande un jeton payant : " +
+                    "la lecture passe par le relais public api.fxtwitter.com, sans compte ni clé. " +
+                    "Une seule page est lue par synchronisation (~20 publications), et un compte " +
+                    "inconnu ou une limite de demandes est annoncée clairement.",
+                time = "00:40"
+            ),
+            ChangelogItem(
+                "2026-12-05",
+                "Sauvegarde : les règles de recherche ont leur section",
+                "L'écran Sauvegarde/Restauration propose « Règles de recherche automatique » comme " +
+                    "choix à part entière, à l'export comme à l'import. Les options ne les emportent " +
+                    "plus (décocher « Règles » les laisse donc de côté), un fichier plus ancien qui " +
+                    "les rangeait avec les réglages reste lisible, et l'import fusionne par " +
+                    "identifiant : les règles créées depuis la sauvegarde ne sont pas perdues. La " +
+                    "copie automatique du téléphone (sauvegarde Google) les inclut aussi.",
+                time = "23:49"
+            ),
+            ChangelogItem(
+                "2026-12-05",
+                "Article : le balayage au bout du flux s'annonce comme un retour",
+                "Au dernier article d'une liste, le balayage vers le plus ancien (ou vers le plus " +
+                    "récent depuis le premier) suit maintenant le doigt comme un vrai changement " +
+                    "d'article et affiche l'icône de liste, au lieu de rester immobile " +
+                    "sans rien annoncer. Le relâchement ramène à la liste, comme avant ; le message " +
+                    "qui explique qu'il n'y a pas d'article de plus est conservé. Même chose pour les " +
+                    "balayages haut et bas au bord de l'article.",
+                time = "23:50"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.41",
         listOf(
             ChangelogItem(

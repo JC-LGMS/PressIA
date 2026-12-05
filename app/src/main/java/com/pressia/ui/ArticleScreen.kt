@@ -495,8 +495,10 @@ fun ArticleScreen(
                             // Course brute du doigt : sert au relâchement, même quand le contenu ne
                             // suit pas (voir `dragX`).
                             dragX = (dragX + amount).coerceIn(-600f, 600f)
-                            val go = if (amount < 0) (!leftNav && swipeLeft != "none") || (leftNav && nextId != null)
-                            else (!rightNav && swipeRight != "none") || (rightNav && prevId != null)
+                            // Sans voisin, le sens « navigation » ramène à la liste : le contenu
+                            // suit le doigt comme pour un article suivant (badge « retour »).
+                            val go = if (amount < 0) (!leftNav && swipeLeft != "none") || leftNav
+                            else (!rightNav && swipeRight != "none") || rightNav
                             // Le contenu ne suit le doigt que si le geste aboutit à quelque chose.
                             offsetX = if (go) dragX else 0f
                         },
@@ -532,10 +534,10 @@ fun ArticleScreen(
                         onDrag = { dy ->
                             dragY = (dragY + dy).coerceIn(-600f, 600f)
                             // Le contenu suit le doigt quand le geste aboutit à quelque chose
-                            // (voisin dans ce sens, ou action configurée) — même règle que
-                            // l'horizontale.
-                            val go = if (dy < 0) (!upNav && swipeUp != "none") || (upNav && nextId != null)
-                            else (!downNav && swipeDown != "none") || (downNav && prevId != null)
+                            // (voisin dans ce sens, retour à la liste, ou action configurée) —
+                            // même règle que l'horizontale.
+                            val go = if (dy < 0) (!upNav && swipeUp != "none") || upNav
+                            else (!downNav && swipeDown != "none") || downNav
                             offsetY = if (go) dragY else 0f
                         },
                         onEnd = {
@@ -740,9 +742,9 @@ fun ArticleScreen(
             )
         }
         // Icône du geste pendant le balayage : flèche si le sens est la navigation (voisin
-        // visé), sinon l'icône de l'action réglée dans ce sens — mêmes visuels que la bande
-        // de balayage des listes. Rien n'est annoncé si le sens ne fait rien (voisin absent
-        // ou « Aucun ») : un chevron « article suivant » alors que le relâchement déclenche
+        // visé, ou retour à la liste quand il n'y en a plus), sinon l'icône de l'action réglée
+        // dans ce sens — mêmes visuels que la bande de balayage des listes. Rien n'est annoncé
+        // si le sens ne fait rien (« Aucun ») : un chevron alors que le relâchement déclenche
         // une action serait trompeur. Elle s'assombrit tant que la course n'atteint pas le
         // seuil, puis prend la couleur d'accentuation : on voit quand lâcher.
         if (dragging) {
@@ -750,7 +752,8 @@ fun ArticleScreen(
             val unread = article?.unread == true
             val leftBadge: Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when {
                 offsetX > -40f -> null
-                leftNav -> if (nextId != null) Icons.Filled.ChevronRight to "article suivant" else null
+                leftNav -> if (nextId != null) Icons.Filled.ChevronRight to "article suivant"
+                else Icons.AutoMirrored.Filled.List to "retour à la liste"
                 else -> gestureActionIcon(swipeLeft, starred, unread)
             }
             leftBadge?.let { (icon, desc) ->
@@ -762,7 +765,8 @@ fun ArticleScreen(
             }
             val rightBadge: Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when {
                 offsetX < 40f -> null
-                rightNav -> if (prevId != null) Icons.Filled.ChevronLeft to "article précédent" else null
+                rightNav -> if (prevId != null) Icons.Filled.ChevronLeft to "article précédent"
+                else Icons.AutoMirrored.Filled.List to "retour à la liste"
                 else -> gestureActionIcon(swipeRight, starred, unread)
             }
             rightBadge?.let { (icon, desc) ->
@@ -782,7 +786,8 @@ fun ArticleScreen(
                 offsetY > -40f -> null
                 // Flèche comme l'horizontale : elle pointe d'où arrive la page suivante, pas le
                 // sens du doigt (vers le haut on va au plus ancien, le chevron descend).
-                upNav -> if (nextId != null) Icons.Filled.KeyboardArrowDown to "article suivant" else null
+                upNav -> if (nextId != null) Icons.Filled.KeyboardArrowDown to "article suivant"
+                else Icons.AutoMirrored.Filled.List to "retour à la liste"
                 else -> gestureActionIcon(swipeUp, starred, unread)
             }
             upBadge?.let { (icon, desc) ->
@@ -794,7 +799,8 @@ fun ArticleScreen(
             }
             val downBadge: Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when {
                 offsetY < 40f -> null
-                downNav -> if (prevId != null) Icons.Filled.KeyboardArrowUp to "article précédent" else null
+                downNav -> if (prevId != null) Icons.Filled.KeyboardArrowUp to "article précédent"
+                else Icons.AutoMirrored.Filled.List to "retour à la liste"
                 else -> gestureActionIcon(swipeDown, starred, unread)
             }
             downBadge?.let { (icon, desc) ->

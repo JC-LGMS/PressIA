@@ -67,6 +67,39 @@ class ArticleTest : AppTest() {
     }
 
     @Test
+    fun balayage_sans_voisin_annonce_le_retour_et_revient_au_flux() {
+        // Deux articles seulement : après le premier balayage, Beta est le dernier du flux.
+        seed(
+            listOf(
+                Seed("a1", "Alpha news", minutesAgo = 10),
+                Seed("a2", "Beta news", minutesAgo = 20)
+            )
+        )
+        launch()
+        clickText("Tech")
+        awaitText("Alpha news")
+        clickText("Alpha news")
+        awaitText("Le corps de l'article.")
+        compose.onNodeWithText("assez longue", substring = true).performTouchInput {
+            swipeLeft(startX = right - 20f, endX = 20f, durationMillis = 400)
+        }
+        awaitText("Beta news")
+
+        // Beta est le dernier article : le geste ne mène nulle part, il ramène au flux. Il doit
+        // donc s'annoncer comme tel (icône de retour, pas un chevron « article suivant ») tout en
+        // suivant le doigt comme un vrai changement d'article.
+        compose.onNodeWithText("assez longue", substring = true).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-150f, 0f))
+        }
+        awaitDisplayedDesc("retour à la liste")
+        compose.onNodeWithText("assez longue", substring = true).performTouchInput { up() }
+
+        compose.waitUntil(10_000) { runCatching { articleList().assertIsDisplayed() }.isSuccess }
+        awaitAbsent("Le corps de l'article.")
+    }
+
+    @Test
     fun balayage_vers_la_droite_revient_a_l_article_plus_recent() {
         openAlpha()
 
