@@ -61,6 +61,22 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.43",
+        listOf(
+            ChangelogItem(
+                "2026-12-06",
+                "Favicons : une passe par mois, plus de reprise quotidienne",
+                "Une icône absente du cache ne relance plus une passe de favicons tous les jours " +
+                    "(un site qui n'en sert jamais la relançait indéfiniment, visible à la fin de " +
+                    "chaque synchronisation) : la passe n'a lieu qu'à la première utilisation, à " +
+                    "l'arrivée d'un flux, au cache vidé, une fois par mois, ou sur « Actualiser " +
+                    "favicons ». Les icônes manquantes se rechargent seules à l'affichage des " +
+                    "listes.",
+                time = "01:33"
+            ),
+        )
+    ),
+    ChangelogEntry(
         "1.42",
         listOf(
             ChangelogItem(

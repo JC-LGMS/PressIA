@@ -1440,20 +1440,16 @@ class PressLogicTest {
         val maintenant = 1_700_000_000_000L
         val ids = setOf("a", "b")
         // Première passe de l'appareil : due, même avec tout en cache.
-        assertTrue(com.pressia.data.faviconsDue(0L, maintenant, emptySet(), ids, 0))
-        // Rien de nouveau, mois non écoulé, aucune icône manquante : pas de passe.
-        assertFalse(com.pressia.data.faviconsDue(maintenant - jour, maintenant, ids, ids, 0))
+        assertTrue(com.pressia.data.faviconsDue(0L, maintenant, emptySet(), ids))
+        // Rien de nouveau, mois non écoulé : pas de passe.
+        assertFalse(com.pressia.data.faviconsDue(maintenant - jour, maintenant, ids, ids))
         // Un flux arrivé depuis la dernière passe : due.
-        assertTrue(com.pressia.data.faviconsDue(maintenant - jour, maintenant, setOf("a"), ids, 0))
-        // Une icône absente : due, mais pas plus d'une fois par jour (échec passager réparé,
-        // icône jamais servie par le site non redemandée à chaque synchro).
-        assertTrue(com.pressia.data.faviconsDue(maintenant - jour, maintenant, ids, ids, 2))
-        assertFalse(com.pressia.data.faviconsDue(maintenant - 60_000L, maintenant, ids, ids, 2))
+        assertTrue(com.pressia.data.faviconsDue(maintenant - jour, maintenant, setOf("a"), ids))
         // Rafraîchissement mensuel.
-        assertTrue(com.pressia.data.faviconsDue(maintenant - 30 * jour, maintenant, ids, ids, 0))
-        assertFalse(com.pressia.data.faviconsDue(maintenant - 29 * jour, maintenant, ids, ids, 0))
+        assertTrue(com.pressia.data.faviconsDue(maintenant - 30 * jour, maintenant, ids, ids))
+        assertFalse(com.pressia.data.faviconsDue(maintenant - 29 * jour, maintenant, ids, ids))
         // Aucun abonnement : jamais de passe, même la première fois.
-        assertFalse(com.pressia.data.faviconsDue(0L, maintenant, emptySet(), emptySet(), 0))
+        assertFalse(com.pressia.data.faviconsDue(0L, maintenant, emptySet(), emptySet()))
         // Le marqueur d'abonnements couverts fait l'aller-retour (un par ligne).
         val encoded = com.pressia.data.encodeFaviconFeedIds(listOf("b", "a", "a"))
         assertEquals("a\nb", encoded)

@@ -108,16 +108,13 @@ fun allSessionsDead(accountIds: List<String>, expiredIds: Set<String>, hasLocalF
 const val FAVICONS_REFRESH_MS = 30L * 24 * 60 * 60 * 1000
 
 /**
- * Nouvelle tentative pour une icône toujours absente (échec réseau passager, fournisseur
- * capricieux) : au plus une fois par jour. Sans ce plancher, une icône que le site ne sert
- * jamais relançait une requête à *chaque* synchronisation.
- */
-const val FAVICONS_RETRY_MS = 24L * 60 * 60 * 1000
-
-/**
  * Faut-il lancer une passe de favicons maintenant ? Réponse : première passe de l'appareil,
- * rafraîchissement mensuel, abonnement arrivé depuis la dernière passe, ou icône encore absente
- * du cache (cache vidé, échec passager) — au plus une fois par jour dans ce dernier cas.
+ * rafraîchissement mensuel, ou abonnement arrivé depuis la dernière passe (le cache vidé remet
+ * aussi la passe à zéro, voir `clearImages`).
+ *
+ * Une icône absente n'est **pas** un déclencheur : un site qui n'en sert jamais relançait sinon
+ * une passe complète tous les jours (visible à la fin de chaque synchro), alors que l'affichage
+ * la réclame de lui-même à la première liste. « Actualiser favicons » la force.
  *
  * Sans aucun abonnement, jamais : il n'y a rien à récupérer. Pur et testé.
  */
@@ -125,15 +122,12 @@ fun faviconsDue(
     lastAt: Long,
     now: Long,
     previousIds: Set<String>,
-    currentIds: Set<String>,
-    missing: Int
+    currentIds: Set<String>
 ): Boolean {
     if (currentIds.isEmpty()) return false
     if (lastAt <= 0L) return true
-    val age = now - lastAt
-    if (age >= FAVICONS_REFRESH_MS) return true
-    if (currentIds.any { it !in previousIds }) return true
-    return missing > 0 && age >= FAVICONS_RETRY_MS
+    if (now - lastAt >= FAVICONS_REFRESH_MS) return true
+    return currentIds.any { it !in previousIds }
 }
 
 /** Découpe la liste d'identifiants de [Prefs.FAVICONS_FEEDS] (un par ligne). */
@@ -4448,8 +4442,9 @@ class PressRepository(
 
     /**
      * Passe de favicons, **seulement si elle est due** — première passe de l'appareil, abonnement
-     * arrivé depuis la dernière passe, icône absente du cache (cache vidé, échec passager), ou
-     * rafraîchissement mensuel (voir [faviconsDue]).
+     * arrivé depuis la dernière passe, ou rafraîchissement mensuel (voir [faviconsDue]). Une icône
+     * absente ne la relance pas : l'affichage la réclame à la première liste, et le bouton
+     * « Actualiser favicons » la force.
      *
      * C'est la décoration la moins volatile de l'application : la relancer à chaque
      * synchronisation coûtait des dizaines de requêtes pour des icônes inchangées. Une passe due
@@ -4462,16 +4457,9 @@ class PressRepository(
         if (subs.isEmpty()) return 0
         val data = prefs.data.first()
         val lastAt = data[Prefs.FAVICONS_AT] ?: 0L
-        val now = System.currentTimeMillis()
         val previousIds = parseFaviconFeedIds(data[Prefs.FAVICONS_FEEDS])
         val currentIds = subs.map { it.id }.toSet()
-        // Le compte des icônes manquantes ouvre un snapshot du cache disque **par abonnement** :
-        // il n'est calculé que dans le dernier cas (passe mensuelle non due, aucun nouveau flux,
-        // délai de nouvelle tentative atteint). Avant, il l'était à chaque synchronisation.
-        val due = faviconsDue(lastAt, now, previousIds, currentIds, missing = 0) ||
-            (lastAt > 0L && now - lastAt >= FAVICONS_RETRY_MS &&
-                missingFaviconCount(subs, data) > 0)
-        if (!due) return 0
+        if (!faviconsDue(lastAt, System.currentTimeMillis(), previousIds, currentIds)) return 0
         syncStep.value = "Récupération des favicons…"
         val n = syncFavicons()
         // Une passe refusée (-1) n'a rien fait : la retenir la ferait sauter un mois entier.
@@ -4481,30 +4469,6 @@ class PressRepository(
         }
         return n
     }
-
-    /**
-     * Nombre d'abonnements dont l'icône n'est pas dans le cache disque Coil — même résolution
-     * qu'à l'affichage (voir [faviconUrlFor]) : c'est le signal « il manque quelque chose » de
-     * [faviconsDue] (nouveau flux, cache vidé, échec réseau de la passe précédente).
-     */
-    private suspend fun missingFaviconCount(subs: List<SubscriptionEntity>, data: androidx.datastore.preferences.core.Preferences): Int =
-        withContext(Dispatchers.IO) {
-            // Source directe par défaut : l'absence de réglage ne doit pas envoyer chaque
-            // domaine suivi au service d'icônes de Google (voir `FAVICON_SOURCE_DIRECT`).
-            val direct = data[Prefs.FAVICON_SOURCE] != FAVICON_SOURCE_AGGREGATOR
-            val resolved = parseResolved(data[Prefs.FAVICON_RESOLVED])
-            // Cache disque indisponible (mémoire insuffisante au démarrage de Coil) : on ne
-            // prétend pas qu'il manque tout, sinon la passe repartait à chaque synchronisation.
-            val cache = coil.Coil.imageLoader(appCtx).diskCache ?: return@withContext 0
-            subs.count { sub ->
-                val url = faviconUrlFor(sub.iconUrl, sub.siteUrl, sub.url, sub.id, direct, resolved[sub.id])
-                    ?: return@count false
-                // Même clé que le préchargement et la purge (voir `purgeImages`).
-                runCatching {
-                    cache.openSnapshot(url)?.let { it.close(); false } ?: true
-                }.getOrDefault(false)
-            }
-        }
 
     /**
      * Pré-télécharge les favicons de tous les abonnements (mise en cache disque Coil, sans
