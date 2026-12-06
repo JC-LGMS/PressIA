@@ -59,6 +59,8 @@ fun LoginScreen(
     var frPass by remember { mutableStateOf("") }
     var frBusy by remember { mutableStateOf(false) }
     var frMsg by remember { mutableStateOf("") }
+    /** Connexion à un serveur FreshRSS **en clair** : confirmation demandée (mot de passe en clair). */
+    var frInsecure by remember { mutableStateOf(false) }
     var instaUser by remember { mutableStateOf("") }
     var instaPass by remember { mutableStateOf("") }
     var instaBusy by remember { mutableStateOf(false) }
@@ -84,6 +86,21 @@ fun LoginScreen(
     val inoAccount = accounts.firstOrNull { it.service == "inoreader" }
     // Comptes à la session expirée : avertis avec réinvite (boutons de connexion existants).
     val expired by vm.expiredAccounts.collectAsState()
+
+    /** Connexion à un serveur FreshRSS (déjà confirmée si le serveur est en clair). */
+    fun frConnect() {
+        frBusy = true; frMsg = ""
+        vm.connectFreshRss(frServer, frUser, frPass) { err ->
+            frBusy = false
+            if (err == null) {
+                frPass = ""
+                service = null
+                toast(ctx, "Compte FreshRSS connecté")
+            } else {
+                frMsg = err
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val d = vm.repo.prefs.data.first()
@@ -254,17 +271,12 @@ fun LoginScreen(
             )
             Button(
                 {
-                    frBusy = true; frMsg = ""
-                    vm.connectFreshRss(frServer, frUser, frPass) { err ->
-                        frBusy = false
-                        if (err == null) {
-                            frPass = ""
-                            service = null
-                            toast(ctx, "Compte FreshRSS connecté")
-                        } else {
-                            frMsg = err
-                        }
-                    }
+                    frMsg = ""
+                    // Serveur en clair : le mot de passe et le jeton transiteraient en HTTP
+                    // (la politique réseau de l'application autorise le clair globalement —
+                    // Android ne sait pas le restreindre par hôte). On demande confirmation.
+                    if (com.pressia.data.remote.freshRssIsCleartext(frServer)) frInsecure = true
+                    else frConnect()
                 },
                 Modifier.fillMaxWidth(),
                 enabled = frServer.isNotBlank() && frUser.isNotBlank() && frPass.isNotEmpty() && !frBusy
@@ -446,6 +458,27 @@ fun LoginScreen(
         ColumnPositionIndicator(loginScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
     }
 
+    if (frInsecure) {
+        AlertDialog(
+            onDismissRequest = { frInsecure = false },
+            title = { Text("Connexion non chiffrée ?") },
+            text = {
+                Text(
+                    "L'adresse du serveur commence par « http:// » : la connexion n'est pas " +
+                        "chiffrée. Votre mot de passe et votre jeton d'authentification " +
+                        "transiteront en clair sur le réseau, et pourront être interceptés.\n\n" +
+                        "Préférez une adresse en « https:// » si votre serveur le permet."
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    frInsecure = false
+                    frConnect()
+                }) { Text("Se connecter quand même") }
+            },
+            dismissButton = { TextButton({ frInsecure = false }) { Text("Annuler") } }
+        )
+    }
     removingFeed?.let { f ->
         AlertDialog(
             onDismissRequest = { removingFeed = null },
@@ -654,7 +687,7 @@ suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String {
     if (res == null) return "Retour OAuth illisible"
     // Le `state` émis au départ doit revenir à l'identique : sans ce contrôle, un lien
     // `pressia://oauth` forgé par une autre application pouvait connecter un compte tiers.
-    if (!OAuth.checkState(res.state)) return "Retour OAuth refusé : état de sécurité absent ou différent"
+    if (!OAuth.checkStateFor(service, res.state)) return "Retour OAuth refusé : état de sécurité absent ou différent"
     res.error?.let { return "Connexion refusée : $it" }
     val code = res.code?.takeIf { it.isNotBlank() } ?: return "Retour OAuth sans code d'autorisation"
 

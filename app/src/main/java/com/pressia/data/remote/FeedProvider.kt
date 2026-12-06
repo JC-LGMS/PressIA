@@ -197,12 +197,21 @@ data class StreamPage(
  * n'est pas une entité XML valide donc Jsoup la laisse brute. On déséchappe, on retire
  * les éventuelles balises, on normalise les espaces insécables et doublons.
  */
+/**
+ * Espaces (retours et tabulations compris) ramenés à un seul : le texte d'un flux arrive
+ * indenté, et deux espaces de suite se verraient au milieu d'une ligne.
+ *
+ * La regex est **compilée une fois** : `cleanTitle` est appelé par ligne de l'écran Doublons,
+ * à chaque recomposition — une `Regex` reconstruite à chaque appel compiles un nouveau motif.
+ */
+private val TITLE_WS = Regex("\\s+")
+
 fun cleanTitle(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
     return try {
         var t = org.jsoup.parser.Parser.unescapeEntities(raw, false)
         if ('<' in t && '>' in t) t = org.jsoup.Jsoup.parse(t).text()
-        t.replace('\u00A0', ' ').replace(Regex("\\s+"), " ").trim()
+        t.replace('\u00A0', ' ').replace(TITLE_WS, " ").trim()
     } catch (_: Exception) { raw.trim() }
 }
 

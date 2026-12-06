@@ -130,7 +130,7 @@ fun StreamScaffold(
                             }
                             DropdownMenu(menu, { menu = false }) {
                                 // Flux précis : son état de synchro (dernière réussite, dernière
-                                // erreur et sa cause), tiré du journal de 7 jours.
+                                // erreur et sa cause), tiré du journal de 48 heures.
                                 if (vm.scope.feedId != null) {
                                     DropdownMenuItem(
                                         text = { Text("État de la synchronisation") },

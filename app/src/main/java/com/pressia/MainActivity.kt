@@ -110,7 +110,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent?.data?.takeIf { it.host == "oauth" }?.let { oauthLink.value = it }
+        // Un retour OAuth n'est traité qu'au **premier** lancement : après une mort de
+        // processus, l'activité est recréée avec le même intent, l'état anti-CSRF n'existe plus
+        // et l'échange serait rejoué pour un « retour refusé » alors que le compte est connecté.
+        if (savedInstanceState == null) {
+            intent?.data?.takeIf { it.host == "oauth" }?.let { oauthLink.value = it }
+        }
         // Icônes claires sur la barre de navigation (noire avec des boutons, le fond de
         // l'application en gestes) ; sa couleur est posée par `refreshNavMode`.
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -263,13 +268,14 @@ class MainActivity : ComponentActivity() {
                 fun openArticle(id: String) {                    // Le réglage est lu au moment du clic, pas capturé à la composition : une
                     // valeur périmée ouvrait les articles dans le mauvais mode.
                     val mode = vm.openMode.value
+                    // Voisins préparés par une liste à part (Favoris, Recherche, Doublons) :
+                    // consommés **par cette ouverture**. Les laisser dans le modèle faisait
+                    // hériter l'article suivant, ouvert ailleurs, de la liste précédente.
+                    val neighbours = vm.takeArticleNeighbours()
+                    vm.clearArticleNeighbours()
                     // « Navigateur » et « onglet personnalisé » ouvrent tous deux l'article hors de
                     // l'application : il est seulement marqué lu, pas empilé dans l'aperçu interne.
                     if (mode == "external" || mode == "custom") {
-                        // Les voisins posés par l'écran appelant ne serviront pas : l'article ne
-                        // s'ouvre pas dans l'aperçu interne. Les laisser en attente les faisait
-                        // consommer par l'article suivant, qui n'y figurait pas (balayage mort).
-                        vm.takeArticleNeighbours()
                         scope.launch {
                             val a = vm.repo.article(id)
                             val url = a?.url.orEmpty()
@@ -288,7 +294,13 @@ class MainActivity : ComponentActivity() {
                     // L'identifiant n'entre pas dans la route : certains en portent des
                     // caractères spéciaux (URL de flux local, identifiants d'entrée).
                     nav.navigate("article")
-                    nav.currentBackStackEntry?.savedStateHandle?.set(ARTICLE_ID, id)
+                    nav.currentBackStackEntry?.savedStateHandle?.let { h ->
+                        h[ARTICLE_ID] = id
+                        // Les voisins vivent avec l'entrée : ils survivent à un détour par un
+                        // autre écran (la composition, elle, est détruite), et ne servent plus
+                        // aux articles ouverts depuis une autre liste.
+                        if (neighbours != null) h[ARTICLE_NEIGHBOURS] = ArrayList(neighbours)
+                    }
                 }
 
                 /**
@@ -642,6 +654,12 @@ class MainActivity : ComponentActivity() {
                                     // avait laissé, et non le dernier ouvert ailleurs.
                                     val handle = entry.savedStateHandle
                                     val id by handle.getStateFlow(ARTICLE_ID, "").collectAsState()
+                                    // Voisins fournis par la liste d'origine (Favoris, Recherche,
+                                    // Doublons) : ils vivent avec l'entrée, donc survivent à un
+                                    // détour et ne servent pas à l'article suivant ouvert ailleurs.
+                                    val neighbours by handle
+                                        .getStateFlow<List<String>?>(ARTICLE_NEIGHBOURS, null)
+                                        .collectAsState()
                                     // Un retour par geste peut se répéter dans la même image
                                     // (molette très rapide, balayages en rafale) : le second
                                     // dépilait la liste sous l'article puis la pile entière,
@@ -662,7 +680,7 @@ class MainActivity : ComponentActivity() {
                                     if (id.isBlank()) {
                                         LaunchedEffect(Unit) { nav.popBackStack() }
                                     } else {
-                                        ArticleScreen(vm, id,
+                                        ArticleScreen(vm, id, neighbours = neighbours,
                                             onBack = { leave() },
                                             onMenu = { openDrawer() },
                                             onShowArticle = { handle[ARTICLE_ID] = it },
@@ -1081,6 +1099,12 @@ class MainActivity : ComponentActivity() {
  * article-là.
  */
 private const val ARTICLE_ID = "articleId"
+
+/**
+ * Voisins de balayage fournis par la liste d'origine (`ArrayList` : storable tel quel dans le
+ * `Bundle` de l'entrée de navigation).
+ */
+private const val ARTICLE_NEIGHBOURS = "articleNeighbours"
 
 /** Route de démarrage : l'accueil est « Accueil » ou « Tous les articles » selon le réglage. */
 private fun startOf(home: String): String = if (home == "subs") "home" else "stream"

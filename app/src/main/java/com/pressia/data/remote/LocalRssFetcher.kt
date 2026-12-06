@@ -153,7 +153,9 @@ object LocalRssFetcher {
                 // (15 s) puis 1,5 s d'attente pour un flux mort — un flux injoignable n'a rien
                 // à signaler au-delà de son échec.
                 val why = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
-                android.util.Log.i("PressIA", "flux local $url : $why")
+                // L'adresse du flux ne part pas dans le journal : une URL privée y laisserait
+                // son jeton, lisible par toute application qui lit logcat.
+                android.util.Log.i("PressIA", "flux local injoignable : $why")
                 return@withContext LocalFeedFetch(feedId, error = why)
             } catch (e: Exception) {
                 error = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
@@ -177,15 +179,23 @@ object LocalRssFetcher {
         }
         return try {
             client.newCall(req).awaitResponse().use { resp ->
+                // Statut testé **avant** de lire le corps : un 404/429 n'a rien à lire, et le
+                // lire quand même coûtait jusqu'à MAX_FEED_BYTES pour un résultat dont on ne
+                // veut pas. C'est l'ordre des autres méthodes du fichier.
+                if (!resp.isSuccessful) {
+                    return LocalFeedFetch(
+                        feedId,
+                        error = when (resp.code) {
+                            404 -> "compte X introuvable : @$handle"
+                            429 -> "X : trop de demandes, réessayer plus tard"
+                            else -> "X : HTTP ${resp.code}"
+                        }
+                    )
+                }
                 val body = resp.body ?: return LocalFeedFetch(feedId, error = "réponse vide")
                 val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES)
                     ?: return LocalFeedFetch(feedId, error = "réponse trop volumineuse")
-                when {
-                    resp.isSuccessful -> xTimeline(String(bytes, Charsets.UTF_8), feedId, max)
-                    resp.code == 404 -> LocalFeedFetch(feedId, error = "compte X introuvable : @$handle")
-                    resp.code == 429 -> LocalFeedFetch(feedId, error = "X : trop de demandes, réessayer plus tard")
-                    else -> LocalFeedFetch(feedId, error = "X : HTTP ${resp.code}")
-                }
+                xTimeline(String(bytes, Charsets.UTF_8), feedId, max)
             }
         } catch (e: CancellationException) {
             throw e
@@ -259,7 +269,7 @@ object LocalRssFetcher {
                 // les autres passent.
                 runCatching {
                 var title = ""; var link = ""; var desc = ""; var full = ""; var author = ""
-                var pub = 0L; var pubKnown = false; var img: String? = null
+                var pub = 0L; var pubKnown = false; var updated = 0L; var img: String? = null
                 el.children().forEach { c ->
                     when (c.tagName().lowercase()) {
                         "title" -> title = c.text().trim()
@@ -281,10 +291,13 @@ object LocalRssFetcher {
                         "content", "content:encoded" -> full += c.text()
                         "author" -> author = c.selectFirst("name")?.text()?.trim() ?: c.text().trim()
                         "dc:creator" -> author = c.text().trim()
-                        // La première date trouvée l'emporte : `published` (publication) passe
-                        // avant `updated` (modification), qui n'est qu'un repli.
-                        "pubdate", "published", "updated", "dc:date" ->
+                        // La **publication** fait foi, quel que soit l'ordre du document : Atom
+                        // (WordPress) écrit `<updated>` avant `<published>`, et prendre « la
+                        // première date rencontrée » datait un vieux billet réédité d'aujourd'hui.
+                        // `updated` n'est qu'un repli.
+                        "pubdate", "published", "dc:date" ->
                             if (!pubKnown) parseDate(c.text().trim())?.let { pub = it; pubKnown = true }
+                        "updated" -> if (updated == 0L) parseDate(c.text().trim())?.let { updated = it }
                         // Plusieurs pièces jointes possibles (podcast + photos) : la **première
                         // image** fait la miniature ; la dernière rencontrée la remplaçait, au
                         // gré de l'ordre du fichier.
@@ -330,7 +343,7 @@ object LocalRssFetcher {
                     // base pour les flux locaux (le corps est souvent l'essentiel de la ligne).
                     summary = body.ifBlank { null },
                     imageUrl = image,
-                    published = pub,
+                    published = if (pubKnown) pub else updated,
                     titleHash = dedupHash(clean, link)
                 )
                 }.getOrNull()
@@ -352,8 +365,12 @@ object LocalRssFetcher {
         val core = s.substringAfter(", ", s).trim()
         for (fmt in listOf("dd MMM yyyy HH:mm:ss Z", "dd MMM yyyy HH:mm:ss z", "yyyy-MM-dd")) {
             try {
-                return SimpleDateFormat(fmt, Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT") }
-                    .parse(if (fmt.startsWith("yyyy")) s else core)?.time
+                return SimpleDateFormat(fmt, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("GMT")
+                    // Sans stricte, « 2026-13-01 » devient janvier 2027 et « 32 Jun » le
+                    // 2 juillet : une date inventée trie, retient et purge au mauvais moment.
+                    isLenient = false
+                }.parse(if (fmt.startsWith("yyyy")) s else core)?.time
             } catch (_: Exception) { }
         }
         return null

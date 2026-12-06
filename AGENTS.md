@@ -1042,7 +1042,8 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   `mergeIncomingArticle` ; l'empreinte du tableau (`savedHash`) porte le **service**, ce qui force
   une réimportation unique après la migration 8→9 (sans elle, un tableau « inchangé » ne se
   réattribuait jamais). L'effacement d'une replongée est **propre au service**
-  (`clearLater(feeds, service)`) : sur un flux partagé, l'autre service garde ses marques ; les
+  (`clearLaterOfService(service)`, qui s'appuie sur `laterProvider` et l'index des favoris) : sur
+  un flux partagé, l'autre service garde ses marques ; les
   actions « save/unsave » encore en file sont relues **après** l'import, dans l'ordre.
   **Supprimer le compte efface ce marquage** (`deleteAccount` → `clearLaterOrphans(providerBase(id))`) :
   un article d'un flux encore abonné (autre compte du même service, flux local) **garde** son
@@ -1328,8 +1329,10 @@ articles et favoris du compte compris).
 - **L'écran article ne lit plus d'articles pour son balayage** : `PressVM.scanIds`
   (`dao.streamIds` → `SELECT id …`) donne les voisins. `SELECT *` chargeait 2000 articles complets,
   HTML compris, à chaque rafraîchissement, pour n'en garder que les identifiants. **Chaque écran à
-  liste propre fournit la sienne** (`PressVM.openArticleWith` → `takeArticleNeighbours`, consommée
-  une fois) : Favoris, Recherche (ses résultats) et Doublons (les groupes affichés, à plat) — sans
+  liste propre fournit la sienne** (`PressVM.openArticleWith` ; `MainActivity.openArticle` la range
+  dans le `savedStateHandle` de l'entrée « article », donc elle survit à un détour et ne sert pas
+  à l'article suivant) : Favoris, Recherche (ses résultats) et Doublons (les groupes affichés, à
+  plat) — sans
   elle, un article absent du périmètre du flux n'avait aucun voisin et le geste revenait en arrière
   au lieu de passer au suivant. Côté écran article, la liste est
   `remember` **sans clé** : le balayage change d'article sans changer d'écran, une liste

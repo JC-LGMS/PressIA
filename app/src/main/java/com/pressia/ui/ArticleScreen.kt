@@ -103,6 +103,11 @@ fun feedHtml(a: ArticleEntity?): String? {
 fun ArticleScreen(
     vm: PressVM,
     articleId: String,
+    /**
+     * Liste de l'écran appelant (Favoris, Recherche, Doublons) pour le balayage : fournie par
+     * l'entrée de navigation, elle survit à un détour. `null` = périmètre du flux courant.
+     */
+    neighbours: List<String>? = null,
     onBack: () -> Unit,
     onMenu: () -> Unit,
     /**
@@ -140,6 +145,10 @@ fun ArticleScreen(
     // balayage d'article ne doit pas le confisquer, sinon tirer la barre de la vidéo change
     // d'article au lieu d'avancer dans la vidéo.
     val inPlayer = remember { mutableStateOf(false) }
+    // Le nœud du lecteur peut disparaître sous le doigt (corps remplacé au retour de
+    // Readability, changement d'article) : aucun relevé n'arrive plus et le drapeau resterait
+    // vrai, coupant double-appui et balayages jusqu'à la sortie de l'écran.
+    LaunchedEffect(articleId, html) { inPlayer.value = false }
     // Barre de sélection du texte : celle du système (copier, tout sélectionner) complétée par
     // « Rechercher sur Internet » et « Traduire ».
     val textToolbar = remember { ArticleTextToolbar() }
@@ -158,7 +167,7 @@ fun ArticleScreen(
     // arrive après la première composition — sans quoi plus aucun balayage de navigation.
     // Voisins fournis par l'écran appelant (Favoris, Recherche, Doublons) : cette liste est la
     // sienne, on ne la remplace pas en cours de route (`null` = liste du périmètre courant).
-    val ownNeighbours = remember { vm.takeArticleNeighbours() }
+    val ownNeighbours = remember { neighbours }
     var ids by remember { mutableStateOf(ownNeighbours ?: vm.scanIds) }
     LaunchedEffect(vm.scanIds) {
         if (ids.isEmpty()) {
@@ -251,6 +260,13 @@ fun ArticleScreen(
 
     LaunchedEffect(articleId) {
         val a = vm.repo.article(articleId)
+        if (a == null) {
+            // Ligne partie pendant qu'on était ailleurs (rétention, flux supprimé, compte
+            // déconnecté) : l'écran restait blanc, sans rien dire. On revient à la liste.
+            toast(ctx, "Article supprimé")
+            onBack()
+            return@LaunchedEffect
+        }
         article = a
         // La copie Readability mise en cache n'est affichée que si l'article est encore en mode
         // complet (`fullFetched`) ; sinon c'est la version du flux (voir `feedHtml`) : couper le
@@ -259,7 +275,7 @@ fun ArticleScreen(
         // `isUsableFull` et `feedHtml` parsent le HTML avec Jsoup : hors du fil principal, sinon
         // l'ouverture d'un long article saccade avant la première image.
         val (extracted, feed) = withContext(Dispatchers.Default) {
-            val ex = if (a != null && a.fullFetched &&
+            val ex = if (a.fullFetched &&
                 com.pressia.data.readability.Readability.isUsableFull(a.content)
             ) a.content else null
             ex to (ex ?: feedHtml(a))
@@ -268,13 +284,11 @@ fun ArticleScreen(
         fullMode = extracted != null
         // Le message d'échec vaut pour l'article où il a été produit : changer d'article l'efface.
         fullIssue = null
-        if (a != null) {
-            feedName = vm.repo.feedTitle(a.feedId)
-            feedSub = vm.repo.subscription(a.feedId)
-            if (a.unread) {
-                vm.setRead(a.id, false)
-                article = a.copy(unread = false)
-            }
+        feedName = vm.repo.feedTitle(a.feedId)
+        feedSub = vm.repo.subscription(a.feedId)
+        if (a.unread) {
+            vm.setRead(a.id, false)
+            article = a.copy(unread = false)
         }
         // Mode épinglé par l'icône Readability : chaque article ouvert passe en complet.
         if (vm.readabilityOn) loadFull(quiet = true)
@@ -1150,7 +1164,7 @@ private fun ArticleImage(url: String, onOpen: () -> Unit, onDoubleTap: () -> Uni
     // Une URL différente (balayage d'article) referme un menu resté ouvert.
     var menu by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        coil.compose.AsyncImage(thumbModel(ctx, url), null,
+        coil.compose.AsyncImage(thumbModel(ctx, url), "Image de l'article",
             Modifier.fillMaxWidth().testTag("articleImage").combinedClickable(
                 // Le second appui d'un double appui est consommé par le détecteur de l'écran :
                 // `combinedClickable` n'en voit qu'un seul et ouvrirait la visionneuse par-dessus
@@ -1388,6 +1402,8 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
     val cached = remember(url) { ThumbStore.cachedFile(ctx, url) != null }
     var original by remember(url) { mutableStateOf(false) }
     var loading by remember(url) { mutableStateOf(false) }
+    // Modèle local de l'image (fichier téléchargé, sinon URL) : calculé une fois par URL.
+    val localModel = thumbModel(ctx, url)
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -1397,7 +1413,10 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
                 // [thumbModel] plutôt que l'URL brute : une image déjà téléchargée (miniature
                 // locale à la synchronisation, ou simple présence dans le cache disque Coil pour
                 // les images du corps) s'ouvre en grand sans repartir sur le réseau.
-                if (original) url else thumbModel(ctx, url), null,
+                // L'appel est **inconditionnel** : `thumbModel` porte un `remember`, et un appel
+                // conditionnel le ferait varyre d'une composition à l'autre.
+                if (original) url else localModel,
+                "Image en plein écran",
                 Modifier.fillMaxSize().testTag("viewerImage")
                     .graphicsLayer(
                         scaleX = scale, scaleY = scale,

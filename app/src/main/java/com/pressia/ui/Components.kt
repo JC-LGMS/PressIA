@@ -262,8 +262,10 @@ fun ArticleRow(
             Column {
                 // La bannière est la vignette de l'article : elle répond au même appui que le
                 // favicon des autres vues.
+                // Décrite : la vignette est cliquable (elle ouvre l'article ou marque lu) et
+                // était annoncée « image » sans libellé.
                 if (!a.imageUrl.isNullOrBlank()) AsyncImage(
-                    thumbModel(ctx, a.imageUrl), null,
+                    thumbModel(ctx, a.imageUrl), "Image de l'article",
                     Modifier.fillMaxWidth().height(180.dp).alpha(alpha).longPressInert(leadTap),
                     contentScale = ContentScale.Crop
                 )
@@ -305,7 +307,7 @@ fun ArticleRow(
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!a.imageUrl.isNullOrBlank()) AsyncImage(
-                            thumbModel(ctx, a.imageUrl), null,
+                            thumbModel(ctx, a.imageUrl), "Image de l'article",
                             Modifier.size(72.dp).alpha(alpha).longPressInert(leadTap),
                             contentScale = ContentScale.Crop
                         )
@@ -335,7 +337,7 @@ fun ArticleRow(
                         fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { MetaLine(src, a.published, dateSp, metaStar, showSource = showSource) },
                     leadingContent = {
-                        if (!a.imageUrl.isNullOrBlank()) Box(Modifier.longPressInert(leadTap)) { AsyncImage(thumbModel(ctx, a.imageUrl), null, Modifier.size(56.dp), contentScale = ContentScale.Crop) }
+                        if (!a.imageUrl.isNullOrBlank()) Box(Modifier.longPressInert(leadTap)) { AsyncImage(thumbModel(ctx, a.imageUrl), "Image de l'article", Modifier.size(56.dp), contentScale = ContentScale.Crop) }
                         // Sans image, la place montre le favicon du flux (comme les vues carte et
                         // compacte) : le rond lu/non-lu reste au bout de ligne, avec le bouton de
                         // raccourci — le déplacer ici le retirait du bord droit.
@@ -533,12 +535,19 @@ fun readDotTint(): Color {
 /**
  * Modèle d'image pour une vignette de liste : le fichier local pré-téléchargé par la
  * synchronisation quand il existe, sinon l'URL (chargée paresseusement par Coil au scroll).
- * Sans `remember` : le fichier peut apparaître après une synchro pendant que la liste est
- * affichée, et un simple `stat` ne coûte rien à la composition.
+ *
+ * `remember` autour du `stat` : le calcul est un SHA-1 plus deux `File.exists()`, soit trois
+ * appels système par vignette — **sur le thread UI**, à chaque recomposition de la ligne.
+ * Mémoïsé par URL, il ne se recalcule qu'au changement de vignette.
+ *
+ * shortcut: le résultat est figé pour une URL donnée. Un fichier apparu après la synchro
+ * (miniature téléchargée pendant que la liste est affichée) ne sera donc pas servi depuis le
+ * disque tant que l'URL n'aura pas changé — le cache disque de Coil sert la même image.
  */
+@Composable
 fun thumbModel(ctx: Context, url: String?): Any? {
     if (url.isNullOrBlank()) return null
-    return ThumbStore.cachedFile(ctx, url) ?: url
+    return remember(url) { ThumbStore.cachedFile(ctx, url) ?: url }
 }
 
 /**

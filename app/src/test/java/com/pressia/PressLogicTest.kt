@@ -51,6 +51,7 @@ import com.pressia.data.remote.providerUsesSaved
 import com.pressia.data.remote.savedByAccount
 import com.pressia.data.remote.laterActionTarget
 import com.pressia.data.remote.cleanTitle
+import com.pressia.data.remote.escapedStreamPath
 import com.pressia.data.ftsAll
 import com.pressia.data.ftsColumn
 import com.pressia.data.ftsTokens
@@ -682,6 +683,14 @@ class PressLogicTest {
         assertNull(OAuth.parseRedirect("https://feedly.com/", "pressia://oauth/feedly"))
         val denied = OAuth.parseRedirect("pressia://oauth/feedly?error=access_denied", "pressia://oauth/feedly")
         assertEquals("access_denied", denied?.error)
+        // Frontière d'autorité : le préfixe ne suffit pas, le caractère suivant doit être une
+        // séparateur (`/`, `?`, `#`) ou la fin de l'URL. Un `startsWith` seul acceptait
+        // `pressia://oauthxyz` pour la base `pressia://oauth`.
+        assertNull(OAuth.parseRedirect("pressia://oauthxyz?code=A", "pressia://oauth"))
+        assertNull(OAuth.parseRedirect("pressia://oauth/feedlyEVIL?code=A", "pressia://oauth/feedly"))
+        // Les formes légitimes passent.
+        assertEquals("A", OAuth.parseRedirect("pressia://oauth?code=A", "pressia://oauth")?.code)
+        assertNotNull(OAuth.parseRedirect("pressia://oauth/feedly", "pressia://oauth/feedly"))
     }
     @Test fun `retour oauth accepte seulement les deux services`() {
         assertEquals("feedly", OAuth.oauthService(listOf("feedly"), null))
@@ -2024,6 +2033,56 @@ class PressLogicTest {
         ).isEmpty())
     }
 
+    @Test fun `tout marquer lu global part sur une ligne par compte`() {
+        fun row(feed: String?) =
+            com.pressia.data.local.SyncActionEntity(articleId = "", feedId = feed, kind = "markAllRead")
+        fun account(id: String) = com.pressia.data.CloudAccount(
+            id = id, provider = "feedly", token = "t-$id", name = id
+        )
+        val accounts = listOf(account("a"), account("b"))
+        val ids = accounts.map { it.id }
+
+        // Une ligne globale est **éclatée** en une ligne par compte : un compte à session
+        // expirée garde ainsi la sienne en file jusqu'à sa reconnexion. Avant, la ligne unique
+        // partait pour tous les comptes joignables et était retirée dès que l'un d'eux avait
+        // répondu — le compte expiré n'apprenait jamais le marquage, et la réconciliation
+        // rouvrait à sa reconnexion tous les articles que l'utilisateur venait de marquer lus.
+        val rows = com.pressia.data.markAllReadRows(emptyList(), ids)
+        assertEquals(2, rows.size)
+        assertEquals(ids.toSet(), rows.map { it.feedId }.toSet())
+        assertTrue(rows.all { it.kind == "markAllRead" && it.articleId.isEmpty() })
+
+        // Chaque ligne vise **son** compte : la poussée groupe les lignes par compte avant de
+        // les pousser, donc une ligne par compte.
+        rows.forEach { r ->
+            val push = com.pressia.data.markAllReadPush(listOf(r), ids.toSet())
+            assertEquals(r.feedId, push.accountId)
+            assertTrue(push.global.not())
+            assertTrue(push.feedIds.isEmpty())
+            // La ligne a une cible : elle n'est pas « vide » et ne doit pas être retirée de la
+            // file sans avoir été poussée (le compte ne recevrait jamais le marquage).
+            assertTrue(push.nothing.not())
+            assertEquals(listOf(accounts.first { it.id == r.feedId }), com.pressia.data.markAllReadTargets(push, accounts))
+        }
+
+        // Une ligne globale (sans flux) n'est pas « vide » : elle vise tous les comptes.
+        assertTrue(com.pressia.data.markAllReadPush(listOf(row(null)), ids.toSet()).nothing.not())
+        // Une ligne par flux non plus : elle a une cible.
+        assertTrue(com.pressia.data.markAllReadPush(listOf(row("f1")), ids.toSet()).nothing.not())
+
+        // Un compte **expiré** reste ciblé par sa ligne : elle attend sa reconnexion.
+        val expiredPush = com.pressia.data.markAllReadPush(listOf(rows[0]), ids.toSet())
+        assertEquals(listOf(accounts[0]), com.pressia.data.markAllReadTargets(expiredPush, accounts, setOf("a")))
+
+        // Sans compte cloud (tout en RSS local) : une seule ligne, son état de lecture est local.
+        assertEquals(1, com.pressia.data.markAllReadRows(emptyList(), emptyList()).size)
+
+        // Un marquage **par flux** n'est pas éclaté : une ligne par flux.
+        val perFeed = com.pressia.data.markAllReadRows(listOf("f1", "f2"), ids)
+        assertEquals(2, perFeed.size)
+        assertEquals(listOf("f1", "f2"), perFeed.map { it.feedId })
+    }
+
     @Test fun `tout marquer lu Feedly passe par les identifiants`() {
         // Feedly accepte puis ignore ses marqueurs de masse (« feeds », « categories ») :
         // HTTP 200, corps vide, compteurs inchangés (constaté en direct sur un flux à 3
@@ -2593,6 +2652,32 @@ class PressLogicTest {
         assertEquals(feedly2, laterActionTarget("feedly#b", true, "feedly", listOf(feedly, feedly2)))
     }
 
+    @Test fun `destination d une etoile en lot - route et service`() {
+        // Application des règles : l'étoile est posée en lot, mais la route d'envoi et le
+        // service restent ceux de `setStarred` (voir `laterActionTarget`).
+        val feedly = com.pressia.data.CloudAccount("feedly#a", "feedly", "t1")
+        val ino = com.pressia.data.CloudAccount("inoreader#b", "inoreader", "t2")
+        val accounts = listOf(feedly, ino)
+        // Flux du compte visé : la route est le flux.
+        assertEquals(
+            com.pressia.data.StarTarget("feed/1", "feedly"),
+            com.pressia.data.starTargetFor("feed/1", "feedly#a", false, "", accounts)
+        )
+        // Marquage porté par l'autre service (flux partagé) : la route est le compte.
+        assertEquals(
+            com.pressia.data.StarTarget("inoreader#b", "inoreader"),
+            com.pressia.data.starTargetFor("feed/1", "feedly#a", true, "inoreader", accounts)
+        )
+        // Flux non suivi (tableau d'un compte) : identifiant du compte en route.
+        assertEquals(
+            com.pressia.data.StarTarget("inoreader#b", "inoreader"),
+            com.pressia.data.starTargetFor("feed/9", null, false, "inoreader", accounts)
+        )
+        // Flux local, ou aucune provenance connue : étoile locale.
+        assertNull(com.pressia.data.starTargetFor("feed/1", "local", false, "", accounts))
+        assertNull(com.pressia.data.starTargetFor("feed/1", null, false, "", accounts))
+    }
+
     @Test fun `deplacement feedly garde les autres collections`() {
         // Un flux rangé dans « Tech » et « News » : le déplacer vers « Lu » doit garder « News ».
         assertEquals(
@@ -2632,6 +2717,45 @@ class PressLogicTest {
         assertTrue(OAuth.checkState(state))
         assertFalse(OAuth.checkState(state + "x"))
         assertFalse(OAuth.checkState(null))
+    }
+
+    @Test fun `etat oauth est propre a chaque service`() {
+        // Deux flux qui se chevauchent : un etat global etait ecrase par le second, et le
+        // retour du premier etait refuse (« etat de securite absent ou different »).
+        val feedlyState = OAuth.beginState()
+        val inoState = OAuth.beginStateInoreader()
+        assertTrue(OAuth.checkStateFor("feedly", feedlyState))
+        assertTrue(OAuth.checkStateFor("inoreader", inoState))
+        // L'etat d'un service n'est pas accepte par l'autre.
+        assertFalse(OAuth.checkStateFor("inoreader", feedlyState))
+        assertFalse(OAuth.checkStateFor("feedly", inoState))
+    }
+
+    @Test fun `serveur freshrss en clair signale`() {
+        // Le mot de passe et le jeton d'authentification transitent en clair sur un serveur
+        // HTTP : la connexion doit le signaler (une confirmation est demandee).
+        assertTrue(com.pressia.data.remote.freshRssIsCleartext("http://freshrss.exemple.org"))
+        // Schema absent : `freshRssBaseUrl` suppose HTTPS, donc la connexion est chiffree.
+        assertFalse(com.pressia.data.remote.freshRssIsCleartext("freshrss.exemple.org"))
+        assertFalse(com.pressia.data.remote.freshRssIsCleartext("https://freshrss.exemple.org"))
+        assertFalse(com.pressia.data.remote.freshRssIsCleartext(""))
+    }
+
+    @Test fun `journal de synchronisation jamais exporte`() {
+        // Le journal des 48 heures est un etat de l'appareil : il documentait « jamais
+        // exporte » mais ne figurait pas dans la liste des exclusions — il sortait donc dans
+        // le fichier de sauvegarde, section « Options ».
+        assertTrue(Prefs.SYNC_LOG.name in com.pressia.data.NON_EXPORTED_PREFS)
+        assertFalse(shouldRestorePref(Prefs.SYNC_LOG.name, hasTokens = true))
+        // Le filtre d'export est le meme : la section « Options » ne doit pas le laisser passer.
+        val exported = org.json.JSONObject()
+            .put(Prefs.SYNC_LOG.name, "[{\"t\":1,\"k\":\"err\",\"w\":\"Inoreader\",\"m\":\"échec\"}]")
+            .put(Prefs.LAST_SYNC_AT.name, 123L)
+            .put("view_mode", "list")
+        val kept = com.pressia.data.restorablePrefs(exported, hasTokens = false)
+        assertFalse("le journal ne doit pas sortir", Prefs.SYNC_LOG.name in kept)
+        assertFalse("last_sync_at ne doit pas sortir", Prefs.LAST_SYNC_AT.name in kept)
+        assertTrue("un reglage ordinaire doit sortir", "view_mode" in kept)
     }
 
     @Test fun `titre de flux nettoye des entites et balises`() {
@@ -2694,6 +2818,41 @@ class PressLogicTest {
     }
 
     // ----- Garde-fous des corrections d'audit -----
+
+    @Test fun `atom date la publication meme ecrite apres updated`() {
+        // WordPress (Atom) écrit `<updated>` **avant** `<published>` : prendre « la première
+        // date rencontrée » datait un vieux billet réédité d'aujourd'hui.
+        val xml = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+  <id>a1</id><title>T</title><link rel="alternate" href="https://ex.com/a"/>
+  <updated>2026-10-21T18:06:20Z</updated>
+  <published>2026-10-21T16:19:38Z</published>
+</entry></feed>"""
+        val arts = LocalRssFetcher.parse(xml, "f")
+        assertEquals(
+            java.time.Instant.parse("2026-10-21T16:19:38Z").toEpochMilli(),
+            arts.first().published
+        )
+    }
+
+    @Test fun `date impossible laissee sans date`() {
+        // Une date hors calendrier ne doit pas être glissée (2026-13-01 → janvier 2027).
+        val xml = """<rss><channel><item><title>T</title><link>https://ex.com/a</link>
+            <pubDate>Mon, 32 Jun 2026 10:00:00 +0000</pubDate></item></channel></rss>"""
+        assertEquals(0L, LocalRssFetcher.parse(xml, "f").first().published)
+    }
+
+    @Test fun `chemin inoreader - les separateurs d url sont echappes`() {
+        // `?` et `#` terminent le chemin même avec `encoded = true` : un flux dont l'adresse en
+        // porte était tronqué et ne remontait jamais ses articles.
+        assertEquals(
+            "feed/https://news.google.com/rss%3Fhl=fr&gl=FR",
+            escapedStreamPath("feed/https://news.google.com/rss?hl=fr&gl=FR")
+        )
+        assertEquals("feed/http://ex.com/a%23b", escapedStreamPath("feed/http://ex.com/a#b"))
+        // Les barres et les deux-points restent bruts (forme acceptée par Inoreader).
+        assertEquals("feed/https://ex.com/rss", escapedStreamPath("feed/https://ex.com/rss"))
+    }
 
     @Test fun `paquets de html bornes par la taille`() {
         // Un article énorme occupe son paquet, même seul (jamais coupé).

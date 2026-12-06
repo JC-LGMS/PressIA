@@ -58,7 +58,13 @@ object Instapaper {
                 .post(FormBody.Builder().build())
                 .build()
             client.newCall(req).execute().use { r ->
-                if (r.code == 200) AuthResult.Ok else AuthResult.Refused
+                when {
+                    r.code == 200 -> AuthResult.Ok
+                    // Panne du service ou quota : **pas** un refus. L'annoncer comme tel
+                    // faisait ressaisir un mot de passe qui était bon.
+                    r.code == 429 || r.code in 500..599 -> AuthResult.NetworkError
+                    else -> AuthResult.Refused
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

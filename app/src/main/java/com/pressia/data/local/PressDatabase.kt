@@ -275,8 +275,8 @@ interface PressDao {
      * de l'écran article n'a besoin que de cela ; `SELECT *` y chargeait 2000 articles complets,
      * HTML compris, pour n'en garder que les identifiants.
      */
-    @Query("SELECT id FROM articles WHERE ((:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:catFeedIds)) AND (:onlyUnread = 0 OR unread = 1)) OR (id IN (:keepIds) AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:catFeedIds))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
-    suspend fun streamIds(feedId: String?, catFeedIds: List<String>, catEmpty: Int, onlyUnread: Int, limit: Int, offset: Int, keepIds: List<String>): List<String>
+    @Query("SELECT id FROM articles WHERE ((:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:onlyUnread = 0 OR unread = 1)) OR (id IN (:keepIds) AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds)))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
+    suspend fun streamIds(feedId: String?, catIds: List<String>, catEmpty: Int, onlyUnread: Int, limit: Int, offset: Int, keepIds: List<String>): List<String>
     /**
      * Reste-t-il un non-lu **plus ancien** que [published] dans ce périmètre ? Le bouton
      * « descendre » s'en sert : la liste n'étant lue que par tranches, c'est cette question —
@@ -284,11 +284,11 @@ interface PressDao {
      * filtre que [streamFlow]. `<=` et non `<` : à date égale, SQLite ne garantit pas l'ordre,
      * et un non-lu de la même minute serait sauté (une page de plus est sans conséquence).
      */
-    @Query("SELECT EXISTS(SELECT 1 FROM articles WHERE (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:catFeedIds)) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1))) AND unread = 1 AND published <= :published)")
-    suspend fun hasUnreadOlder(feedId: String?, catFeedIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, published: Long): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM articles WHERE (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1))) AND unread = 1 AND published <= :published)")
+    suspend fun hasUnreadOlder(feedId: String?, catIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, published: Long): Boolean
     /** Même requête, réactive : la liste visible se rafraîchit dès que la sync insère des articles. */
-    @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:catFeedIds)) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
-    fun streamFlow(feedId: String?, catFeedIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, limit: Int, offset: Int): Flow<List<ArticleEntity>>
+    @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
+    fun streamFlow(feedId: String?, catIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, limit: Int, offset: Int): Flow<List<ArticleEntity>>
     /**
      * Variante « collante » : les articles passés en lus pendant la session restent listés
      * tant qu'on reste dans le même flux ([keepIds]), au lieu de disparaître sous le nez.
@@ -298,8 +298,8 @@ interface PressDao {
      * depuis « Tous les articles » restait « collant » et réapparaissait en tête de Favoris alors
      * qu'il n'est pas étoilé.
      */
-    @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE ((:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:catFeedIds)) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1)))) OR (id IN (:keepIds) AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (:catFeedIds)) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1)))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
-    fun streamFlowSticky(feedId: String?, catFeedIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, limit: Int, offset: Int, keepIds: List<String>): Flow<List<ArticleEntity>>
+    @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE ((:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1)))) OR (id IN (:keepIds) AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1)))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
+    fun streamFlowSticky(feedId: String?, catIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, limit: Int, offset: Int, keepIds: List<String>): Flow<List<ArticleEntity>>
     @Query("SELECT COUNT(*) FROM articles WHERE feedId = :feedId")
     suspend fun articleCount(feedId: String): Int
     @Query("SELECT feedId AS feedId, COUNT(*) AS c FROM articles WHERE unread = 1 GROUP BY feedId")
@@ -348,21 +348,31 @@ interface PressDao {
     @Query("SELECT id, content FROM articles WHERE id IN (:ids) AND fullFetched = 1")
     suspend fun extractedContentOf(ids: List<String>): List<ArticleContent>
     /**
-     * Oublie le « Read later » **d'un seul service** pour les flux d'un compte, avant d'y
-     * replonger son tableau. Un flux peut être suivi par deux services : l'effacement global
-     * emportait les marques de l'autre, et sa passe « inchangée » ne les réimportait pas.
-     * Les lignes d'avant la provenance (vider) sont aussi effacées : la passe qui suit repose
+     * Oublie le « Read later » d'un service sur **tous** ses articles, quel que soit le flux.
+     *
+     * L'effacement se limitait aux flux d'un compte : or `subscriptions` ne porte **qu'une
+     * ligne par flux** — un flux suivi par Feedly *et* Inoreader appartient à un seul des deux
+     * comptes. La passe de l'autre service ne le voyait donc pas, et un article retiré de son
+     * tableau gardait sa marque « À lire plus tard - [service] » indéfiniment.
+     *
+     * La provenance (`laterProvider`) est la seule référence fiable : elle dit **quel service**
+     * a marqué l'article, indépendamment du possesseur de la ligne d'abonnement.
+     *
+     * Les lignes **sans provenance** (articles marqués avant la colonne, migration 8→9) ne
+     * sont pas visées : on ne sait plus de quel service elles venaient, et les effacer
+     * reviendrait à retirer les marques d'un service encore vivant. La passe qui suit repose
      * la provenance des articles encore dans le tableau.
      */
-    @Query("UPDATE articles SET laterSaved = 0, laterProvider = '' WHERE feedId IN (:feedIds) AND (laterProvider = :service OR laterProvider = '')")
-    suspend fun clearLater(feedIds: List<String>, service: String)
+    @Query("UPDATE articles SET laterSaved = 0, laterProvider = '' WHERE laterSaved = 1 AND laterProvider = :service")
+    suspend fun clearLaterOfService(service: String)
     /**
      * Oublie le « Read later » d'un service pour les articles des flux qui ne sont plus abonnés
      * du tout. Le tableau garde justement des articles de flux qu'on ne suit pas : sans cette
-     * passe, un article retiré chez le service y restait marqué à vie (`clearLater` ne voit que
-     * les flux encore abonnés). Les flux d'un autre compte, eux, restent dans `subscriptions`.
+     * passe, un article retiré chez le service y restait marqué à vie (l'effacement de
+     * [clearLaterOfService] ne voit que la provenance du service). Les flux d'un autre compte,
+     * eux, restent dans `subscriptions`.
      */
-    @Query("UPDATE articles SET laterSaved = 0, laterProvider = '' WHERE laterProvider = :provider AND feedId NOT IN (SELECT id FROM subscriptions)")
+    @Query("UPDATE articles SET laterSaved = 0, laterProvider = '' WHERE laterSaved = 1 AND laterProvider = :provider AND feedId NOT IN (SELECT id FROM subscriptions)")
     suspend fun clearLaterOrphans(provider: String)
     /** Provenance du « Read later » (voir [ArticleEntity.laterProvider]) pour les articles importés. */
     @Query("UPDATE articles SET laterProvider = :provider WHERE id IN (:ids)")
@@ -765,6 +775,9 @@ interface PressDao {
     /** Rejoue les favoris restaurés d'une sauvegarde sur les articles tout juste synchronisés. */
     @Query("UPDATE articles SET starred = 1 WHERE id IN (:ids)")
     suspend fun markStarred(ids: List<String>)
+    /** Retire l'étoile locale d'un lot (application des règles : étoile rangée chez le compte). */
+    @Query("UPDATE articles SET starred = 0 WHERE id IN (:ids)")
+    suspend fun unmarkStarred(ids: List<String>)
     /** Quels de ces identifiants sont déjà présents en base (les autres arriveront plus tard). */
     @Query("SELECT id FROM articles WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>

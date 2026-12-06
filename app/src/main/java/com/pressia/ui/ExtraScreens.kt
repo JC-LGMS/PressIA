@@ -6,14 +6,11 @@ package com.pressia.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,42 +27,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import kotlin.math.roundToInt
 import com.pressia.data.FailedImage
-import com.pressia.data.FeedSort
-import com.pressia.data.MAX_BACKUP_BYTES
-import com.pressia.data.MAX_OPML_BYTES
-import com.pressia.data.Sections
-import com.pressia.data.StatsPeriod
-import com.pressia.data.dayLabelShort
-import com.pressia.data.exportJson
-import com.pressia.data.fmtDuration
-import com.pressia.data.importJson
-import com.pressia.data.markBackupPoint
 import com.pressia.data.local.ArticleEntity
-import com.pressia.data.local.Prefs
-import com.pressia.data.readCapped
-import com.pressia.data.sortFeeds
-import com.pressia.ui.theme.toHex
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Recherche avec portée explicite : la portée est affichée en permanence et élargissable à la
@@ -410,14 +382,17 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
         // le bouton d'annulation de la barre des listes d'articles : sans ce bouton, l'annulation
         // devenait inatteignable.
         vm.undoOffer?.takeIf { it.origin == "dedup" }?.let { o ->
-            item {
+            item(key = "undo") {
                 TextButton({ vm.undoMarkRead() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Annuler — ${o.label}")
+                    Text("Annuler - ${o.label}")
                 }
                 Spacer(Modifier.height(4.dp))
             }
         }
-        items(vm.dups) { group ->
+        // Clé = premier article du groupe (unique : un article n'appartient qu'à un groupe).
+        // Sans clé, Compose appariait par position et un nouveau scan réutilisait l'état d'une
+        // carte pour un autre sujet.
+        items(vm.dups, key = { it.first().id }) { group ->
             Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(Modifier.padding(12.dp)) {
                     Text(

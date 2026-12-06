@@ -166,5 +166,13 @@ private fun linkify(raw: String): String {
     return sb.toString()
 }
 
+/**
+ * Échappement HTML.
+ *
+ * La double quote et l'apostrophe sont échappées **aussi** : le texte est posé dans des
+ * attributs (`src`, `href`), et une URL contenant un `"` sortait de l'attribut, injectant
+ * des attributs dans le HTML stocké en base.
+ */
 private fun escapeHtml(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;")

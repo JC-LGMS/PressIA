@@ -41,7 +41,9 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
     var webView by remember { mutableStateOf<WebView?>(null) }
     // `state` anti-CSRF, fixé une fois pour l'écran : le régénérer à chaque appel d'`authUrl()`
     // (composition, update) ferait diverger l'URL chargée de celle qu'on vérifie au retour.
-    val oauthState = remember(provider) { OAuth.beginState() }
+    val oauthState = remember(provider) {
+        if (provider == "feedly") OAuth.beginState() else OAuth.beginStateInoreader()
+    }
 
     fun authUrl(): String? {
         if (clientId.isBlank() || redirect.isBlank()) return null
@@ -117,7 +119,7 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
     fun handleUrl(url: String): Boolean {
         val res = OAuth.parseRedirect(url, redirect.ifBlank { "pressia://oauth" }) ?: return false
         // Retour d'une autre page / d'un autre onglet : on l'ignore sans rien afficher.
-        if (!OAuth.checkState(res.state)) {
+        if (!OAuth.checkStateFor(provider, res.state)) {
             error = "Retour OAuth refusé : état de sécurité absent ou différent de celui émis."
             return true
         }

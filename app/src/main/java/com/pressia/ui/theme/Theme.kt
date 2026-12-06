@@ -21,15 +21,7 @@ import android.os.SystemClock
 /** Couleurs dominantes proposées (rouge Press par défaut). Accepte aussi un hexadécimal "#RRGGBB". */
 fun accentSeed(accent: String): Color {
     parseHexColor(accent)?.let { return it }
-    return when (accent) {
-        "blue" -> Color(0xFF1565C0)
-        "green" -> Color(0xFF2E7D32)
-        "violet" -> Color(0xFF6A1B9A)
-        "orange" -> Color(0xFFE65100)
-        "pink" -> Color(0xFFC2185B)
-        "teal" -> Color(0xFF00796B)
-        else -> Color(0xFFB71C1C) // rouge Press
-    }
+    return ACCENTS.firstOrNull { it.first == accent }?.second ?: Color(0xFFB71C1C) // rouge Press
 }
 
 /** Parse "#RRGGBB" ou "#AARRGGBB" (pur Kotlin, testable). */

@@ -61,6 +61,72 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.44",
+        listOf(
+            ChangelogItem(
+                "2026-12-07",
+                "Audit : « tout marquer lu » n'était plus perdu, une synchro annulée ne se croit plus à jour",
+                "Un audit complet du code a trouvé une vingtaine de défauts, corrigés ici.\n\n" +
+                    "- « Tout marquer lu » (vue « Tous les articles ») part désormais sur **une " +
+                    "ligne par compte** : un compte à session expirée garde la sienne en file " +
+                    "jusqu'à sa reconnexion. Avant, la ligne unique était retirée dès qu'un seul " +
+                    "compte avait répondu — le compte expiré n'apprenait jamais le marquage, et la " +
+                    "réconciliation rouvrait à sa reconnexion tous les articles que l'utilisateur " +
+                    "venait de marquer lus.\n" +
+                    "- Une synchronisation **annulée** (déconnexion, changement de compte) ne " +
+                    "continue plus son pipeline : elle ne se déclare plus « à jour », et la passe " +
+                    "suivante n'est plus sautée.\n" +
+                    "- Les flux locaux sont reçus **lot par lot** : un parc de flux locaux ne " +
+                    "rendait plus des dizaines de milliers d'articles d'un coup (jusqu'à " +
+                    "l'OutOfMemoryError). Le journal de bord des flux n'est plus écrasé par une " +
+                    "passe qui se chevauche.\n" +
+                    "- Les énumérations de non-lus sont **bornées** (pages et identifiants) : un " +
+                    "serveur cyclique ne fait plus boucler « tout marquer lu » à l'infini.\n" +
+                    "- Le « Read later » d'un service est effacé sur **tous** ses articles : un " +
+                    "flux suivi par deux services gardait la marque de celui qui l'avait retirée.\n" +
+                    "- La vignette d'une liste n'est plus cherchée sur le disque à chaque " +
+                    "recomposition (elle l'était trois fois par ligne, sur le thread de l'interface).\n" +
+                    "- La connexion à un serveur FreshRSS **en HTTP** demande confirmation : le " +
+                    "mot de passe et le jeton y transitent en clair.\n" +
+                    "- Le journal de synchronisation n'est plus exporté (il documentait « jamais " +
+                    "exporté » mais sortait dans le fichier de sauvegarde).\n" +
+                    "- **Accessibilité** : les vignettes et les images d'article, qui ouvrent la " +
+                    "visionneuse, sont annoncées (« Image de l'article », « Image en plein écran ») " +
+                    "au lieu de rester muettes.\n" +
+                    "- **Inoreader** : un flux dont l'adresse porte `?` ou `#` (Google News, " +
+                    "WordPress `?feed=…`) arrivait tronqué au serveur et ne remontait jamais ses " +
+                    "articles ; les deux caractères sont désormais échappés dans le chemin.\n" +
+                    "- **Dates des flux** : Atom (WordPress) écrit `updated` avant `published` ; " +
+                    "c'est la publication qui fait foi, quel que soit l'ordre. Une date hors " +
+                    "calendrier est laissée inconnue au lieu d'être glissée (2026-13-01 → 2027).\n" +
+                    "- **Balayage d'article** : la liste de l'écran d'origine (Favoris, Recherche, " +
+                    "Doublons) vit avec l'entrée de navigation — elle survit à un détour et ne " +
+                    "sert plus au prochain article ouvert ailleurs.\n" +
+                    "- **Read later** : l'effacement d'un service utilise l'index des favoris (il " +
+                    "balayait toute la table, HTML compris) ; le marquage de masse et les listes " +
+                    "envoyées en `IN (…)` sont découpés, et les requêtes d'un dossier passent par " +
+                    "une sous-requête (plus de limite à ~1 000 flux).\n" +
+                    "- Les **règles** posent leurs favoris en un lot (une écriture par paquet, une " +
+                    "poussée) au lieu d'un aller-retour par article.\n" +
+                    "- Un **article supprimé** pendant qu'on était ailleurs ramène à la liste au " +
+                    "lieu de laisser un écran blanc ; le drapeau « doigt sur le lecteur » est " +
+                    "remis à zéro quand le corps de l'article est remplacé.\n" +
+                    "- Les crochets « Recherche » ouverts depuis un menu annulent la recherche en " +
+                    "vol ; le compte des dossiers importés en OPML ne compte plus les dossiers " +
+                    "réutilisés.\n" +
+                    "- Divers : réponses OAuth fermées et **lues sous plafond**, état de sécurité " +
+                    "OAuth propre à chaque service, frontière d'autorité sur le retour OAuth, " +
+                    "lien OAuth non rejoué après une mort de processus, cache d'identifiant borné, " +
+                    "échappement HTML complet, clés stables dans les listes du journal et des " +
+                    "doublons, statut HTTP testé avant lecture du corps, recherche qui ne garde " +
+                    "plus de requête périmée, œil et recherche ne se marchent plus dessus, un " +
+                    "compte supprimé n'envoie plus ses actions en attente au compte jumeau, plus " +
+                    "d'adresse de flux dans les journaux système.",
+                time = "00:47"
+            ),
+        )
+    ),
+    ChangelogEntry(
         "1.43",
         listOf(
             ChangelogItem(

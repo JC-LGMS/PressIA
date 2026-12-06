@@ -31,19 +31,42 @@ object OAuth {
      * Jeton anti-CSRF du flux OAuth (`state`) : généré au départ, vérifié au retour.
      * En mémoire seulement : un retour arrivant après la mort du processus ne peut de toute
      * façon pas aboutir, et un état inconnu est refusé.
+     *
+     * **Un état par service** : un seul état global était écrasé par le second flux OAuth
+     * ouvert — le retour du premier était alors refusé (« état de sécurité absent ou
+     * différent ») et l'utilisateur devait recommencer sa connexion.
      */
     @Volatile private var pendingState: String? = null
+    @Volatile private var pendingStateInoreader: String? = null
 
     fun newState(): String = java.util.UUID.randomUUID().toString().replace("-", "")
 
     /** Mémorise un nouvel état pour l'URL d'authentification qui suit. */
     fun beginState(): String = newState().also { pendingState = it }
 
+    /** Mémorise un nouvel état pour le flux Inoreader. */
+    fun beginStateInoreader(): String = newState().also { pendingStateInoreader = it }
+
     /** L'état renvoyé par le fournisseur est-il celui qu'on a émis ? */
     fun checkState(state: String?): Boolean {
         val expected = pendingState ?: return false
         return state != null && state == expected
     }
+
+    /** L'état renvoyé par Inoreader est-il celui qu'on a émis ? */
+    fun checkStateInoreader(state: String?): Boolean {
+        val expected = pendingStateInoreader ?: return false
+        return state != null && state == expected
+    }
+
+    /**
+     * L'état renvoyé est-il celui qu'on a émis, pour le service visé ?
+     *
+     * Un état par service (voir `pendingState`) : les deux flux OAuth peuvent se chevaucher,
+     * et un état global était écrasé par le second — le retour du premier était alors refusé.
+     */
+    fun checkStateFor(service: String, state: String?): Boolean =
+        if (service == "inoreader") checkStateInoreader(state) else checkState(state)
 
     /**
      * Service visé par un retour `pressia://oauth…`, ou null si le chemin n'en désigne aucun.
@@ -69,7 +92,7 @@ object OAuth {
     fun inoreaderAuthUrl(
         appId: String,
         redirect: String = BuildConfig.INOREADER_REDIRECT_URI,
-        state: String = beginState()
+        state: String = beginStateInoreader()
     ): String =
         "https://www.inoreader.com/oauth2/auth?client_id=${enc(appId)}" +
             "&redirect_uri=${enc(redirect)}&response_type=code&scope=read+write&state=${enc(state)}"
@@ -80,6 +103,12 @@ object OAuth {
     /** Parse `pressia://oauth/xxx?code=…` ou `…?error=access_denied`. Retourne null si ce n'est pas un retour OAuth. */
     fun parseRedirect(url: String, redirectBase: String): RedirectResult? {
         if (!url.startsWith(redirectBase)) return null
+        // Frontière d'autorité : le préfixe doit être **suivi** de `/`, `?`, `#` ou de la fin.
+        // Un simple `startsWith` acceptait `pressia://oauthxyz` pour la base `pressia://oauth`.
+        // Sans conséquence en pratique (le `state` UUID reste exigé), mais une vérification de
+        // préfixe n'est pas une vérification d'autorité.
+        val next = url.getOrNull(redirectBase.length)
+        if (next != null && next != '/' && next != '?' && next != '#') return null
         return try {
             val query = java.net.URI(url).rawQuery.orEmpty()
             val params = query.split("&").mapNotNull {
@@ -103,11 +132,33 @@ object OAuth {
                     .add("code", code).add("client_id", clientId).add("client_secret", secret)
                     .add("redirect_uri", redirect).add("grant_type", "authorization_code").build()
                 val req = okhttp3.Request.Builder().url("https://feedly.com/v3/auth/token").post(body).build()
-                val resp = http.newCall(req).execute()
-                val txt = resp.body?.string().orEmpty()
-                Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(txt)?.groupValues?.getOrNull(1)
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        android.util.Log.w("PressIA", "Feedly échange refusé : HTTP ${resp.code}")
+                        return@use null
+                    }
+                    val txt = tokenBody(resp)
+                    Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(txt)?.groupValues?.getOrNull(1)
+                }
             } catch (_: Exception) { null }
         }
+
+    /**
+     * Plafond de lecture d'une réponse d'échange de jeton : le corps est un JSON minuscule.
+     * Sans plafond, une réponse Redirect (ou un service malveillant) ferait monter la chaîne
+     * en mémoire sans borne.
+     */
+    private const val MAX_TOKEN_BODY = 64 * 1024
+
+    /**
+     * Corps d'une réponse d'échange de jeton, **lu sous plafond** : `body.string()` lit tout
+     * avant qu'on ne tronque, ce qui ne bornait rien. Un dépassement vaut corps vide (aucun
+     * jeton) — une réponse de cette taille n'en porte pas.
+     */
+    private fun tokenBody(resp: okhttp3.Response): String {
+        val stream = resp.body?.byteStream() ?: return ""
+        return com.pressia.data.readCapped(stream, MAX_TOKEN_BODY)?.toString(Charsets.UTF_8).orEmpty()
+    }
 
     /**
      * Jeton OAuth d'un service : le jeton d'accès (cour) et le jeton de renouvellement
@@ -133,9 +184,14 @@ object OAuth {
                 .add("code", code).add("client_id", appId).add("client_secret", appKey)
                 .add("redirect_uri", redirect).add("grant_type", "authorization_code").build()
             val req = okhttp3.Request.Builder().url("https://www.inoreader.com/oauth2/token").post(body).build()
-            val resp = http.newCall(req).execute()
-            val txt = resp.body?.string().orEmpty()
-            parseTokens(txt)
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    android.util.Log.w("PressIA", "Inoreader échange refusé : HTTP ${resp.code}")
+                    return@use null
+                }
+                val txt = tokenBody(resp)
+                parseTokens(txt)
+            }
         } catch (_: Exception) { null }
     }
 
@@ -155,9 +211,14 @@ object OAuth {
                 .add("grant_type", "refresh_token").add("refresh_token", refreshToken)
                 .add("client_id", appId).add("client_secret", appKey).build()
             val req = okhttp3.Request.Builder().url("https://www.inoreader.com/oauth2/token").post(body).build()
-            val resp = http.newCall(req).execute()
-            val txt = resp.body?.string().orEmpty()
-            parseTokens(txt)?.let { if (it.refresh.isBlank()) it.copy(refresh = refreshToken) else it }
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    android.util.Log.w("PressIA", "Inoreader renouvellement refusé : HTTP ${resp.code}")
+                    return@use null
+                }
+                val txt = tokenBody(resp)
+                parseTokens(txt)?.let { if (it.refresh.isBlank()) it.copy(refresh = refreshToken) else it }
+            }
         } catch (_: Exception) { null }
     }
 
@@ -199,15 +260,20 @@ object OAuth {
                     .add("code_verifier", verifier)
                     .add("redirect_uri", redirect).add("grant_type", "authorization_code").build()
                 val req = okhttp3.Request.Builder().url("https://feedly.com/v3/auth/token").post(body).build()
-                val resp = http.newCall(req).execute()
-                val txt = resp.body?.string().orEmpty()
-                val token = Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(txt)?.groupValues?.getOrNull(1)
-                if (token.isNullOrBlank()) {
-                    // Jamais le corps : si c'est un jeton mais que la forme n'est pas reconnue,
-                    // il partait tel quel dans logcat (`txt.take(200)`).
-                    android.util.Log.w("PressIA", "Feedly échange PKCE sans jeton : HTTP ${resp.code}")
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        android.util.Log.w("PressIA", "Feedly échange PKCE refusé : HTTP ${resp.code}")
+                        return@use null
+                    }
+                    val txt = tokenBody(resp)
+                    val token = Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(txt)?.groupValues?.getOrNull(1)
+                    if (token.isNullOrBlank()) {
+                        // Jamais le corps : si c'est un jeton mais que la forme n'est pas reconnue,
+                        // il partait tel quel dans logcat (`txt.take(200)`).
+                        android.util.Log.w("PressIA", "Feedly échange PKCE sans jeton")
+                    }
+                    token?.takeIf { it.isNotBlank() }
                 }
-                token?.takeIf { it.isNotBlank() }
             } catch (e: Exception) {
                 android.util.Log.w("PressIA", "Feedly échange PKCE impossible : ${e.javaClass.simpleName}")
                 null

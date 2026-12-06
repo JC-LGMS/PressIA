@@ -7,9 +7,9 @@ import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.CategoryEntity
 import com.pressia.data.local.SubscriptionEntity
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -63,6 +63,17 @@ private const val TAG_BATCH = 100
 private const val MARK_ALL_PAGE = 200
 
 /**
+ * Plafond d'identifiants énumérés pour un « tout marquer lu ».
+ *
+ * L'énumération garde en mémoire **tous** les identifiants trouvés (ils partent en paquets de
+ * [MARKER_CHUNK]) : sans plafond, un compte très chargé accumulait des dizaines de milliers
+ * d'identifiants et autant d'appels `POST /v3/markers`. Au-delà, les non-lus les plus anciens
+ * restent non lus côté serveur — la réconciliation suivante les rouvre localement, donc le
+ * marquage massif n'est jamais « faux », seulement partiel.
+ */
+private const val MARK_ALL_MAX_IDS = 100_000
+
+/**
  * Charge utile d'un « tout marquer lu » Feedly : des marqueurs **par identifiant d'article**,
  * groupés par paquets de [MARKER_CHUNK]. Feedly accepte `type":"feeds"` — et `"categories"` —
  * puis les ignore : seul `type":"entries"` marque réellement les articles (voir
@@ -74,6 +85,14 @@ fun feedlyMarkAllMarkers(unreadIds: Collection<String>): List<FeedlyMarkers> =
 /** Flux global d'un compte Feedly (vue « Tous les articles ») : null si l'identifiant est inconnu. */
 fun feedlyGlobalStream(userId: String): String? =
     userId.takeIf { it.isNotBlank() }?.let { "user/$it/category/global.all" }
+
+/**
+ * Identifiant de flux prêt pour le **chemin** d'une URL (`stream/contents/…`) : `?` et `#` y
+ * terminent le chemin et doivent être échappés. Les barres et les deux-points restent bruts
+ * (Inoreader accepte cette forme, vérifié en direct). Pure, testée.
+ */
+internal fun escapedStreamPath(stream: String): String =
+    stream.replace("?", "%3F").replace("#", "%23")
 
 /**
  * Provider Feedly Cloud (OAuth2, endpoints gratuits v3).
@@ -105,7 +124,14 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
         if (key.isBlank()) return ""
         userIds[key]?.let { return it }
         val id = runCatching { api.profile(auth(token)).id?.takeIf { it.isNotBlank() } }.getOrNull()
-        if (id != null) userIds[key] = id
+        if (id != null) {
+            // La clé est le **jeton**, qui change à chaque renouvellement (~1×/h chez
+            // l'agrégateur) : sans borne, la map garderait une entrée morte par session pour la
+            // vie du processus. Même remède que `renewedTokens` (PressRepository) : on vide
+            // au-delà d'un seuil large, un appel profil étant négligeable.
+            if (userIds.size > 32) userIds.clear()
+            userIds[key] = id
+        }
         return id.orEmpty()
     }
 
@@ -237,10 +263,12 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
      * anciens non lus côté serveur, rouverts par la réconciliation suivante.
      */
     private suspend fun markStreamRead(token: String?, streamId: String) {
-        val ids = unreadIdsOfStream(token, streamId, Int.MAX_VALUE)
+        val ids = unreadIdsOfStream(token, streamId, MARK_ALL_MAX_IDS)
         if (ids.isEmpty()) return
         val payloads = feedlyMarkAllMarkers(ids)
-        android.util.Log.d("PressIA", "feedly tout lu : ${ids.size} non-lus sur $streamId (${payloads.size} appels)")
+        // L'identifiant du flux (une URL) ne part pas dans le journal : une adresse privée y
+        // laisserait son jeton, lisible par toute application qui lit logcat.
+        android.util.Log.d("PressIA", "feedly tout lu : ${ids.size} non-lus (${payloads.size} appels)")
         payloads.forEach { api.markers(auth(token), it) }
     }
     /**
@@ -371,12 +399,16 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
         var cont: String? = null
         var complete = false
         var stagnant = 0
+        var pages = 0
         // Borne basse = fenêtre d'auto-lecture du service (31 j), **pas** 30 : un non-lu local
         // de 30 à 31 jours reste « fermable » (voir `closableUnread`) et doit donc figurer dans
         // l'ensemble distant, sinon il serait passé en lu à tort. Un serveur qui ignore le
         // paramètre garde l'ancien comportement.
         val newerThan = System.currentTimeMillis() - FEEDLY_AUTO_READ_AGE_MS
-        while (ids.size < maxIds) {
+        // Plafond de pages : une énumération sans fin garderait tous les identifiants en
+        // mémoire et enverrait autant de paquets de marqueurs. Au-delà, l'énumération est
+        // partielle (`complete` reste faux) et l'on ne ferme pas d'articles dessus.
+        while (ids.size < maxIds && pages++ < LATER_MAX_PAGES) {
             val before = ids.size
             val page = api.streamIds(
                 auth(token), streamId, count = FEEDLY_PAGE_MAX,
@@ -487,8 +519,14 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
      * chemin Retrofit est déclaré `encoded = true` : la valeur brute part telle quelle, et
      * Inoreader l'accepte (vérifié en direct). FreshRSS, lui, découpe le chemin sur les barres :
      * son fournisseur encode donc lui-même (voir [FreshRssProvider.streamPath]).
+     *
+     * `?` et `#` sont échappés : ce sont les deux caractères qui **terminent le chemin** dans une
+     * URL, même avec `encoded = true`. Un flux dont l'adresse en porte (`feed/https://news.
+     * google.com/rss?hl=fr`, WordPress `?feed=…`) était tronqué à la requête et ne remontait
+     * jamais ses articles. Les autres appels passent l'identifiant en champ de formulaire, où il
+     * est encodé normalement : eux ne voient pas `streamPath`.
      */
-    protected open fun streamPath(stream: String): String = stream
+    protected open fun streamPath(stream: String): String = escapedStreamPath(stream)
 
     /**
      * En-têtes d'authentification d'un compte Inoreader.
@@ -673,25 +711,40 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
 
     private suspend fun markStreamRead(token: String?, stream: String) {
         val ids = unreadIdsOf(token, stream)
-        android.util.Log.d("PressIA", "inoreader tout lu : ${ids.size} non-lus sur $stream")
+        // Pas d'identifiant de flux dans le journal (URL, jeton possible) : le nombre suffit.
+        android.util.Log.d("PressIA", "inoreader tout lu : ${ids.size} non-lus")
         tag(token, ids, READ_STATE, null)
     }
-    /** IDs non lus d'un flux, pagination suivie jusqu'à épuisement (aucun plafond). */
+    /**
+     * IDs non lus d'un flux, pagination suivie jusqu'à épuisement.
+     *
+     * Les mêmes garde-fous que [unreadIds] : un serveur cyclique (FreshRSS auto-hébergé) qui
+     * rejoue une continuation différente à chaque page ferait boucler ici à l'infini, et la
+     * liste — non bornée — grossirait sans fin. Le plafond de pages borne le coût.
+     */
     private suspend fun unreadIdsOf(token: String?, stream: String): List<String> {
-        val ids = ArrayList<String>()
+        val ids = LinkedHashSet<String>()
         val seen = HashSet<String>()
         var cont: String? = null
-        do {
+        var stagnant = 0
+        var pages = 0
+        while (pages++ < LATER_MAX_PAGES) {
+            val before = ids.size
             val page = call(token) { h ->
                 apiFor(token).itemsIds(h, stream, n = MARK_ALL_PAGE, cont = cont, xt = READ_STATE)
             }
-            ids += page.itemRefs.map { it.id }
+            if (page.itemRefs.isEmpty()) break
+            page.itemRefs.mapTo(ids) { it.id }
+            // Pages sans rien de neuf (recouvrement, serveur cyclique) : on sort au lieu de
+            // boucler.
+            stagnant = if (ids.size == before) stagnant + 1 else 0
             val next = page.continuation
-            // Une continuation déjà vue (serveur cyclique, cas d'un FreshRSS auto-hébergé)
-            // ferait boucler ici pour toujours : on s'arrête.
-            cont = if (next.isNullOrBlank() || !seen.add(next)) null else next
-        } while (cont != null)
-        return ids
+            if (next.isNullOrBlank()) break
+            // Continuation cyclique : on s'arrête (le même garde que dans `unreadIds`).
+            if (!seen.add(next) || stagnant >= 2) break
+            cont = next
+        }
+        return ids.toList()
     }
     /**
      * Tableau « Read later » du compte : c'est l'étiquette `starred` d'Inoreader (son site la
@@ -817,7 +870,8 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
         var cont: String? = null
         var complete = false
         var stagnant = 0
-        while (ids.size < maxIds) {
+        var pages = 0
+        while (ids.size < maxIds && pages++ < LATER_MAX_PAGES) {
             val before = ids.size
             val page = call(token) { h ->
                 apiFor(token).itemsIds(
@@ -908,56 +962,93 @@ class FreshRssProvider : InoreaderProvider() {
     override suspend fun verifyWebSession(tokens: List<String>): WebSession? = null
 }
 
-/** Provider 100 % local : N flux RSS/Atom saisis par l'utilisateur, sans cloud. */
+/**
+ * Provider 100 % local : N flux RSS/Atom saisis par l'utilisateur, sans cloud.
+ *
+ * Les flux et les rappels sont des **paramètres de l'appel** (`LocalFeeds`), pas des champs
+ * mutables : le fournisseur est un singleton, et deux passes qui se chevauchent (passe de
+ * fond + ajout d'un flux local) écrasaient le compteur de bandeau de la première.
+ */
 class LocalProvider : FeedProvider {
     override val id = "local"
-    var feeds: List<SubscriptionEntity> = emptyList() // injecté depuis Room
-    /**
-     * Appelé à chaque flux terminé (libellé, rang, total) : le bandeau de synchro nomme le
-     * flux en cours. Les flux partent 8 en parallèle, l'ordre d'arrivée varie.
-     */
-    var onFeed: ((label: String, done: Int, total: Int) -> Unit)? = null
-    /**
-     * Appelé à chaque flux en échec (identifiant, libellé, cause) : le journal de synchronisation
-     * y trouve le flux précis et son pourquoi. Suspend : le dépôt y écrit DataStore.
-     */
-    var onError: (suspend (feedId: String, label: String, error: String) -> Unit)? = null
     override suspend fun categories(token: String?) = emptyList<CategoryEntity>()
-    override suspend fun subscriptions(token: String?) = feeds
-    override suspend fun stream(token: String?, feedId: String?, categoryId: String?, max: Int, continuation: String?, newerThanMs: Long?): StreamPage {
-        val targets = if (feedId != null) feeds.filter { it.id == feedId } else feeds
+    override suspend fun subscriptions(token: String?) = emptyList<SubscriptionEntity>()
+    override suspend fun stream(token: String?, feedId: String?, categoryId: String?, max: Int, continuation: String?, newerThanMs: Long?): StreamPage =
+        StreamPage(emptyList())
+
+    /**
+     * Flux locaux à interroger et rappels de la passe.
+     *
+     * @param feeds flux à interroger (déjà filtrés sur le fournisseur « local »)
+     * @param onFeed appelé à chaque flux terminé (libellé, rang, total)
+     * @param onError appelé à chaque flux en échec (identifiant, libellé, cause)
+     */
+    data class LocalFeeds(
+        val feeds: List<SubscriptionEntity> = emptyList(),
+        val onFeed: ((label: String, done: Int, total: Int) -> Unit)? = null,
+        val onError: (suspend (feedId: String, label: String, error: String) -> Unit)? = null
+    )
+
+    /**
+     * Articles des flux locaux, **flux par flux** : chaque flux est écrit dès qu'il est reçu.
+     *
+     * Le plafond est **par flux** (`fetch(max)`) : un `take(max)` global triait tous les flux
+     * ensemble et laissait de côté les articles des flux les moins bavards.
+     *
+     * Les lots partent **dès qu'un flux est prêt** (`channelFlow`, un par flux), pas après les
+     * avoir tous attendus : un parc de flux locaux rendait sinon des dizaines de milliers
+     * d'articles (des centaines de Mo de HTML) à la fois, jusqu'à l'`OutOfMemoryError` sur un
+     * flux hostile. Le dépôt écrit chaque lot au fil de l'eau.
+     */
+    fun streamFlow(local: LocalFeeds, feedId: String?, max: Int): Flow<LocalBatch> = channelFlow {
+        val targets = if (feedId != null) local.feeds.filter { it.id == feedId } else local.feeds
         // En parallèle (8 flux à la fois) : en séquentiel, un seul flux lent (timeout 15 s)
-        // retardait tous les autres. Le tri final rend l'ordre d'arrivée indifférent.
+        // retardait tous les autres. L'ordre d'arrivée n'importe pas, la base trie.
         // Aucun plafond sur le nombre de flux : un compte sans cloud peut en avoir autant que
         // voulu, le parallélisme borné suffit à tenir le rythme (un `take(30)` en laissait
         // silencieusement une partie sans articles).
         val permits = Semaphore(8)
         val done = java.util.concurrent.atomic.AtomicInteger(0)
-        val results = coroutineScope {
-            targets.map { f ->
-                async {
-                    permits.withPermit {
-                        val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max)
-                        // Un flux qui échoue ne doit pas disparaître dans le silence : c'est
-                        // ainsi qu'une URL enregistrée avec un caractère parasite restait invisible.
-                        if (res.error != null) {
-                            android.util.Log.w("PressIA", "flux local ${f.id} : ${res.error}")
-                            onError?.invoke(f.id, f.title.ifBlank { f.id }, res.error!!)
-                        }
-                        onFeed?.invoke(f.title.ifBlank { f.id }, done.incrementAndGet(), targets.size)
-                        res
+        targets.forEach { f ->
+            launch {
+                permits.withPermit {
+                    val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max)
+                    // Un flux qui échoue ne doit pas disparaître dans le silence : c'est
+                    // ainsi qu'une URL enregistrée avec un caractère parasite restait invisible.
+                    // L'adresse ne part pas dans le journal (jeton possible) : le journal des
+                    // synchronisations, lui, garde l'identifiant pour l'écran d'état du flux.
+                    val err = res.error
+                    if (err != null) {
+                        // Le détail (qui peut citer l'adresse) va au journal des synchronisations,
+                        // avec l'identifiant du flux ; logcat reste générique.
+                        android.util.Log.w("PressIA", "flux local en échec")
+                        local.onError?.invoke(f.id, f.title.ifBlank { f.id }, err)
                     }
+                    local.onFeed?.invoke(f.title.ifBlank { f.id }, done.incrementAndGet(), targets.size)
+                    // Le titre du flux part **avant** ses articles : c'est lui qui remplace
+                    // l'URL dans la provenance figée des articles à l'enregistrement.
+                    res.title?.takeIf { it.isNotBlank() }?.let {
+                        send(LocalBatch(emptyList(), mapOf(res.feedId to it)))
+                    }
+                    if (res.articles.isNotEmpty()) send(LocalBatch(res.articles, emptyMap()))
                 }
-            }.awaitAll()
+            }
         }
-        val all = results.flatMap { it.articles }
-        // Nom du flux (chaîne YouTube, site…) : il remplace l'URL dans les listes.
-        val titles = results.mapNotNull { r -> r.title?.takeIf { it.isNotBlank() }?.let { r.feedId to it } }.toMap()
-        // Plafond **par flux** seulement (`fetch(max)`) : un `take(max)` global ici triait tous
-        // les flux ensemble et laissait de côté les articles des flux les moins bavards.
-        return StreamPage(all.sortedByDescending { it.published }, feedTitles = titles)
     }
+
     override suspend fun markRead(token: String?, articleIds: List<String>) {}
     override suspend fun markUnread(token: String?, articleIds: List<String>) {}
     override suspend fun markAllRead(token: String?, feedIds: List<String>) {}
 }
+
+/**
+ * Lot d'articles de flux locaux : des articles et les titres de flux annoncés avec eux.
+ *
+ * Le découpage en lots est ce qui borne la mémoire : le dépôt écrit chaque lot dès qu'il
+ * arrive, au lieu d'attendre la liste complète (qui pouvait valoir des centaines de mégaoctets
+ * de HTML).
+ */
+data class LocalBatch(
+    val articles: List<ArticleEntity>,
+    val feedTitles: Map<String, String> = emptyMap()
+)

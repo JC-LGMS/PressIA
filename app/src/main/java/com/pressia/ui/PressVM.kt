@@ -170,6 +170,15 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         private set
     var searchLoading by mutableStateOf(false)
         private set
+    /**
+     * Numéro de la recherche en cours : chaque `launchSearch` en prend un nouveau.
+     *
+     * L'annulation d'une coroutine est **coopérative** : le `finally` de la recherche annulée
+     * peut s'exécuter après que la nouvelle a posé son drapeau — le spinner s'éteignait alors
+     * pendant la recherche, et la garde de `loadMoreSearch` (qui s'appuie sur ce drapeau)
+     * cessait de protéger, faisant perdre une page de résultats. Le numéro départage les deux.
+     */
+    private var searchGeneration = 0
     /** Dernière page atteinte (une page incomplète veut dire « fin des résultats »). */
     var searchDone by mutableStateOf(false)
         private set
@@ -199,7 +208,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     private var articleNeighbours: List<String>? = null
     fun openArticleWith(neighbours: List<String>) { articleNeighbours = neighbours }
-    fun takeArticleNeighbours(): List<String>? = articleNeighbours.also { articleNeighbours = null }
+    fun takeArticleNeighbours(): List<String>? = articleNeighbours
+    /** Oublie les voisins préparés (consommés par une entrée de pile, voir `MainActivity`). */
+    fun clearArticleNeighbours() { articleNeighbours = null }
     var categories by mutableStateOf<List<CategoryEntity>>(emptyList())
     /** Dossiers affichés (un par dossier, ou fusionnés entre comptes selon [mergeFolders]). */
     var folders by mutableStateOf<List<PressRepository.Folder>>(emptyList())
@@ -288,7 +299,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Comptes externes connectés (plusieurs comptes par service possibles). */
     var accounts by mutableStateOf<List<com.pressia.data.CloudAccount>>(emptyList())
 
-    /** Journal de synchronisation des 7 derniers jours, relu à l'ouverture de l'écran Journal. */
+    /** Journal de synchronisation des 48 dernières heures, relu à l'ouverture de l'écran Journal. */
     var syncLog by mutableStateOf<List<com.pressia.data.SyncLogEvent>>(emptyList())
         private set
 
@@ -444,6 +455,15 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * (NullPointerException dans `setUnreadOnly`).
      */
     var unreadOnly by mutableStateOf(true)
+
+    /**
+     * Relecture du filtre « non-lus seuls » en cours (`refreshUnreadOnly`).
+     *
+     * Elle part en arrière-plan et peut revenir **après** que l'utilisateur a changé le
+     * filtre lui-même (l'œil) : elle annulait alors son choix, et l'œil rebasculait sans
+     * qu'aucun geste de sa parte. `setUnreadOnly` l'annule avant d'écrire.
+     */
+    private var unreadOnlyJob: Job? = null
 
     /** Vrai une fois le premier remplissage terminé : avant, vide = « pas encore chargé ». */
     var loaded by mutableStateOf(false)
@@ -613,19 +633,32 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         else -> "all"
     }
 
-    /** Recharge le filtre du périmètre courant (démarrage, changement de flux, import). */
-    fun refreshUnreadOnly() = viewModelScope.launch {
-        val data = prefs.data.first()
-        val key = unreadScopeKey(scope)
-        val per: Boolean? = runCatching {
-            val o = org.json.JSONObject(data[Prefs.UNREAD_ONLY_BY_FEED].orEmpty())
-            if (o.has(key)) o.optBoolean(key) else null
-        }.getOrNull()
-        unreadOnly = per ?: true
+    /**
+     * Recharge le filtre du périmètre courant (démarrage, changement de flux, import).
+     *
+     * La relecture est **annulable** : elle part en arrière-plan et peut revenir après que
+     * l'utilisateur a changé le filtre lui-même (l'œil) — elle annulait alors son choix,
+     * sans qu'aucun geste de sa parte. `unreadOnlyJob` permet à `setUnreadOnly` de la
+     * suspendre.
+     */
+    fun refreshUnreadOnly() {
+        val job = viewModelScope.launch {
+            val data = prefs.data.first()
+            val key = unreadScopeKey(scope)
+            val per: Boolean? = runCatching {
+                val o = org.json.JSONObject(data[Prefs.UNREAD_ONLY_BY_FEED].orEmpty())
+                if (o.has(key)) o.optBoolean(key) else null
+            }.getOrNull()
+            unreadOnly = per ?: true
+        }
+        unreadOnlyJob = job
     }
 
     /** Pose le filtre du périmètre courant (œil), sans toucher aux autres flux. */
     fun setUnreadOnly(next: Boolean) = viewModelScope.launch {
+        // Une relecture en vol (démarrage, changement de flux) écraserait le choix de
+        // l'utilisateur : elle est annulée avant l'écriture.
+        unreadOnlyJob?.cancel()
         // Même « collant » que le flux principal : réactiver le filtre oublie les lus.
         if (next) clearKept()
         resetStreamPages()
@@ -954,7 +987,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // coup, et le dossier créé (ou déplacé) reviendrait en arrière.
         val id = repo.withSyncLock { repo.createFolder(label, provider) }
         refreshNow()
-        onCreated(folders.firstOrNull { it.id == id })
+        // Un dossier dont le nom fusionne avec un homonyme d'un autre compte n'a plus son
+        // identifiant pour identifiant affiché (`merged:…`) : on le retrouve par ses composantes.
+        onCreated(id?.let { real -> folders.firstOrNull { it.id == real || real in it.ids } })
     }
 
     fun renameFolder(folder: PressRepository.Folder, label: String, onDone: (Boolean) -> Unit = {}) = viewModelScope.launch {
@@ -1440,12 +1475,21 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * remplace donc pas par celle du flux courant.
      */
     fun prepareSearch(s: Scope) {
+        // Une recherche encore en vol écrirait ses résultats après le vidage ci-dessous : elle
+        // est annulée, et sa génération périmée au cas où elle ne verrait pas l'annulation.
+        searchJob?.cancel()
+        searchGeneration++
         searchScopeInit = true
         searchScope = s
         searchResults = emptyList()
         searchTotal = 0
         searchRan = false
         searchDone = false
+        // La requête précédente est effacée : l'écran s'ouvrait sur le texte de la dernière
+        // recherche avec **zéro** résultat (les résultats viennent d'être vidés), et le
+        // clavier ne s'ouvrait pas non plus — l'utilisateur devait repérer et vider le texte
+        // à la main.
+        searchQuery = ""
     }
 
     /**
@@ -1478,7 +1522,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Vraie nouvelle recherche : l'annulation du marquage précédent ne porte plus sur ces
         // résultats (la bascule de l'œil, elle, la conserve : voir `showOnlyUnread`).
         if (undoOffer?.origin == "search") dismissUndo()
-        launchSearch { runSearchNow(bumpEpoch = true) }
+        launchSearch { mine -> runSearchNow(mine, bumpEpoch = true) }
     }
 
     /**
@@ -1486,12 +1530,14 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * précédente. Sans cela, une requête lente lancée avant une autre pouvait écrire ses
      * résultats après elle : le texte affiché ne correspondait plus à la liste.
      */
-    private fun launchSearch(block: suspend () -> Unit) {
+    private fun launchSearch(block: suspend (Int) -> Unit) {
         searchJob?.cancel()
-        searchJob = viewModelScope.launch { block() }
+        searchGeneration++
+        val mine = searchGeneration
+        searchJob = viewModelScope.launch { block(mine) }
     }
 
-    private suspend fun runSearchNow(bumpEpoch: Boolean = true) {
+    private suspend fun runSearchNow(mine: Int, bumpEpoch: Boolean = true) {
         val q = searchQuery.trim()
         // Deux caractères au minimum : une lettre seule ramenait la moitié de la bibliothèque.
         // Sortir sans rien vider laissait les résultats de la requête précédente affichés sous
@@ -1519,6 +1565,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                 q, searchScope.feedId, searchScope.categoryId, searchWithBody,
                 unreadOnly = searchUnreadOnly, limit = limit, offset = 0
             )
+            // Une recherche plus récente a pris la place : celle-ci est périmée, ses résultats
+            // ne doivent pas écraser ceux de la nouvelle.
+            if (mine != searchGeneration) return
             searchResults = rows
             searchDone = rows.size < limit
             searchRan = true
@@ -1526,7 +1575,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             // la position, l'utilisateur n'a pas relancé de recherche.
             if (bumpEpoch) searchEpoch++
         } finally {
-            searchLoading = false
+            // Seul le drapeau de la recherche **courante** s'éteint : celui d'une recherche
+            // annulée ne doit pas masquer le spinner de la suivante.
+            if (mine == searchGeneration) searchLoading = false
         }
     }
 
@@ -1536,7 +1587,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         searchUnreadOnly = on
         // Même recherche, autre filtre : l'annulation d'un marquage sur ces résultats reste
         // visible (les articles marqués lus sortent de la liste, c'est elle qui les ramène).
-        if (searchRan) launchSearch { runSearchNow(bumpEpoch = true) }
+        if (searchRan) launchSearch { mine -> runSearchNow(mine, bumpEpoch = true) }
     }
 
     /** Croix du champ de recherche : vide la requête (et les résultats qui allaient avec). */
@@ -1611,13 +1662,16 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         if (searchLoading || searchDone || !searchRan) return
         val q = searchQuery.trim()
         if (q.length < 2) return
-        launchSearch {
+        launchSearch { mine ->
             searchLoading = true
             try {
                 val rows = repo.search(
                     q, searchScope.feedId, searchScope.categoryId, searchWithBody,
                     unreadOnly = searchUnreadOnly, limit = SEARCH_PAGE, offset = searchResults.size
                 )
+                // Une recherche plus récente a pris la place : cette page est périmée, elle ne
+                // doit pas s'ajouter aux résultats de la nouvelle.
+                if (mine != searchGeneration) return@launchSearch
                 // Une synchronisation peut insérer un résultat en tête entre deux pages : l'offset
                 // décale alors la tranche et répète une ligne déjà chargée. Le dédoublonnage évite
                 // une clé en double dans la LazyColumn (plantage) ; un résultat sauté revient à la
@@ -1626,7 +1680,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                 searchResults = searchResults + rows.filter { it.id !in known }
                 searchDone = rows.size < SEARCH_PAGE
             } finally {
-                searchLoading = false
+                // Seul le drapeau de la recherche **courante** s'éteint (voir `searchGeneration`).
+                if (mine == searchGeneration) searchLoading = false
             }
         }
     }
@@ -1636,7 +1691,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * portent leur propre état, sans cette relecture elles garderaient l'ancien.
      */
     private fun reloadSearch() {
-        if (searchRan) launchSearch { runSearchNow(bumpEpoch = false) }
+        if (searchRan) launchSearch { mine -> runSearchNow(mine, bumpEpoch = false) }
     }
 
     /**

@@ -115,13 +115,21 @@ fun SyncJournalTab(vm: PressVM) {
                     contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 32.dp)
                 ) {
                     var lastDay: LocalDate? = null
+                    // Clés stables ET uniques : sans elles, Compose appariait par position, et un
+                    // changement de filtre posait l'en-tête d'un jour sur les lignes d'un autre.
+                    // Le compteur d'occurrences évite une clé en double (deux lignes identiques à
+                    // la même milliseconde), qui ferait planter la LazyColumn.
+                    val seen = HashMap<String, Int>()
                     entries.forEach { e ->
                         val day = Instant.ofEpochMilli(e.at).atZone(ZoneId.systemDefault()).toLocalDate()
                         if (day != lastDay) {
                             lastDay = day
-                            item { DayHeader(day) }
+                            item(key = "day-${day.toEpochDay()}") { DayHeader(day) }
                         }
-                        item { JournalRow(e, query, ctx) }
+                        val base = "${e.at}-${e.kind}-${e.who}"
+                        val n = (seen[base] ?: 0) + 1
+                        seen[base] = n
+                        item(key = "ev-$base-$n") { JournalRow(e, query, ctx) }
                     }
                 }
                 // Ascenseur : même gabarit que partout (ScrollBarWidth, à ScrollBarInset du bord).

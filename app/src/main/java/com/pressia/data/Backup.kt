@@ -122,6 +122,11 @@ val NON_EXPORTED_PREFS = setOf(
     Prefs.RECONCILE_MARKS.name, Prefs.RECONCILE_FULL_AT.name,
     Prefs.READLATER_HASHES.name, Prefs.FAVICON_RESOLVED.name,
     Prefs.FAVICONS_AT.name, Prefs.FAVICONS_FEEDS.name, Prefs.LAST_SYNC_AT.name,
+    // Journal de synchronisation : état des 48 dernières heures de **cet** appareil (compte
+    // concerné, cause d'échec, adresses des images non récupérées). Il était documenté
+    // « jamais exporté » mais ne figurait pas ici : il sortait donc dans le fichier de
+    // sauvegarde, section « Options ».
+    Prefs.SYNC_LOG.name,
     // État de cet appareil : une sauvegarde d'un téléphone où la session était morte ne doit
     // pas afficher « Reconnecter » sur un téléphone où elle est valide.
     Prefs.EXPIRED_ACCOUNTS.name,
@@ -511,6 +516,12 @@ suspend fun PressRepository.restaurationJson(
         prefs.set(Prefs.RULES, encodeRules(mergeRules(current, imported)))
         report = report.copy(rules = imported.size)
     }
+    // Journal de synchronisation : état des 48 dernières heures de **l'appareil d'origine**.
+    // Il ne se restaure pas (il n'est plus exporté) — mais un fichier produit par une version
+    // antérieure peut encore le porter : on le vide alors, sinon l'écran « Journal »
+    // afficherait les échecs d'un autre téléphone comme s'ils étaient les nôtres.
+    prefs.set(Prefs.SYNC_LOG, "")
+
     report
 }
 

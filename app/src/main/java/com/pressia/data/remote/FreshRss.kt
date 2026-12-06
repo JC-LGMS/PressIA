@@ -54,6 +54,19 @@ fun freshRssBaseUrl(raw: String): String {
     return if (host.isBlank()) "" else scheme + host
 }
 
+/**
+ * Le serveur est-il en clair (HTTP) ?
+ *
+ * La politique réseau de l'application autorise le trafic en clair globalement (Android ne
+ * sait pas le restreindre par hôte) : un serveur FreshRSS en `http://` reçoit donc le **mot
+ * de passe** et le jeton d'authentification en clair. La connexion le signale à l'utilisateur
+ * (une confirmation est demandée) — c'est le seul endroit où le mot de passe transite.
+ *
+ * Pur, testé.
+ */
+fun freshRssIsCleartext(server: String): Boolean =
+    freshRssBaseUrl(server).startsWith("http://", ignoreCase = true)
+
 /** Jeton stocké d'un compte FreshRSS, à partir du serveur et du jeton d'authentification. */
 fun freshRssToken(baseUrl: String, auth: String): String =
     FRESHRSS_PREFIX + freshRssBaseUrl(baseUrl) + "|" + auth.trim()
