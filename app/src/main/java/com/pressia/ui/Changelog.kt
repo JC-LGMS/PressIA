@@ -61,6 +61,42 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.45",
+        listOf(
+            ChangelogItem(
+                "2026-12-07",
+                "Ajout d'un flux depuis l'URL d'un site, et « Rechercher dans l'application » réparé",
+                "**Ajout d'un flux.** Coller l'adresse d'un site (et non celle de son flux) " +
+                    "cherche désormais les flux que la page annonce, au lieu de répondre « pas un " +
+                    "flux RSS ».\n\n" +
+                    "- La découverte lit les déclarations standard du `<head>` " +
+                    "(`<link rel=\"alternate\" type=\"application/rss+xml\">`, Atom et JSON Feed) ; " +
+                    "les adresses relatives sont résolues contre la page (et son adresse finale " +
+                    "après redirections), les doublons écartés.\n" +
+                    "- Quand la page annonce **plusieurs** flux (articles, commentaires, podcast…), " +
+                    "ils sont proposés à cocher, tous cochés d'emblée : on ajoute celui qu'on veut, " +
+                    "ou plusieurs d'un coup.\n" +
+                    "- Un flux déjà valide est ajouté directement (aucun choix à faire), et une " +
+                    "page sans flux le dit clairement au lieu d'annoncer un ajout vide.\n" +
+                    "- La découverte ne s'applique qu'aux **flux locaux** : Feedly, Inoreader et " +
+                    "FreshRSS résolvent eux-mêmes l'adresse d'un site.\n" +
+                    "- Pas de chemins conventionnels essayés (`/feed`, `/rss.xml`…) : chaque essai " +
+                    "est une requête de plus sur un site qui n'a peut-être pas de flux du tout.\n\n" +
+                    "**Rechercher dans l'application.** La préparation de l'écran Recherche " +
+                    "(`prepareSearch`, ouverture depuis un menu) vide la requête précédente depuis " +
+                    "la 1.44. L'action du menu de sélection écrivait pourtant le texte choisi " +
+                    "**avant** d'appeler cette préparation : il était effacé, et `runSearch` " +
+                    "sortait sans rien lancer — écran Recherche ouvert, champ vide, aucun " +
+                    "résultat.\n\n" +
+                    "Le texte de la sélection s'écrit maintenant après la préparation de la portée, " +
+                    "puis la recherche part. Test instrumenté : appui long sur le corps, " +
+                    "« Rechercher dans l'application », la ligne de résultats apparaît et le champ " +
+                    "porte bien la sélection.",
+                time = "01:14"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.44",
         listOf(
             ChangelogItem(

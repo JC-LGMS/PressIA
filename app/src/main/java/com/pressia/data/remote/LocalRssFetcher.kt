@@ -79,6 +79,33 @@ fun feedUrlKey(url: String): String {
     return (if (tail.isEmpty()) bare else "$bare/$tail").trimEnd('/').lowercase()
 }
 
+/** Un flux proposé par la découverte d'une page : son adresse et le nom qu'elle lui donne. */
+data class DiscoveredFeed(val url: String, val title: String)
+
+/**
+ * Flux annoncés par une page HTML (`<link rel="alternate" type="application/rss+xml">`, et ses
+ * variantes Atom et JSON Feed). C'est la déclaration standard : les navigateurs et les
+ * agrégateurs s'en servent pour proposer le flux d'un site.
+ *
+ * Les adresses relatives sont résolues contre [pageUrl] (et contre `<base href>` s'il y en a un),
+ * puis dédoublonnées par [feedUrlKey] : le même flux déclaré deux fois ne s'affiche qu'une fois.
+ */
+fun discoverFeedsInHtml(html: String, pageUrl: String): List<DiscoveredFeed> {
+    val doc = Jsoup.parse(html, pageUrl)
+    val seen = HashSet<String>()
+    return doc.select("link[href]").mapNotNull { el ->
+        val rel = el.attr("rel").lowercase().split(' ', '\t', '\n')
+        if ("alternate" !in rel) return@mapNotNull null
+        val type = el.attr("type").lowercase()
+        if (!type.contains("rss") && !type.contains("atom") && !type.contains("feed+json")) {
+            return@mapNotNull null
+        }
+        val href = el.absUrl("href").ifBlank { el.attr("href").trim() }
+        if (!isSupportedFeedUrl(href) || !seen.add(feedUrlKey(href))) return@mapNotNull null
+        DiscoveredFeed(href, el.attr("title").trim().ifBlank { href })
+    }
+}
+
 /** Récupère directement un flux RSS/Atom — indépendant de tout cloud (ni Feedly Pro, ni quota). */
 object LocalRssFetcher {
     private val client = OkHttpClient.Builder()
@@ -163,6 +190,47 @@ object LocalRssFetcher {
             if (attempt < 2) delay(1500)
         }
         LocalFeedFetch(feedId, error = error)
+    }
+
+    /**
+     * Flux qu'une adresse peut donner : l'adresse elle-même si c'est déjà un flux, sinon ceux
+     * que la page annonce ([discoverFeedsInHtml]).
+     *
+     * Une page qui n'annonce rien, qui répond une erreur ou qui dépasse le plafond rend une
+     * liste vide : l'appelant le dit, plutôt que d'annoncer un ajout qui ne donnera aucun
+     * article. Pas de chemins conventionnels essayés (`/feed`, `/rss.xml`…) : chaque essai est
+     * une requête de plus sur un site qui n'a peut-être pas de flux du tout.
+     */
+    suspend fun discover(pageUrl: String): List<DiscoveredFeed> = withContext(Dispatchers.IO) {
+        val url = sanitizeFeedUrl(pageUrl)
+        if (url.isEmpty() || !isSupportedFeedUrl(url)) return@withContext emptyList()
+        // Un compte X n'a pas de page de site à explorer : c'est déjà un flux pour PressIA.
+        if (xHandle(url) != null) return@withContext listOf(DiscoveredFeed(url, url))
+        val req = try {
+            Request.Builder().url(url).header("User-Agent", UA).build()
+        } catch (_: IllegalArgumentException) {
+            return@withContext emptyList()
+        }
+        try {
+            client.newCall(req).awaitResponse().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val body = resp.body ?: return@withContext emptyList()
+                if (exceedsCap(body.contentLength(), MAX_FEED_BYTES)) return@withContext emptyList()
+                val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES) ?: return@withContext emptyList()
+                val text = decodeFeed(bytes, body.contentType()?.charset())
+                // Adresse finale après redirections : c'est elle qui résout les liens relatifs,
+                // et c'est elle qu'on enregistre si c'est déjà un flux (moins de détours ensuite).
+                val finalUrl = resp.request.url.toString()
+                val asFeed = parseFeed(text, finalUrl)
+                if (asFeed.title != null) return@withContext listOf(DiscoveredFeed(finalUrl, asFeed.title))
+                discoverFeedsInHtml(text, finalUrl)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.i("PressIA", "découverte du flux : ${e.javaClass.simpleName}")
+            emptyList()
+        }
     }
 
     /** Timeline publique d'un compte X : le relais rend du JSON, pas du RSS (voir [xTimeline]). */

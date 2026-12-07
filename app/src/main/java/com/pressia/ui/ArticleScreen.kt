@@ -830,10 +830,12 @@ fun ArticleScreen(
         SelectionActions(textToolbar, ctx, onClearSelection = { selectionState.clear() }, onSearchInApp = { text ->
             // Recherche locale avec le texte sélectionné, sur le périmètre du flux de l'article
             // (même portée que l'action « Recherche ») et lancée aussitôt.
-            vm.searchQuery = text
+            // **L'ordre compte** : `onSearch` prépare la portée et vide la requête précédente
+            // (ouverture depuis un menu), donc le texte de la sélection s'écrit après.
             article?.let {
                 onSearch(Scope(feedId = it.feedId, label = prettyFeedTitle(feedName ?: it.feedTitle)))
             }
+            vm.searchQuery = text
             vm.runSearch()
         })
     }

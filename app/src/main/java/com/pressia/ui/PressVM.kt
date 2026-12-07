@@ -15,6 +15,8 @@ import com.pressia.data.STREAM_PAGE
 import com.pressia.data.imageFailureNote
 import com.pressia.data.providerBase
 import com.pressia.data.remote.savedByAccount
+import com.pressia.data.remote.DiscoveredFeed
+import com.pressia.data.remote.LocalRssFetcher
 import com.pressia.data.isSyncFresh
 import com.pressia.data.movedFolderOrder
 import com.pressia.data.rateLimitMessage
@@ -909,7 +911,21 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     }
 
     /**
-     * Ajoute un flux et le synchronise une première fois : chez soi ([accountId] nul ou
+     * Flux qu'une adresse peut donner : l'adresse elle-même si c'est déjà un flux, sinon ceux
+     * que la page du site annonce (voir [LocalRssFetcher.discover]).
+     */
+    suspend fun discoverFeeds(url: String): List<DiscoveredFeed> = LocalRssFetcher.discover(url)
+
+    /** Ajoute un flux (voir [addFeeds]). */
+    fun addFeed(
+        url: String,
+        folderId: String? = null,
+        accountId: String? = null,
+        done: (FeedResult) -> Unit = {}
+    ) = addFeeds(listOf(url), folderId, accountId, done)
+
+    /**
+     * Ajoute des flux et les synchronise une première fois : chez soi ([accountId] nul ou
      * « local ») ou chez le compte choisi. [localFeedAdding] couvre toute l'opération
      * (enregistrement + première sync) : le bouton de l'écran Comptes reste désactivé jusque-là,
      * `done` étant appelé dans tous les cas (échec compris).
@@ -919,10 +935,12 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * téléchargement, alors qu'il peut durer (flux de plusieurs centaines d'articles).
      *
      * Le retour dit ce qui s'est **vraiment** passé : un flux ajouté mais resté vide (URL
-     * fausse, serveur injoignable) n'est plus présenté comme une synchronisation réussie.
+     * fausse, serveur injoignable) n'est plus présenté comme une synchronisation réussie. La
+     * découverte peut proposer plusieurs flux d'un même site : ils s'ajoutent à la suite et
+     * leurs messages sont joints.
      */
-    fun addFeed(
-        url: String,
+    fun addFeeds(
+        urls: List<String>,
         folderId: String? = null,
         accountId: String? = null,
         done: (FeedResult) -> Unit = {}
@@ -932,47 +950,49 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             return@launch
         }
         localFeedAdding = true
-        var result = FeedResult(false, "Flux non ajouté.")
+        var added = false
+        val messages = mutableListOf<String>()
         try {
-            // Sous le verrou : même raison que pour le retrait (les abonnements d'un compte sont
-            // remplacés en bloc à chaque passe).
-            when (val added = repo.withSyncLock { repo.addFeed(url, folderId, accountId) }) {
-                FeedAdd.InvalidUrl ->
-                    result = FeedResult(false, "URL de flux invalide (http ou https attendu).")
-                FeedAdd.AlreadyExists ->
-                    result = FeedResult(false, "Ce flux est déjà abonné.")
-                FeedAdd.Refused -> result = FeedResult(
-                    false,
-                    "Ajout refusé par " + com.pressia.data.feedAccountLabel(accountId, accounts) +
-                        " : l'URL est-elle celle d'un flux ?"
-                )
-                is FeedAdd.Added -> {
-                    val link = added.id
-                    val where = if (com.pressia.data.isLocalProvider(accountId)) ""
-                    else " chez " + com.pressia.data.feedAccountLabel(accountId, accounts)
-                    lockSync()
-                    try {
-                        syncMsg = "Réception des articles du nouveau flux…"
-                        // Chez un compte, une passe complète : la passe ciblée ne relit pas les
-                        // abonnements, et le flux garderait l'URL pour nom (au lieu de son titre)
-                        // jusqu'à la synchro suivante.
-                        val target = if (com.pressia.data.isLocalProvider(accountId)) link else null
-                        // Sous le verrou de synchro, comme le pipeline : le provider local porte
-                        // ses flux et son rappel d'avancement dans des champs partagés, une passe
-                        // qui se chevauche les écraserait (flux ajouté pendant une synchro).
-                        repo.withSyncLock { repo.syncDown(target) }
-                        val n = repo.countArticlesOfFeed(link)
-                        result = if (n > 0) FeedResult(true, "Flux ajouté$where et synchronisé ($n articles).")
-                        else FeedResult(true, "Flux ajouté$where, mais aucun article reçu : l'URL est-elle exacte ?")
-                    } finally {
-                        unlockSync()
+            urls.forEach { url ->
+                // Sous le verrou : même raison que pour le retrait (les abonnements d'un compte
+                // sont remplacés en bloc à chaque passe).
+                when (val res = repo.withSyncLock { repo.addFeed(url, folderId, accountId) }) {
+                    FeedAdd.InvalidUrl ->
+                        messages += "URL de flux invalide (http ou https attendu)."
+                    FeedAdd.AlreadyExists ->
+                        messages += "Ce flux est déjà abonné."
+                    FeedAdd.Refused -> messages +=
+                        "Ajout refusé par " + com.pressia.data.feedAccountLabel(accountId, accounts) +
+                            " : l'URL est-elle celle d'un flux ?"
+                    is FeedAdd.Added -> {
+                        val link = res.id
+                        val where = if (com.pressia.data.isLocalProvider(accountId)) ""
+                        else " chez " + com.pressia.data.feedAccountLabel(accountId, accounts)
+                        lockSync()
+                        try {
+                            syncMsg = "Réception des articles du nouveau flux…"
+                            // Chez un compte, une passe complète : la passe ciblée ne relit pas les
+                            // abonnements, et le flux garderait l'URL pour nom (au lieu de son titre)
+                            // jusqu'à la synchro suivante.
+                            val target = if (com.pressia.data.isLocalProvider(accountId)) link else null
+                            // Sous le verrou de synchro, comme le pipeline : le provider local porte
+                            // ses flux et son rappel d'avancement dans des champs partagés, une passe
+                            // qui se chevauche les écraserait (flux ajouté pendant une synchro).
+                            repo.withSyncLock { repo.syncDown(target) }
+                            val n = repo.countArticlesOfFeed(link)
+                            messages += if (n > 0) "Flux ajouté$where et synchronisé ($n articles)."
+                            else "Flux ajouté$where, mais aucun article reçu : l'URL est-elle exacte ?"
+                            added = true
+                        } finally {
+                            unlockSync()
+                        }
                     }
                 }
             }
         } finally {
             refreshNow()
             localFeedAdding = false
-            done(result)
+            done(FeedResult(added, messages.joinToString(" ").ifEmpty { "Flux non ajouté." }))
         }
     }
 
@@ -1488,7 +1508,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // La requête précédente est effacée : l'écran s'ouvrait sur le texte de la dernière
         // recherche avec **zéro** résultat (les résultats viennent d'être vidés), et le
         // clavier ne s'ouvrait pas non plus — l'utilisateur devait repérer et vider le texte
-        // à la main.
+        // à la main. Un appelant qui apporte sa propre requête (recherche dans un article) doit
+        // donc l'écrire **après** cet appel.
         searchQuery = ""
     }
 

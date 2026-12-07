@@ -52,6 +52,9 @@ fun LoginScreen(
     var inoreaderKey by remember { mutableStateOf("") }
     var rssUrl by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
+    /** Découverte en cours pour l'URL saisie, et flux proposés quand la page en annonce plusieurs. */
+    var rssBusy by remember { mutableStateOf(false) }
+    var feedChoices by remember { mutableStateOf<List<com.pressia.data.remote.DiscoveredFeed>?>(null) }
     // FreshRSS : adresse du serveur, identifiant, mot de passe (rien n'est conservé sauf le
     // jeton rendu par le serveur, dans le compte).
     var frServer by remember { mutableStateOf("") }
@@ -320,7 +323,7 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         OutlinedTextField(
-            rssUrl, { rssUrl = it }, label = { Text("URL du flux RSS/Atom") },
+            rssUrl, { rssUrl = it }, label = { Text("URL du site ou du flux RSS/Atom") },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
@@ -331,28 +334,51 @@ fun LoginScreen(
             {
                 val url = rssUrl.trim()
                 scope.launch {
-                    vm.addFeed(url) { res ->
-                        msg = res.message
-                        // Un flux déjà abonné (ou refusé) ne change rien : le toast le dit,
-                        // l'URL saisie reste en place pour être corrigée.
-                        if (res.added) rssUrl = "" else toast(ctx, res.message)
+                    // L'URL d'un site est acceptée : ses flux annoncés sont cherchés, et choisis
+                    // s'il y en a plusieurs (un agrégateur, lui, résoudrait l'adresse lui-même).
+                    rssBusy = true
+                    val found = vm.discoverFeeds(url)
+                    rssBusy = false
+                    when {
+                        found.isEmpty() ->
+                            toast(ctx, "Aucun flux RSS/Atom trouvé à cette adresse.")
+                        found.size == 1 -> vm.addFeed(found[0].url) { res ->
+                            msg = res.message
+                            // Un flux déjà abonné (ou refusé) ne change rien : le toast le dit,
+                            // l'URL saisie reste en place pour être corrigée.
+                            if (res.added) rssUrl = "" else toast(ctx, res.message)
+                        }
+                        else -> feedChoices = found
                     }
                 }
             },
             Modifier.fillMaxWidth(),
             // Désactivé pendant l'enregistrement + la première synchronisation (voir
             // `PressVM.localFeedAdding`) : le bouton se réactive tout seul à la fin.
-            enabled = rssUrl.isNotBlank() && !vm.localFeedAdding
+            enabled = rssUrl.isNotBlank() && !vm.localFeedAdding && !rssBusy
         ) {
-            if (vm.localFeedAdding) {
+            if (vm.localFeedAdding || rssBusy) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Ajout en cours…")
+                Text(if (rssBusy) "Recherche des flux…" else "Ajout en cours…")
             } else {
                 RssAddIcon()
                 Spacer(Modifier.width(8.dp))
                 Text("Ajouter ce flux")
             }
+        }
+        feedChoices?.let { feeds ->
+            FeedPickDialog(
+                feeds = feeds,
+                onDismiss = { feedChoices = null },
+                onConfirm = { urls ->
+                    feedChoices = null
+                    vm.addFeeds(urls) { res ->
+                        msg = res.message
+                        if (res.added) rssUrl = "" else toast(ctx, res.message)
+                    }
+                }
+            )
         }
 
         if (localFeeds.isNotEmpty()) {

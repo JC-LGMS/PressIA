@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pressia.data.PressRepository
 import com.pressia.data.local.SubscriptionEntity
+import com.pressia.data.remote.DiscoveredFeed
+import com.pressia.data.remote.LocalRssFetcher
 import kotlinx.coroutines.launch
 
 /**
@@ -381,10 +383,11 @@ fun SubscriptionsScreen(
         AddFeedDialog(
             title = "Ajouter un flux",
             choices = feedOwners,
+            onDiscover = vm::discoverFeeds,
             onDismiss = { adding = false },
-            onConfirm = { url, owner ->
+            onConfirm = { urls, owner ->
                 adding = false
-                vm.addFeed(url, null, owner) { res -> toast(ctx, res.message) }
+                vm.addFeeds(urls, null, owner) { res -> toast(ctx, res.message) }
             }
         )
     }
@@ -392,10 +395,11 @@ fun SubscriptionsScreen(
         AddFeedDialog(
             title = "Ajouter un flux dans « ${f.label} »",
             choices = feedOwners,
+            onDiscover = vm::discoverFeeds,
             onDismiss = { addingTo = null },
-            onConfirm = { url, owner ->
+            onConfirm = { urls, owner ->
                 addingTo = null
-                vm.addFeed(url, f.id, owner) { res ->
+                vm.addFeeds(urls, f.id, owner) { res ->
                     toast(ctx, res.message)
                 }
             }
@@ -681,54 +685,166 @@ private fun MoveTargetRow(
 }
 
 /**
- * Saisie de l'URL d'un flux, et chez qui l'ajouter ([choices] : « Local » puis les comptes ;
- * le premier est coché). Le choix n'est affiché que s'il y a plusieurs cibles.
+ * Saisie de l'URL d'un flux — ou d'un site, dont les flux sont alors cherchés — et chez qui
+ * l'ajouter ([choices] : « Local » puis les comptes ; le premier est coché). Le choix de la
+ * cible n'est affiché que s'il y a plusieurs cibles.
+ *
+ * [onDiscover] cherche les flux qu'une adresse peut donner (voir [LocalRssFetcher.discover]) :
+ * elle n'est proposée que pour un ajout **local**, les agrégateurs résolvant eux-mêmes l'URL
+ * d'un site. Quand la page en annonce plusieurs, ils sont cochés (tous par défaut) et ajoutés
+ * ensemble.
  */
 @Composable
 internal fun AddFeedDialog(
     title: String,
     choices: List<Pair<String, String>> = emptyList(),
+    onDiscover: (suspend (String) -> List<DiscoveredFeed>)? = null,
     onDismiss: () -> Unit,
-    onConfirm: (String, String) -> Unit
+    onConfirm: (List<String>, String) -> Unit
 ) {
     var url by remember { mutableStateOf("") }
     var owner by remember { mutableStateOf(choices.firstOrNull()?.first ?: com.pressia.data.LOCAL_PROVIDER) }
+    // Flux proposés par la page : null tant que rien n'a été cherché.
+    var found by remember { mutableStateOf<List<DiscoveredFeed>?>(null) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var searching by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun submit() {
+        val text = url.trim()
+        if (text.isEmpty()) return
+        if (onDiscover == null || !com.pressia.data.isLocalProvider(owner)) {
+            onConfirm(listOf(text), owner)
+            return
+        }
+        searching = true
+        message = null
+        scope.launch {
+            val feeds = onDiscover(text)
+            searching = false
+            when {
+                feeds.isEmpty() -> message =
+                    "Aucun flux RSS/Atom trouvé à cette adresse. Essaie l'adresse directe du flux (/feed, /rss.xml…)."
+                feeds.size == 1 -> onConfirm(listOf(feeds[0].url), owner)
+                else -> {
+                    found = feeds
+                    picked = feeds.mapTo(HashSet()) { it.url }
+                }
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(
-                    url, { url = it }, label = { Text("URL du flux RSS/Atom ou d'un compte X") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                        autoCorrectEnabled = false
+                val feeds = found
+                if (feeds == null) {
+                    OutlinedTextField(
+                        url, { url = it }, label = { Text("URL du site, du flux RSS/Atom ou d'un compte X") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                            autoCorrectEnabled = false
+                        )
                     )
-                )
-                if (choices.size > 1) {
+                    message?.let {
+                        Text(
+                            it, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (choices.size > 1) {
+                        Text(
+                            "Ajouter chez",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 16.dp)
+                        )
+                        choices.forEach { (id, label) ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .selectable(selected = owner == id, role = Role.RadioButton) { owner = id },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = owner == id, onClick = null)
+                                Text(label, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                } else {
                     Text(
-                        "Ajouter chez",
+                        "Flux trouvés sur cette page :",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 16.dp)
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
-                    choices.forEach { (id, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(selected = owner == id, role = Role.RadioButton) { owner = id },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = owner == id, onClick = null)
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
+                    FeedPickList(feeds, picked) { u ->
+                        picked = if (u in picked) picked - u else picked + u
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton({ onConfirm(url.trim(), owner) }, enabled = url.isNotBlank()) { Text("Ajouter") }
+            val feeds = found
+            if (feeds == null) {
+                TextButton({ submit() }, enabled = url.isNotBlank() && !searching) {
+                    if (searching) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text("Ajouter")
+                }
+            } else {
+                TextButton(
+                    { onConfirm(feeds.map { it.url }.filter { it in picked }, owner) },
+                    enabled = picked.isNotEmpty()
+                ) { Text("Ajouter (${picked.size})") }
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
+    )
+}
+
+/** Flux trouvés sur une page, à cocher (l'appelant décide de ceux qui le sont d'emblée). */
+@Composable
+internal fun FeedPickList(feeds: List<DiscoveredFeed>, picked: Set<String>, onToggle: (String) -> Unit) {
+    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+        feeds.forEach { f ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onToggle(f.url) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(checked = f.url in picked, onCheckedChange = { onToggle(f.url) })
+                Column(Modifier.weight(1f)) {
+                    Text(f.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        f.url, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Choix des flux à ajouter quand une page en annonce plusieurs (écran Comptes). */
+@Composable
+internal fun FeedPickDialog(
+    feeds: List<DiscoveredFeed>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit
+) {
+    var picked by remember { mutableStateOf<Set<String>>(feeds.mapTo(HashSet()) { it.url }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Flux trouvés") },
+        text = { FeedPickList(feeds, picked) { u -> picked = if (u in picked) picked - u else picked + u } },
+        confirmButton = {
+            TextButton(
+                { onConfirm(feeds.map { it.url }.filter { it in picked }) },
+                enabled = picked.isNotEmpty()
+            ) { Text("Ajouter (${picked.size})") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
     )

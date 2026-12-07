@@ -32,6 +32,7 @@ import com.pressia.data.remote.dedupHash
 import com.pressia.data.remote.LocalRssFetcher
 import com.pressia.data.remote.isSupportedFeedUrl
 import com.pressia.data.remote.sanitizeFeedUrl
+import com.pressia.data.remote.discoverFeedsInHtml
 import com.pressia.data.mergeIncomingArticle
 import com.pressia.data.serviceLabel
 import com.pressia.data.remote.freshRssBaseUrl
@@ -260,6 +261,24 @@ class PressLogicTest {
         assertEquals("", sanitizeFeedUrl("\u0000  "))
         assertTrue(isSupportedFeedUrl(sanitizeFeedUrl("ex.com/flux.xml")))
         assertFalse(isSupportedFeedUrl("ftp://ex.com/flux.xml"))
+    }
+    @Test fun `decouverte des flux annonces par une page`() {
+        // Le site déclare ses flux dans son `<head>` : c'est ce que lit la découverte quand on
+        // colle l'URL du site. Adresses relatives résolues, doublons écartés.
+        val html = """
+            <html><head>
+              <link rel="alternate" type="application/rss+xml" title="Articles" href="/feed">
+              <link rel="alternate" type="application/atom+xml" title="Atom" href="https://ex.com/atom.xml">
+              <link rel="alternate" type="application/rss+xml" title="Articles (bis)" href="/feed/">
+              <link rel="stylesheet" href="/style.css">
+              <link rel="alternate" hreflang="en" href="/en/">
+            </head></html>
+        """.trimIndent()
+        val feeds = discoverFeedsInHtml(html, "https://ex.com/blog/")
+        assertEquals(listOf("https://ex.com/feed", "https://ex.com/atom.xml"), feeds.map { it.url })
+        assertEquals("Articles", feeds[0].title)
+        // Page sans flux : rien à proposer.
+        assertTrue(discoverFeedsInHtml("<html><head></head></html>", "https://ex.com/").isEmpty())
     }
     @Test fun `precision du compte seulement quand elle distingue`() {
         fun acc(id: String, name: String = "") =

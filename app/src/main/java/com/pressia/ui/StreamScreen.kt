@@ -281,10 +281,11 @@ fun StreamScaffold(
         AddFeedDialog(
             title = "Ajouter un flux",
             choices = feedOwners,
+            onDiscover = vm::discoverFeeds,
             onDismiss = { adding = false },
-            onConfirm = { url, owner ->
+            onConfirm = { urls, owner ->
                 adding = false
-                vm.addFeed(url, null, owner) { res -> toast(ctx, res.message) }
+                vm.addFeeds(urls, null, owner) { res -> toast(ctx, res.message) }
             }
         )
     }

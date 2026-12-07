@@ -4,6 +4,7 @@ package com.pressia
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -15,9 +16,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import com.pressia.data.local.Prefs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Écran article : rendu des blocs, sélection, gestes et visionneuse d'image. */
@@ -53,6 +57,27 @@ class ArticleTest : AppTest() {
                 compose.onAllNodesWithText("Rechercher dans l'application").onFirst().assertIsDisplayed()
             }.isSuccess
         }
+    }
+
+    @Test
+    fun rechercher_dans_l_application_lance_la_recherche_avec_la_selection() {
+        openAlpha()
+
+        compose.onNodeWithText("Le corps de l'article.").performTouchInput { longClick() }
+        compose.waitUntil(10_000) {
+            runCatching {
+                compose.onAllNodesWithText("Rechercher dans l'application").onFirst().assertIsDisplayed()
+            }.isSuccess
+        }
+        compose.onAllNodesWithText("Rechercher dans l'application").onFirst().performClick()
+
+        // L'écran Recherche s'ouvre et la requête part : la ligne de résultats n'apparaît
+        // qu'après une recherche réellement exécutée. Avant le correctif, la préparation de la
+        // portée vidait la requête et rien n'était lancé.
+        awaitText("résultat(s)", substring = true)
+        val field = compose.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode()
+        val text = field.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+        assertTrue("le champ de recherche doit porter la sélection, pas être vide", text.length >= 2)
     }
 
     @Test
