@@ -980,11 +980,13 @@ class LocalProvider : FeedProvider {
      * Flux locaux à interroger et rappels de la passe.
      *
      * @param feeds flux à interroger (déjà filtrés sur le fournisseur « local »)
+     * @param retryX404 deux nouvelles tentatives sur un compte X qui répond 404 (ajout seulement)
      * @param onFeed appelé à chaque flux terminé (libellé, rang, total)
      * @param onError appelé à chaque flux en échec (identifiant, libellé, cause)
      */
     data class LocalFeeds(
         val feeds: List<SubscriptionEntity> = emptyList(),
+        val retryX404: Boolean = false,
         val onFeed: ((label: String, done: Int, total: Int) -> Unit)? = null,
         val onError: (suspend (feedId: String, label: String, error: String) -> Unit)? = null
     )
@@ -1012,7 +1014,7 @@ class LocalProvider : FeedProvider {
         targets.forEach { f ->
             launch {
                 permits.withPermit {
-                    val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max)
+                    val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max, local.retryX404)
                     // Un flux qui échoue ne doit pas disparaître dans le silence : c'est
                     // ainsi qu'une URL enregistrée avec un caractère parasite restait invisible.
                     // L'adresse ne part pas dans le journal (jeton possible) : le journal des

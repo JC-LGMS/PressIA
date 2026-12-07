@@ -66,8 +66,8 @@ fun StreamScaffold(
     var menu by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
-    // État de synchro d'un flux (menu « ⋮ » d'un flux uniquement).
-    var syncStateOpen by remember { mutableStateOf(false) }
+    // Informations du flux (adresses, provenance, état de synchro) : menu « ⋮ » d'un flux.
+    var infoOpen by remember { mutableStateOf(false) }
     val atRoot = vm.scope.feedId == null && vm.scope.categoryId == null
     val feedOwners = (listOf(com.pressia.data.LOCAL_PROVIDER) + vm.accounts.map { it.id })
         .map { it to com.pressia.data.feedAccountLabel(it, vm.accounts) }
@@ -129,13 +129,14 @@ fun StreamScaffold(
                                 Icon(Icons.Filled.MoreVert, "plus d'actions")
                             }
                             DropdownMenu(menu, { menu = false }) {
-                                // Flux précis : son état de synchro (dernière réussite, dernière
-                                // erreur et sa cause), tiré du journal de 48 heures.
+                                // Flux précis : ses informations (titre, adresses, provenance) et
+                                // son état de synchro (dernière réussite, dernière erreur et sa
+                                // cause), tirés du journal de 48 heures.
                                 if (vm.scope.feedId != null) {
                                     DropdownMenuItem(
-                                        text = { Text("État de la synchronisation") },
+                                        text = { Text("Informations du flux") },
                                         leadingIcon = { Icon(Icons.Filled.Info, null) },
-                                        onClick = { menu = false; syncStateOpen = true }
+                                        onClick = { menu = false; infoOpen = true }
                                     )
                                 }
                                 DropdownMenuItem(
@@ -226,55 +227,10 @@ fun StreamScaffold(
             }
         }
     }
-    // État de synchronisation du flux ouvert, demandé au journal (dernière réussite, dernière
-    // erreur et sa cause).
-    if (syncStateOpen) {
-        val feedId = vm.scope.feedId
-        var state by remember(feedId) { mutableStateOf<com.pressia.data.FeedSyncState?>(null) }
-        LaunchedEffect(feedId) {
-            if (feedId != null) state = vm.feedSyncState(feedId)
-        }
-        AlertDialog(
-            onDismissRequest = { syncStateOpen = false },
-            title = { Text("Synchronisation du flux") },
-            text = {
-                Column {
-                    val s = state
-                    if (s == null) {
-                        Text("Lecture du journal…")
-                    } else {
-                        Text(
-                            "Dernière réussite : " +
-                                (s.lastOkAt?.let { fmtDateTimeFr(it) } ?: "jamais")
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (s.lastErrorAt != null) {
-                            Text("Dernière erreur : ${fmtDateTimeFr(s.lastErrorAt)}")
-                            Text(
-                                "Type : " + when (s.lastErrorKind) {
-                                    com.pressia.data.SyncLogKind.IMAGE -> "image non récupérée"
-                                    com.pressia.data.SyncLogKind.QUEUE -> "refus de la file"
-                                    com.pressia.data.SyncLogKind.ERROR -> "échec de synchronisation"
-                                    else -> "erreur"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                s.lastError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        } else {
-                            Text("Aucune erreur enregistrée sur les 48 dernières heures.")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton({ syncStateOpen = false }) { Text("Fermer") }
-            }
-        )
+    // Informations du flux ouvert (adresses, provenance, état de la synchronisation), demandées
+    // au journal.
+    vm.scope.feedId?.let { feedId ->
+        if (infoOpen) FeedInfoDialog(vm, feedId, onDismiss = { infoOpen = false })
     }
     // Les deux ajouts du menu « Tous les articles » : les mêmes dialogues que l'Accueil.
     if (adding) {

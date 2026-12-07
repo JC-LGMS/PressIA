@@ -49,6 +49,8 @@ import com.pressia.data.MAX_BACKUP_BYTES
 import com.pressia.data.MAX_OPML_BYTES
 import com.pressia.data.Sections
 import com.pressia.data.StatsPeriod
+import com.pressia.data.backupSectionsIn
+import com.pressia.data.checkBackupFormat
 import com.pressia.data.dayLabelShort
 import com.pressia.data.exportJson
 import com.pressia.data.fmtDuration
@@ -72,15 +74,14 @@ fun BackupScreen(vm: PressVM) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var showExportDialog by remember { mutableStateOf(false) }
-    var showImportDialog by remember { mutableStateOf(false) }
+    // Fichier d'import lu et vérifié, en attente du choix des sections réellement présentes.
+    var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
     var backupMsg by remember { mutableStateOf("") }
     // Import/export en cours : les boutons sont désactivés (un second import concurrent écrasait
     // les mêmes sections).
     var backupBusy by remember { mutableStateOf(false) }
     var exportSel by remember { mutableStateOf(Sections.ALL) }
     var exportTokens by remember { mutableStateOf(false) }
-    var importSel by remember { mutableStateOf(Sections.ALL) }
-    var importReplace by remember { mutableStateOf(false) }
     // Date de la dernière sauvegarde exportée (0 = aucune) : suit le réglage en direct.
     val lastBackupAt by remember(vm.repo.prefs) {
         vm.repo.prefs.flow(Prefs.LAST_BACKUP_AT, 0L)
@@ -89,13 +90,52 @@ fun BackupScreen(vm: PressVM) {
         vm.repo.prefs.flow(Prefs.LAST_BACKUP_META, "")
     }.collectAsState(initial = "")
 
+    // Import d'un fichier déjà lu et présenté à l'utilisateur : ni annulable (quitter l'écran au
+    // milieu laissait une restauration à moitié appliquée) ni concurrent d'une synchro (une passe
+    // en cours relit abonnements et articles et écraserait l'état restauré).
+    suspend fun runImport(json: String, sections: List<String>, replace: Boolean) {
+        backupBusy = true
+        try {
+            val r = withContext(NonCancellable) {
+                vm.repo.withSyncLock {
+                    vm.repo.importJson(json, sections, replace).also { vm.repo.markBackupPoint() }
+                }
+            }
+            backupMsg = "Restauration terminée : ${r.prefs} option(s), ${r.accounts} élément(s) de compte, " +
+                "${r.stats} statistique(s), ${r.read} favori(s), ${r.rules} règle(s)."
+            // L'écran Réglages se recharge à sa prochaine ouverture (son LaunchedEffect) ; listes
+            // et compte affichés suivent ici même, filtre œil y compris.
+            vm.refresh(); vm.loadAccount(); vm.refreshUnreadOnly()
+            // La synchro de fond restaurée doit être replanifiée tout de suite : sans cela elle
+            // attendrait le prochain démarrage de l'application.
+            val p = vm.repo.prefs.data.first()
+            com.pressia.data.sync.BackgroundSyncWorker.schedule(
+                ctx,
+                p[Prefs.BACKGROUND_SYNC_HOURS] ?: 0,
+                p[Prefs.WIFI_ONLY] ?: true
+            )
+            toast(ctx, "Restauration effectuée")
+        } catch (e: Exception) {
+            // Les sections s'appliquent l'une après l'autre (base puis DataStore), sans
+            // transaction globale : après une erreur tardive, dire l'échec sèchement ferait croire
+            // que rien n'a bougé. Rare (erreur disque), mais l'utilisateur doit le savoir.
+            backupMsg = "Import impossible : ${e.message ?: e.javaClass.simpleName}. " +
+                "Certaines sections ont pu être appliquées avant l'erreur."
+            toast(ctx, "Restauration incomplète")
+        } finally {
+            backupBusy = false
+        }
+    }
+
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) scope.launch {
             backupBusy = true
             try {
-                val json = vm.repo.exportJson(exportSel, exportTokens)
+                // Sous le verrou de synchro, comme l'import : une passe de fond entre la section
+                // comptes et la section lecture livrerait un fichier qui mélange deux états.
+                val json = vm.repo.withSyncLock { vm.repo.exportJson(exportSel, exportTokens) }
                 // Écriture vérifiée (voir writeBackupFile) : sans elle, un flux de sortie nul ou
                 // tronqué laissait annoncer « Sauvegarde effectuée » alors qu'aucun fichier
                 // n'existait — le pire des messages, puisqu'il décourage de recommencer.
@@ -146,37 +186,38 @@ fun BackupScreen(vm: PressVM) {
         if (uri != null) scope.launch {
             backupBusy = true
             try {
-                // Fichier choisi par l'utilisateur : lecture plafonnée (un mauvais fichier ne
-                // doit ni remplir la mémoire ni bloquer le fil principal), comme l'OPML.
-                val json = withContext(Dispatchers.IO) {
-                    ctx.contentResolver.openInputStream(uri)?.use { readCapped(it, MAX_BACKUP_BYTES) }
-                }?.toString(Charsets.UTF_8)
-                    ?: throw Exception("fichier illisible ou plus de 20 Mo")
-                // Import **non annulable** : quitter l'écran au milieu laissait une restauration
-                // à moitié appliquée (réglages posés, comptes non). Sous le verrou de synchro,
-                // comme les autres écritures de masse : une passe en cours relit les abonnements
-                // et les articles, et écraserait l'état restauré.
-                val r = withContext(NonCancellable) {
-                    vm.repo.withSyncLock {
-                        vm.repo.importJson(json, importSel, importReplace).also { vm.repo.markBackupPoint() }
+                // Le fichier est lu et vérifié **avant** de proposer un choix : l'utilisateur voit
+                // ce qu'il contient réellement (sections présentes, jetons) au lieu d'une liste
+                // standard dont la moitié ne ferait rien. Lecture plafonnée hors du fil principal,
+                // comme l'OPML (un document SAF adossé au cloud met des secondes à s'ouvrir).
+                val pending = withContext(Dispatchers.IO) {
+                    val json = ctx.contentResolver.openInputStream(uri)
+                        ?.use { readCapped(it, MAX_BACKUP_BYTES) }?.toString(Charsets.UTF_8)
+                        ?: throw Exception("fichier illisible ou plus de 20 Mo")
+                    val root = try {
+                        org.json.JSONObject(json)
+                    } catch (_: Exception) {
+                        // Un fichier qui n'est pas du JSON ne doit pas remonter une exception de
+                        // parseur à l'utilisateur : c'est simplement le mauvais fichier.
+                        throw Exception("ce fichier n'est pas une sauvegarde PressIA")
                     }
+                    // Format, version et application vérifiés ici : un fichier refusé n'ouvre même
+                    // pas le sélecteur de sections.
+                    checkBackupFormat(root)
+                    val available = backupSectionsIn(root)
+                    if (available.isEmpty()) {
+                        throw Exception("le fichier ne contient aucune section restaurable")
+                    }
+                    PendingImport(
+                        json = json,
+                        sections = available,
+                        hasTokens = root.optBoolean("tokens", false),
+                        summary = importSummary(root)
+                    )
                 }
-                backupMsg = "Restauration terminée : ${r.prefs} option(s), ${r.accounts} élément(s) de compte, " +
-                    "${r.stats} statistique(s), ${r.read} favori(s), ${r.rules} règle(s)."
-                // L'écran Réglages se recharge à sa prochaine ouverture (son LaunchedEffect) ;
-                // listes et compte affichés suivent ici même, filtre œil y compris.
-                vm.refresh(); vm.loadAccount(); vm.refreshUnreadOnly()
-                // La synchro de fond restaurée doit être replanifiée tout de suite : sans cela
-                // elle attendrait le prochain démarrage de l'application.
-                val p = vm.repo.prefs.data.first()
-                com.pressia.data.sync.BackgroundSyncWorker.schedule(
-                    ctx,
-                    p[com.pressia.data.local.Prefs.BACKGROUND_SYNC_HOURS] ?: 0,
-                    p[com.pressia.data.local.Prefs.WIFI_ONLY] ?: true
-                )
-                toast(ctx, "Restauration effectuée")
+                pendingImport = pending
             } catch (e: Exception) {
-                backupMsg = "Import impossible : ${e.message}"
+                backupMsg = "Import impossible : ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 backupBusy = false
             }
@@ -293,7 +334,10 @@ fun BackupScreen(vm: PressVM) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ showExportDialog = true }, enabled = !backupBusy) { Text("Sauvegarder…") }
-            OutlinedButton({ showImportDialog = true }, enabled = !backupBusy) { Text("Restaurer…") }
+            OutlinedButton(
+                { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                enabled = !backupBusy
+            ) { Text("Restaurer…") }
         }
         Text(
             "OPML : la liste des flux RSS locaux, dossiers compris, au format des autres lecteurs " +
@@ -330,18 +374,39 @@ fun BackupScreen(vm: PressVM) {
             }
         )
     }
-    if (showImportDialog) {
+    pendingImport?.let { p ->
         SectionPickerDialog(
             title = "Restaurer depuis un fichier",
+            subtitle = p.summary,
+            available = p.sections,
+            tokensInFile = p.hasTokens,
             extraCheck = "Remplacer les statistiques existantes",
-            onDismiss = { showImportDialog = false },
+            confirmLabel = "Restaurer",
+            onDismiss = { pendingImport = null },
             onConfirm = { sel, _, replace ->
-                showImportDialog = false
-                importSel = sel; importReplace = replace
-                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                pendingImport = null
+                scope.launch { runImport(p.json, sel, replace) }
             }
         )
     }
+}
+
+/** Fichier de restauration déjà lu et vérifié : ce que le sélecteur doit proposer. */
+private data class PendingImport(
+    val json: String,
+    val sections: List<String>,
+    val hasTokens: Boolean,
+    val summary: String
+)
+
+/** En-tête du fichier : « PressIA 1.46 · sauvegarde du 07/12/2026 à 16:39 ». */
+internal fun importSummary(root: org.json.JSONObject): String {
+    val version = root.optString("appVersionName").takeIf { it.isNotBlank() }
+    val at = root.optLong("generatedAt").takeIf { it > 0L }
+    return listOfNotNull(
+        version?.let { "PressIA $it" },
+        at?.let { "sauvegarde du ${formatBackupAt(it)}" }
+    ).joinToString(" · ").ifBlank { "sauvegarde PressIA" }
 }
 
 /** Date et heure locales courtes (« 14/10/2026 à 14:32 »), même forme que le menu et l'accueil. */
@@ -366,7 +431,10 @@ internal fun writeBackupFile(
     uri: android.net.Uri,
     bytes: ByteArray
 ): Long {
-    val out = ctx.contentResolver.openOutputStream(uri)
+    // « wt » et non « w » : certains fournisseurs (SAF adossé au cloud) rendent le document
+    // existant sans le tronquer, et une sauvegarde plus courte laissait la fin de l'ancienne —
+    // JSON illisible alors que le contrôle de taille, lui, passait.
+    val out = ctx.contentResolver.openOutputStream(uri, "wt")
         ?: throw java.io.IOException("fichier impossible à ouvrir en écriture")
     out.use {
         it.write(bytes)
@@ -404,13 +472,23 @@ internal fun stampNow(): String {
     )
 }
 
-/** Sélecteur des sections à inclure dans la sauvegarde / la restauration. */
+/**
+ * Sélecteur des sections à inclure dans la sauvegarde / à restaurer.
+ *
+ * [available] : sections proposées (l'import ne donne que celles **présentes dans le fichier**).
+ * [tokensInFile] : à l'import, le fichier décide des jetons (`true`/`false`, simple note) ; laissé
+ * à null, l'export propose la case à cocher.
+ */
 @Composable
 internal fun SectionPickerDialog(
     title: String,
-    extraCheck: String? = null,
     onDismiss: () -> Unit,
-    onConfirm: (sections: List<String>, includeTokens: Boolean, extra: Boolean) -> Unit
+    onConfirm: (sections: List<String>, includeTokens: Boolean, extra: Boolean) -> Unit,
+    available: List<String> = Sections.ALL,
+    subtitle: String? = null,
+    tokensInFile: Boolean? = null,
+    extraCheck: String? = null,
+    confirmLabel: String = "Sauvegarder"
 ) {
     val labels = mapOf(
         Sections.PREFS to "Options (thème, couleurs, polices, vues…)",
@@ -419,14 +497,21 @@ internal fun SectionPickerDialog(
         Sections.READ to "Favoris (étoiles) et lus des flux locaux",
         Sections.RULES to "Règles de recherche automatique"
     )
-    var sel by remember { mutableStateOf(Sections.ALL) }
+    var sel by remember { mutableStateOf(available) }
     var tokens by remember { mutableStateOf(false) }
     var extra by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Card {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                Sections.ALL.forEach { id ->
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                available.forEach { id ->
                     Row(
                         Modifier.fillMaxWidth().clickable {
                             sel = if (id in sel) sel - id else sel + id
@@ -446,25 +531,39 @@ internal fun SectionPickerDialog(
                         Text(extraCheck, Modifier.padding(start = 4.dp))
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().clickable { tokens = !tokens },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(tokens, { tokens = !tokens })
-                    Text("Inclure les jetons de connexion", Modifier.padding(start = 4.dp))
+                if (tokensInFile == null) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { tokens = !tokens },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(tokens, { tokens = !tokens })
+                        Text("Inclure les jetons de connexion", Modifier.padding(start = 4.dp))
+                    }
+                    Text(
+                        "Les jetons de connexion sont des mots de passe : ne partagez le fichier qu'à une personne de confiance.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    // Ce que le fichier porte réellement : à l'import, aucune case ne changerait
+                    // quoi que ce soit (c'est le champ `tokens` qui décide).
+                    Text(
+                        if (tokensInFile) {
+                            "Jetons de connexion : inclus dans le fichier (les comptes sont restaurés)."
+                        } else {
+                            "Jetons de connexion : absents du fichier (les comptes ne sont pas restaurés)."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    "Les jetons de connexion sont des mots de passe : ne partagez le fichier qu'à une personne de confiance.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onDismiss) { Text("Annuler") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        { onConfirm(sel.ifEmpty { Sections.ALL }, tokens, extra) },
+                        { onConfirm(sel, tokens, extra) },
                         enabled = sel.isNotEmpty()
-                    ) { Text(if (extraCheck != null) "Restaurer" else "Sauvegarder") }
+                    ) { Text(confirmLabel) }
                 }
             }
         }

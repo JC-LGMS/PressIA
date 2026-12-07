@@ -1529,6 +1529,20 @@ articles et favoris du compte compris).
   L'import **lit le fichier choisi sous plafond** (`MAX_BACKUP_BYTES`, 20 Mo) et **hors du fil
   principal** : un mauvais fichier (vidéo renommée, export d'une autre application) ne remplit plus
   la mémoire ni ne ferme l'application.
+  **L'import lit et vérifie le fichier avant de proposer un choix** (`BackupScreen`, `PendingImport`) :
+  la fenêtre ne liste que les sections **présentes dans le fichier** (`backupSectionsIn`, qui compte
+  les règles restées dans « options » d'un ancien fichier), avec sa version et sa date
+  (`importSummary`), et dit si les jetons y sont ou non. La case « Inclure les jetons » de l'import a
+  disparu : c'est le champ `tokens` du fichier qui décide. `checkBackupFormat` exige aussi
+  `app == "PressIA"` (un JSON étranger n'est pas importé « à zéro »). Un import **ne vide pas** le
+  journal de synchronisation (`PREFS.SYNC_LOG` est dans `NON_EXPORTED_PREFS`, et c'est
+  `restoreAutoBackupIfEmpty` qui vide le journal venu de Google), et ne restaure `PROVIDER` (miroir
+  dérivé, également dans `NON_EXPORTED_PREFS`) qu'avec les jetons ; `PressVM` ne purge par ailleurs la
+  file montante que si `cloudAccounts()` est vide. Les stats sans `articleId` sont écartées ; le compte
+  rendu ne compte que les états appliqués ou mis en attente ; un import interrompu le dit.
+  L'export écrit en `"wt"` (un fichier plus court ne laisse plus la fin de l'ancien) et sous
+  `withSyncLock`. `restoreAutoBackupIfEmpty` pose le marqueur `.ecrit` après une restauration
+  réussie : une bibliothèque vidée ensuite ne ressuscite pas.
 - **OPML (écran Sauvegarde/Restauration, `data/Opml.kt`)** : import et export des **flux locaux**
   seulement, dossiers compris. Les abonnements d'un compte appartiennent au service, qui sait déjà
   les exporter ; les réimporter ici créerait des flux locaux en double. `parseOpml` retient tout

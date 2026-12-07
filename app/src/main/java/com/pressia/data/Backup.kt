@@ -24,8 +24,9 @@ import org.json.JSONObject
  *                         articles lus des flux saisis à la main (rejoués à l'import)
  *  - [SECTION_RULES]     les règles de recherche automatique (nom, critères, actions, état)
  *
- * Les jetons de connexion (mots de passe d'API) ne sont jamais exportés par défaut :
- * il faut cocher [INCLUDE_TOKENS] explicitement.
+ * Les jetons de connexion (mots de passe d'API) ne sont jamais exportés par défaut : l'export
+ * doit demander `includeTokens = true` explicitement. À l'import, c'est le champ `tokens` du
+ * fichier qui décide (l'utilisateur n'a rien à cocher).
  */
 object Sections {
     const val PREFS = "prefs"
@@ -34,7 +35,6 @@ object Sections {
     const val READ = "read"
     const val RULES = "rules"
     val ALL = listOf(PREFS, STATS, ACCOUNTS, READ, RULES)
-    const val INCLUDE_TOKENS = "tokens"
 }
 
 /**
@@ -71,6 +71,25 @@ fun checkBackupFormat(root: JSONObject) {
         val author = root.optString("appVersionName").takeIf { it.isNotBlank() } ?: "inconnue"
         "sauvegarde de la version $author (format $format) ; cette version-ci " +
             "(${BuildConfig.VERSION_NAME}) ne sait pas la lire"
+    }
+    // Les exports portent `app` depuis le premier commit : un JSON quelconque (ou d'une autre
+    // application) ne doit pas être importé « à zéro » en effaçant au passage ce qu'il touche.
+    require(root.optString("app") == "PressIA") {
+        "ce fichier n'est pas une sauvegarde PressIA"
+    }
+}
+
+/**
+ * Sections **réellement présentes** dans un fichier, dans l'ordre de [Sections.ALL] : l'écran
+ * d'import ne propose que celles-là (cocher une section absente ne restaurerait rien, et le
+ * fichier de l'utilisateur est seul juge de ce qu'il porte). Les sauvegardes d'avant la section
+ * dédiée gardent leurs règles dans « options » : elles comptent comme « règles ».
+ */
+fun backupSectionsIn(root: JSONObject): List<String> = Sections.ALL.filter { id ->
+    when (id) {
+        Sections.RULES -> root.has(Sections.RULES) ||
+            root.optJSONObject(Sections.PREFS)?.optString(Prefs.RULES.name)?.isNotBlank() == true
+        else -> root.has(id)
     }
 }
 
@@ -127,6 +146,11 @@ val NON_EXPORTED_PREFS = setOf(
     // « jamais exporté » mais ne figurait pas ici : il sortait donc dans le fichier de
     // sauvegarde, section « Options ».
     Prefs.SYNC_LOG.name,
+    // Miroir du registre des comptes (`<service>` du premier compte, ou « local ») : état
+    // **dérivé**, tenu par les opérations de compte. Le restaurer depuis un autre appareil
+    // laissait le miroir désigner un service absent — et l'observateur du modèle, croyant être
+    // passé en local, vidait la file montante (voir `PressRepository.purgeQueue`).
+    Prefs.PROVIDER.name,
     // État de cet appareil : une sauvegarde d'un téléphone où la session était morte ne doit
     // pas afficher « Reconnecter » sur un téléphone où elle est valide.
     Prefs.EXPIRED_ACCOUNTS.name,
@@ -407,7 +431,14 @@ suspend fun PressRepository.restaurationJson(
                     })
                 }
             }
-            o.optString("provider").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.PROVIDER, it) }
+            // Miroir de l'ancien compte : il ne désigne un service que si le fichier portait les
+            // jetons (le registre des comptes rentre alors avec). Sans jetons, aucun compte n'est
+            // restauré : écrire « feedly » ou « local » depuis le fichier laissait le miroir
+            // désigner un service absent — l'observateur du modèle, croyant être passé en local,
+            // vidait la file montante (voir `PressRepository.purgeQueue`).
+            if (hasTokens) {
+                o.optString("provider").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.PROVIDER, it) }
+            }
             if (hasTokens) o.optString("token").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.TOKEN, it) }
             report = report.copy(accounts = cats.size + subs.size)
         }
@@ -443,6 +474,10 @@ suspend fun PressRepository.restaurationJson(
             // que l'étoile, l'état lu/non-lu des comptes cloud étant géré par le service lui-même.
             val starred = mutableSetOf<String>()
             val read = mutableListOf<RestoredRead>()
+            // Lus appliqués tout de suite (article déjà là, flux local) : le compte rendu ne
+            // compte que ce qui a un effet — une lecture d'un flux de compte est ignorée par
+            // choix (le service fait foi) et ne doit pas s'annoncer comme restaurée.
+            var appliedRead = 0
             // (flux, article, date) des lus à appliquer : l'existence et le flux de chaque
             // article sont vérifiés **par paquets** après la boucle, au lieu de deux requêtes
             // par ligne.
@@ -475,7 +510,10 @@ suspend fun PressRepository.restaurationJson(
                         // Article déjà là : marquage immédiat si son flux est local, sinon oubli
                         // (un lu cloud serait rouvert par la prochaine réconciliation de toute façon).
                         // Passage direct par le DAO : `setRead` du dépôt enfilerait une poussée cloud.
-                        if (feedOf[id] in localFeeds) dao.setRead(id, false, readAt)
+                        if (feedOf[id] in localFeeds) {
+                            dao.setRead(id, false, readAt)
+                            appliedRead++
+                        }
                     } else {
                         read += RestoredRead(feedId, id, readAt)
                     }
@@ -499,7 +537,7 @@ suspend fun PressRepository.restaurationJson(
                 val prev = parseRestoredRead(prefs.data.first()[Prefs.RESTORED_READ])
                 prefs.set(Prefs.RESTORED_READ, encodeRestoredRead(prev + read))
             }
-            report = report.copy(read = starred.size + read.size)
+            report = report.copy(read = starred.size + read.size + appliedRead)
         }
     }
 
@@ -516,11 +554,9 @@ suspend fun PressRepository.restaurationJson(
         prefs.set(Prefs.RULES, encodeRules(mergeRules(current, imported)))
         report = report.copy(rules = imported.size)
     }
-    // Journal de synchronisation : état des 48 dernières heures de **l'appareil d'origine**.
-    // Il ne se restaure pas (il n'est plus exporté) — mais un fichier produit par une version
-    // antérieure peut encore le porter : on le vide alors, sinon l'écran « Journal »
-    // afficherait les échecs d'un autre téléphone comme s'ils étaient les nôtres.
-    prefs.set(Prefs.SYNC_LOG, "")
+    // Journal de synchronisation : état des 48 dernières heures de **cet** appareil. Il n'est ni
+    // exporté ni restauré (voir `NON_EXPORTED_PREFS`) : un import ne doit donc **pas** le vider,
+    // sinon restaurer une simple section « Règles » effaçait le diagnostic qu'on venait lire.
 
     report
 }
@@ -619,8 +655,12 @@ internal fun JSONArray.toSubscriptionList(): List<SubscriptionEntity> = (0 until
 
 private fun JSONArray.toReadingList(): List<ReadingEventEntity> = (0 until length()).mapNotNull { i ->
     optJSONObject(i)?.let {
+        // Sans identifiant d'article, la ligne ne désigne aucune lecture : l'insérer faisait
+        // compter une lecture fantôme dans les statistiques (fichier abîmé).
+        val articleId = it.optString("articleId").trim()
+        if (articleId.isBlank()) return@let null
         ReadingEventEntity(
-            articleId = it.optString("articleId"),
+            articleId = articleId,
             feedId = it.optString("feedId"),
             openedAt = it.optLong("openedAt"),
             durationSec = it.optInt("durationSec"),
@@ -631,8 +671,11 @@ private fun JSONArray.toReadingList(): List<ReadingEventEntity> = (0 until lengt
 
 private fun JSONArray.toExtractList(): List<ExtractEventEntity> = (0 until length()).mapNotNull { i ->
     optJSONObject(i)?.let {
+        // Même règle que les lectures : une extraction sans article n'existe pas.
+        val articleId = it.optString("articleId").trim()
+        if (articleId.isBlank()) return@let null
         ExtractEventEntity(
-            articleId = it.optString("articleId"),
+            articleId = articleId,
             feedId = it.optString("feedId"),
             ok = it.optBoolean("ok"),
             createdAt = it.optLong("createdAt")

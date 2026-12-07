@@ -629,6 +629,97 @@ fun fmtDateTimeFr(ts: Long): String = try {
     java.text.SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", java.util.Locale.FRANCE).format(Date(ts))
 } catch (_: Exception) { "" }
 
+/**
+ * Informations d'un flux : titre, site, adresse du flux, provenance (local ou compte) puis, en
+ * dessous, son état de synchronisation (dernière réussite, dernière erreur et sa cause).
+ *
+ * Ouvert par le menu d'un flux comme par l'appui long d'un article (celui de son flux). [feedId]
+ * suffit ; [fallbackTitle] couvre un flux désabonné dont la ligne `subscriptions` a disparu
+ * (favori d'un flux supprimé).
+ */
+@Composable
+fun FeedInfoDialog(
+    vm: PressVM,
+    feedId: String,
+    fallbackTitle: String? = null,
+    onDismiss: () -> Unit
+) {
+    val sub = vm.subs.firstOrNull { it.id == feedId }
+    var state by remember(feedId) { mutableStateOf<com.pressia.data.FeedSyncState?>(null) }
+    LaunchedEffect(feedId) { state = vm.feedSyncState(feedId) }
+    val title = prettyFeedTitle(sub?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle)
+        .ifBlank { prettyFeedTitle(feedId) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Informations du flux") },
+        text = {
+            Column {
+                if (title.isNotBlank()) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                }
+                FeedInfoLine("Site", sub?.siteUrl)
+                // Feedly range l'adresse du flux derrière le préfixe de son identifiant.
+                FeedInfoLine("Flux", sub?.url?.removePrefix("feed/"))
+                sub?.provider?.let { owner ->
+                    Text(
+                        if (com.pressia.data.isLocalProvider(owner)) "Flux local"
+                        else "Compte : " + com.pressia.data.feedAccountLabel(owner, vm.accounts),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                val s = state
+                if (s == null) {
+                    Text("Lecture du journal…")
+                } else {
+                    Text("Dernière réussite : " + (s.lastOkAt?.let { fmtDateTimeFr(it) } ?: "jamais"))
+                    Spacer(Modifier.height(8.dp))
+                    if (s.lastErrorAt != null) {
+                        Text("Dernière erreur : ${fmtDateTimeFr(s.lastErrorAt)}")
+                        Text(
+                            "Type : " + when (s.lastErrorKind) {
+                                com.pressia.data.SyncLogKind.IMAGE -> "image non récupérée"
+                                com.pressia.data.SyncLogKind.QUEUE -> "refus de la file"
+                                com.pressia.data.SyncLogKind.ERROR -> "échec de synchronisation"
+                                else -> "erreur"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            s.lastError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text("Aucune erreur enregistrée sur les 48 dernières heures.")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Fermer") } }
+    )
+}
+
+/** Ligne « libellé : valeur » du dialogue d'informations ; rien quand la valeur manque. Une
+ * adresse (http/https) est un lien : elle s'ouvre au navigateur, en couleur primaire. */
+@Composable
+private fun FeedInfoLine(label: String, value: String?) {
+    if (value.isNullOrBlank()) return
+    val ctx = LocalContext.current
+    val link = value.startsWith("http://", ignoreCase = true) ||
+        value.startsWith("https://", ignoreCase = true)
+    Text(
+        "$label : $value",
+        style = MaterialTheme.typography.bodySmall,
+        color = if (link) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        modifier = if (link) Modifier.clickable { openUrl(ctx, value) } else Modifier
+    )
+}
+
 /** Clé de jour local (AAAA-MM-JJ) : sert à regrouper les articles par journée. */
 fun dayKey(ts: Long): String {
     val c = java.util.Calendar.getInstance()
@@ -1044,6 +1135,8 @@ fun ArticleList(
     val sendScope = rememberCoroutineScope()
     // Article sous le doigt (appui long) : le menu « plus récents/anciens » s'ouvre.
     var menuFor by remember { mutableStateOf<ArticleEntity?>(null) }
+    // Flux dont le dialogue « Informations du flux » est ouvert (menu d'appui long).
+    var infoFor by remember { mutableStateOf<ArticleEntity?>(null) }
     // Point d'appui en px overlay, observé passivement (ne consomme rien : clic, appui long
     // et balayage gardent leur arbitrage). Écrit hors composition, converti à l'ouverture.
     var pressPx by remember { mutableStateOf(Offset.Zero) }
@@ -1132,7 +1225,7 @@ fun ArticleList(
                 gridState,
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
             )
-            ArticleLongPressMenu(articles, menuFor, menuAt, { gridState.layoutInfo.viewportSize }, vm, onSearch) { menuFor = null }
+            ArticleLongPressMenu(articles, menuFor, menuAt, { gridState.layoutInfo.viewportSize }, vm, onSearch, { infoFor = it }) { menuFor = null }
         }
     } else {
         val now = remember(articles) { System.currentTimeMillis() }
@@ -1218,14 +1311,15 @@ fun ArticleList(
                 listState,
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset)
             )
-            ArticleLongPressMenu(articles, menuFor, menuAt, { listState.layoutInfo.viewportSize }, vm, onSearch) { menuFor = null }
+            ArticleLongPressMenu(articles, menuFor, menuAt, { listState.layoutInfo.viewportSize }, vm, onSearch, { infoFor = it }) { menuFor = null }
         }
     }
+    infoFor?.let { a -> FeedInfoDialog(vm, a.feedId, a.feedTitle, onDismiss = { infoFor = null }) }
 }
 
-/** Hauteur estimée du menu d'appui long (2 options d'une ligne + marges) : sert à le
- * basculer au-dessus du doigt en bas de liste. Bornée à l'écran dans tous les cas. */
-private val MENU_EST_H = 120.dp
+/** Hauteur estimée du menu d'appui long (3 options d'une ligne, compte en tête compris) : sert à
+ * le basculer au-dessus du doigt en bas de liste. Bornée à l'écran dans tous les cas. */
+private val MENU_EST_H = 200.dp
 /** Largeur estimée du menu (libellés complets + compteurs) : sert à le décaler à gauche
  * quand il dépasserait du bord droit — le texte reste entier, le menu ne commence juste
  * pas exactement au point d'appui. */
@@ -1249,6 +1343,7 @@ private fun BoxScope.ArticleLongPressMenu(
     viewport: () -> IntSize,
     vm: PressVM,
     onSearch: ((ArticleEntity) -> Unit)?,
+    onFeedInfo: (ArticleEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val article = anchor ?: return
@@ -1316,6 +1411,7 @@ private fun BoxScope.ArticleLongPressMenu(
                     )
                 }
                 MenuRow("Recherche", true, Icons.Filled.Search) { onDismiss(); onSearch?.invoke(article) }
+                MenuRow("Informations du flux", true, Icons.Filled.Info) { onDismiss(); onFeedInfo(article) }
                 MenuRow("Marquer lus les plus récents (${newer.size})", newer.isNotEmpty(), Icons.Filled.KeyboardArrowUp) { send(newer) }
                 MenuRow("Marquer lus les plus anciens (${older.size})", older.isNotEmpty(), Icons.Filled.KeyboardArrowDown) { send(older) }
             }

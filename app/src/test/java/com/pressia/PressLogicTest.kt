@@ -1378,6 +1378,13 @@ class PressLogicTest {
             assertTrue("$it ne doit pas sortir", it in com.pressia.data.NON_EXPORTED_PREFS)
             assertFalse("$it ne doit pas être réimportable", it in entryNames())
         }
+        // Journal de synchronisation : état des 48 h de **cet** appareil. Il sortait dans la section
+        // « Options » malgré la documentation, et un import le vidait (l'audit l'a constaté).
+        assertTrue("sync_log ne doit pas sortir", "sync_log" in com.pressia.data.NON_EXPORTED_PREFS)
+        // Miroir du registre des comptes : état dérivé, jamais restauré (un import d'un appareil
+        // sans compte faisait croire au modèle qu'il était passé en local, et la file montante
+        // était vidée).
+        assertTrue("provider ne doit pas sortir", "provider" in com.pressia.data.NON_EXPORTED_PREFS)
         // Aucun secret ne doit être doublement classé, sinon les deux filtres se contredisent.
         assertTrue(com.pressia.data.SECRET_PREFS.intersect(com.pressia.data.NON_EXPORTED_PREFS).isEmpty())
     }
@@ -1442,8 +1449,17 @@ class PressLogicTest {
         }
         assertTrue(e2.message!!.contains("inconnue"))
         // Le format courant passe, et l'absence de champ vaut 1 (fichiers d'avant le versionnage).
-        com.pressia.data.checkBackupFormat(org.json.JSONObject().put("backupVersion", com.pressia.data.BACKUP_VERSION))
-        com.pressia.data.checkBackupFormat(org.json.JSONObject())
+        com.pressia.data.checkBackupFormat(org.json.JSONObject().put("backupVersion", com.pressia.data.BACKUP_VERSION).put("app", "PressIA"))
+        com.pressia.data.checkBackupFormat(org.json.JSONObject().put("app", "PressIA"))
+        // Un JSON quelconque (autre application, fichier fabriqué) est refusé : l'accepter
+        // importait « à zéro » en touchant les réglages.
+        val etranger = assertThrows(IllegalArgumentException::class.java) {
+            com.pressia.data.checkBackupFormat(org.json.JSONObject().put("app", "Autre").put("backupVersion", 1))
+        }
+        assertTrue(etranger.message!!.contains("PressIA"))
+        assertThrows(IllegalArgumentException::class.java) {
+            com.pressia.data.checkBackupFormat(org.json.JSONObject().put("backupVersion", 1))
+        }
     }
 
     @Test fun `favoris restaures additionnes entre deux imports`() {

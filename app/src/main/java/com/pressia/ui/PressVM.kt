@@ -532,7 +532,13 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // à chaque démarrage : les actions en attente (marquage groupé, lecture hors-ligne)
         // ne partaient jamais, et la synchronisation suivante rouvrait les articles.
         viewModelScope.launch {
-            provider.drop(1).collect { p -> if (isLocalProvider(p)) repo.purgeQueue() }
+            // Le miroir peut valoir « local » après une restauration alors que des comptes sont
+            // connectés : c'est le registre qui décide, pas ce miroir dérivé. Sans ce garde, un
+            // fichier venu d'un appareil sans compte vidait la file montante (lectures hors-ligne
+            // jamais poussées, articles rouverts par la réconciliation).
+            provider.drop(1).collect { p ->
+                if (isLocalProvider(p) && repo.cloudAccounts().isEmpty()) repo.purgeQueue()
+            }
         }
         // Filtre du périmètre de démarrage : sans cela l'œil partirait du défaut global.
         //
@@ -978,7 +984,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                             // Sous le verrou de synchro, comme le pipeline : le provider local porte
                             // ses flux et son rappel d'avancement dans des champs partagés, une passe
                             // qui se chevauche les écraserait (flux ajouté pendant une synchro).
-                            repo.withSyncLock { repo.syncDown(target) }
+                            // target non nul = ajout d'un flux local : le seul cas qui retente un 404 X.
+                            repo.withSyncLock { repo.syncDown(target, retryX404 = target != null) }
                             val n = repo.countArticlesOfFeed(link)
                             messages += if (n > 0) "Flux ajouté$where et synchronisé ($n articles)."
                             else "Flux ajouté$where, mais aucun article reçu : l'URL est-elle exacte ?"

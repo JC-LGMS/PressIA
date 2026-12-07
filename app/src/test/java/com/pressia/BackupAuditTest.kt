@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.pressia
+
+import com.pressia.data.ImportReport
+import com.pressia.data.backupSectionsIn
+import com.pressia.data.checkBackupFormat
+import com.pressia.data.restorablePrefs
+import com.pressia.data.local.Prefs
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Compléments d'audit sur la sauvegarde : compte rendu, filtrage des valeurs, format. */
+class BackupAuditTest {
+
+    @Test fun `compte rendu additionne les sections`() {
+        assertEquals(0, ImportReport().total)
+        assertEquals(
+            10,
+            ImportReport(prefs = 1, stats = 2, accounts = 3, read = 3, rules = 1).total
+        )
+    }
+
+    @Test fun `valeurs de preferences inexploitables ecartees`() {
+        val fichier = JSONObject()
+            .put("view_mode", "card")
+            .put("font_size", 18)
+            .put("wifi_only", true)
+            .put("objet", JSONObject().put("a", 1))
+            .put("tableau", JSONArray().put(1))
+            .put("nul", JSONObject.NULL)
+            .put(Prefs.LAST_SYNC_AT.name, 123L)
+            .put("token", "secret")
+            // Journal et miroir de compte : propres à l'appareil / dérivés, jamais restaurés.
+            .put(Prefs.SYNC_LOG.name, "ligne d'un autre téléphone")
+            .put(Prefs.PROVIDER.name, "local")
+        // Une sauvegarde abîmée ne doit ni lever ni appliquer un objet/tableau/nul, ni une clé
+        // propre à l'appareil ; le secret n'entre qu'avec les jetons.
+        assertEquals(
+            setOf("view_mode", "font_size", "wifi_only"),
+            restorablePrefs(fichier, hasTokens = false).keys
+        )
+        val avec = restorablePrefs(fichier, hasTokens = true)
+        assertTrue("token" in avec)
+        assertFalse(Prefs.LAST_SYNC_AT.name in avec)
+        assertFalse(Prefs.SYNC_LOG.name in avec)
+        assertFalse(Prefs.PROVIDER.name in avec)
+    }
+
+    @Test fun `format entier flottant accepte et texte refuse`() {
+        // org.json rend 1.0 en Double : c'est le même format, il passe.
+        checkBackupFormat(JSONObject().put("backupVersion", 1.0).put("app", "PressIA"))
+        // Fichier d'avant le versionnage (l'application y écrivait déjà).
+        checkBackupFormat(JSONObject().put("app", "PressIA"))
+        // « 1 » en texte ne vient pas d'un export de PressIA.
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            checkBackupFormat(JSONObject().put("backupVersion", "1").put("app", "PressIA"))
+        }
+        assertTrue(e.message!!.contains("illisible"))
+        // Un JSON étranger est refusé au lieu d'être appliqué « à zéro ».
+        val autre = assertThrows(IllegalArgumentException::class.java) {
+            checkBackupFormat(JSONObject().put("backupVersion", 1).put("app", "Autre"))
+        }
+        assertTrue(autre.message!!.contains("pas une sauvegarde PressIA"))
+        assertThrows(IllegalArgumentException::class.java) {
+            checkBackupFormat(JSONObject().put("backupVersion", 1))
+        }
+    }
+
+    @Test fun `sections proposees a l'import sont celles du fichier`() {
+        val root = JSONObject()
+            .put("app", "PressIA")
+            .put("backupVersion", 1)
+            .put("prefs", JSONObject().put("view_mode", "card"))
+            .put("read", JSONArray())
+            .put("rules", JSONArray())
+        assertEquals(listOf("prefs", "read", "rules"), backupSectionsIn(root))
+        // Sauvegarde d'avant la section dédiée : les règles sont restées dans les options.
+        val ancien = JSONObject()
+            .put("prefs", JSONObject().put(Prefs.RULES.name, "[]"))
+        assertEquals(listOf("prefs", "rules"), backupSectionsIn(ancien))
+        // Une section seulement **annoncée** (champ `sections`) mais absente du corps n'est pas
+        // proposée : cocher une section vide ne restaure rien.
+        val annonceur = JSONObject().put("sections", JSONArray().put("stats"))
+        assertTrue(backupSectionsIn(annonceur).isEmpty())
+    }
+}

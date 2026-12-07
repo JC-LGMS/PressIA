@@ -875,6 +875,7 @@ private fun SubRow(
     val n = vm.unreads[sub.id] ?: 0
     // Menu unique, ouvert par l'icône de droite comme par un appui long sur la ligne.
     var menu by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
     Row(
         mod.fillMaxWidth().combinedClickable(
             onClick = {
@@ -912,6 +913,11 @@ private fun SubRow(
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     onClick = { menu = false; onSearch() }
                 )
+                DropdownMenuItem(
+                    text = { Text("Informations du flux") },
+                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                    onClick = { menu = false; info = true }
+                )
                 // Marquage groupé du flux : la ligne d'appui long l'ouvre aussi (voir FolderRow).
                 // `vm.unreads` est relu **ici** : un popup ne se recompose pas sur les valeurs lues
                 // hors de lui — l'entrée restait grisée alors que le flux avait des non-lus.
@@ -946,4 +952,5 @@ private fun SubRow(
             }
         }
     }
+    if (info) FeedInfoDialog(vm, sub.id, sub.title, onDismiss = { info = false })
 }

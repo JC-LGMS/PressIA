@@ -30,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -60,6 +64,76 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  * l'ouverture de la page ([changelog] n'est pas une constante chargée au démarrage).
  */
 fun changelog(): List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        "1.46",
+        listOf(
+            ChangelogItem(
+                "2026-12-07",
+                "Journal : le gras et le code des messages de commit sont rendus",
+                "Les détails du journal reprennent les messages de commit, écrits en Markdown : " +
+                    "les marqueurs restaient visibles autour de « 404 » et de « api.fxtwitter.com ». " +
+                    "Le gras (entre doubles astérisques) s'affiche désormais en gras et le code " +
+                    "(entre guillemets obliques) en police à chasse fixe ; un marqueur sans " +
+                    "fermeture reste en clair. La recherche surligne toujours le terme sur le " +
+                    "texte une fois nettoyé.",
+                time = "17:19"
+            ),
+            ChangelogItem(
+                "2026-12-07",
+                "Informations du flux : adresses, provenance et état de synchronisation",
+                "Le menu « ⋮ » d'un flux ne dit plus « État de la synchronisation » mais " +
+                    "« Informations du flux » : la fenêtre ajoute, au-dessus de l'état (dernière " +
+                    "réussite, dernière erreur et sa cause), le titre du flux, l'adresse de son " +
+                    "site, l'adresse de son flux et sa provenance — « Flux local » ou le compte " +
+                    "d'agrégateur. Les deux adresses sont des liens : elles s'ouvrent au " +
+                    "navigateur. Le menu d'appui long d'un article mène aussi à ces " +
+                    "informations (depuis « Tous les articles » comme des autres listes), et " +
+                    "celui d'un flux depuis l'Accueil.",
+                time = "16:39"
+            ),
+            ChangelogItem(
+                "2026-12-07",
+                "Compte X : deux nouvelles tentatives à l'ajout, puis une seule par passe",
+                "Le relais `api.fxtwitter.com` rend parfois **404** alors que le compte existe " +
+                    "(sa propre récupération chez X échoue par moments : mesuré 4 fois sur 10). " +
+                    "PressIA prenait ce 404 pour définitif et annonçait « compte X introuvable », " +
+                    "sans rien retenter — un flux ajouté restait alors vide.\n\n" +
+                    "**À l'ajout d'un flux X**, la lecture retente désormais deux fois, à 1,5 s " +
+                    "d'intervalle. Si le relais répond encore 404 après les trois essais, le message " +
+                    "le dit : « compte X @… introuvable après 3 tentatives (compte inexistant ou " +
+                    "relais X en échec) » — au lieu de faire croire à une adresse fausse.\n\n" +
+                    "Les synchronisations suivantes, elles, n'essaient qu'**une fois** : les " +
+                    "tentatives supplémentaires ne doivent pas multiplier les requêtes au relais à " +
+                    "chaque passe. Les autres codes gardent leur sens (429 : trop de demandes ; " +
+                    "5xx : échec du relais).",
+                time = "16:02"
+            ),
+            ChangelogItem(
+                "2026-12-07",
+                "Sauvegarde : le fichier est lu avant le choix, et un import ne détruit plus rien",
+                "**Restaurer** ouvre le fichier avant de demander quoi restaurer : la fenêtre " +
+                    "n'affiche plus une liste standard mais les sections réellement présentes dans " +
+                    "le fichier (« Options », « Statistiques », « Comptes et flux », « Favoris et " +
+                    "lus », « Règles »), avec sa version et sa date, et indique si les jetons de " +
+                    "connexion y sont ou non — la case « Inclure les jetons » de l'import, qui ne " +
+                    "faisait rien, disparaît. Un fichier plus récent, tronqué ou étranger à " +
+                    "PressIA est refusé avant toute écriture.\n\n" +
+                    "Un import ne vide plus le journal de synchronisation (il n'est ni exporté ni " +
+                    "restauré), et le miroir de compte (`provider`) n'est restauré qu'avec les " +
+                    "jetons : un fichier venu d'un appareil sans compte ne peut plus faire croire " +
+                    "au modèle qu'il est passé en RSS local et vider la file montante. Les lectures " +
+                    "d'un fichier sans identifiant d'article sont écartées, le compte rendu ne " +
+                    "compte que les états appliqués ou mis en attente, et un import interrompu le " +
+                    "dit (« certaines sections ont pu être appliquées »).\n\n" +
+                    "**Export** : écriture tronquante (`wt` — un fichier plus court ne laisse plus " +
+                    "la fin de l'ancien) et sous le verrou de synchro (le fichier ne mélange plus " +
+                    "deux états). La copie automatique pose son marqueur après une restauration " +
+                    "Google réussie : une bibliothèque vidée ensuite ne ressuscite plus au " +
+                    "lancement suivant.",
+                time = "17:00"
+            )
+        )
+    ),
     ChangelogEntry(
         "1.45",
         listOf(
@@ -2578,14 +2652,69 @@ private fun ChangelogScrollBar(state: LazyListState, modifier: Modifier = Modifi
 @Composable
 private fun ChangelogRow(item: ChangelogItem, query: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(highlightTerm(item.title, query), style = MaterialTheme.typography.bodyMedium)
+        Text(changelogText(item.title, query), style = MaterialTheme.typography.bodyMedium)
         if (!item.detail.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
-                highlightTerm(item.detail, query),
+                changelogText(item.detail, query),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
+}
+
+/**
+ * Texte du journal avec son Markdown léger rendu : les messages de commit emploient `**gras**`
+ * et `` `code` ``, qui s'affichaient tels quels. Un marqueur sans fermeture reste en clair.
+ * [query] est surligné sur le texte une fois les marqueurs retirés.
+ */
+@Composable
+private fun changelogText(text: String, query: String): AnnotatedString {
+    val background = MaterialTheme.colorScheme.primaryContainer
+    return remember(text, query, background) {
+        val (body, ranges) = markdownText(text)
+        buildAnnotatedString {
+            append(body)
+            ranges.forEach { (range, code) ->
+                addStyle(
+                    if (code) SpanStyle(fontFamily = FontFamily.Monospace)
+                    else SpanStyle(fontWeight = FontWeight.Bold),
+                    range.first,
+                    range.last + 1
+                )
+            }
+            termRanges(body, query).forEach {
+                addStyle(SpanStyle(background = background), it.first, it.last + 1)
+            }
+        }
+    }
+}
+
+/**
+ * Découpe un Markdown léger : le texte rendu, et les plages à styler — gras pour `**…**`, code
+ * pour `` `…` `` (second membre du couple à vrai). Un marqueur sans fermeture reste en clair.
+ */
+internal fun markdownText(text: String): Pair<String, List<Pair<IntRange, Boolean>>> {
+    val out = StringBuilder(text.length)
+    val ranges = mutableListOf<Pair<IntRange, Boolean>>()
+    var i = 0
+    while (i < text.length) {
+        val marker = when {
+            text.startsWith("**", i) && text.indexOf("**", i + 2) > i + 2 -> "**"
+            text[i] == '`' && text.indexOf('`', i + 1) > i + 1 -> "`"
+            else -> null
+        }
+        if (marker == null) {
+            out.append(text[i])
+            i++
+        } else {
+            val end = text.indexOf(marker, i + marker.length)
+            val start = out.length
+            out.append(text, i + marker.length, end)
+            ranges += (start until out.length) to (marker == "`")
+            i = end + marker.length
+        }
+    }
+    return out.toString() to ranges
 }

@@ -182,6 +182,15 @@ suspend fun PressRepository.restoreAutoBackupIfEmpty(): Boolean = withContext(Di
     prefs.set(Prefs.RECONCILE_MARKS, "")
     prefs.set(Prefs.RECONCILE_FULL_AT, "")
     prefs.set(Prefs.READLATER_HASHES, "")
+    // Journal de synchronisation : le DataStore revenu de Google porte les 48 dernières heures de
+    // **l'autre** appareil, et l'import ne le touche pas (clé propre à l'appareil). Le vider ici
+    // est le seul endroit où un journal étranger arrive réellement.
+    prefs.set(Prefs.SYNC_LOG, "")
+    // La copie a été vue par une écriture sur cet appareil : une base vide désormais est un
+    // vidage volontaire. Sans ce marqueur, supprimer tous les flux avant la prochaine passe de
+    // fond laissait `writeAutoBackup` refuser d'écrire, et l'ancienne copie ressuscitait la
+    // bibliothèque au lancement suivant.
+    if (imported.isSuccess) autoBackupMarkFile().createNewFile()
     // shortcut: la copie n'est pas réécrite ici — les articles ne sont pas encore revenus, et
     // l'écrire maintenant effacerait les lus/favoris en attente. Elle l'est à la fin de la
     // synchro, une fois la file rejouée ; un article jamais revenu (sorti du flux) perd son

@@ -127,14 +127,19 @@ object LocalRssFetcher {
      */
     private const val MAX_FEED_BYTES = 5 * 1024 * 1024
 
-    suspend fun fetch(feedUrl: String, feedId: String, max: Int): LocalFeedFetch = withContext(Dispatchers.IO) {
+    /**
+     * [retryX404] : deux nouvelles tentatives sur un compte X qui répond 404. Réservé à l'ajout
+     * d'un flux — le relais y répond parfois à tort ; les passes suivantes gardent une tentative
+     * simple, pour ne pas multiplier les requêtes à chaque synchro.
+     */
+    suspend fun fetch(feedUrl: String, feedId: String, max: Int, retryX404: Boolean = false): LocalFeedFetch = withContext(Dispatchers.IO) {
         // L'URL est nettoyée avant la requête : une URL enregistrée avec un caractère parasite
         // (NUL collé au clavier) reste ainsi exploitable, sans obliger l'utilisateur à la ressaisir.
         val url = sanitizeFeedUrl(feedUrl)
         if (url.isEmpty()) return@withContext LocalFeedFetch(feedId, error = "URL vide")
         if (!isSupportedFeedUrl(url)) return@withContext LocalFeedFetch(feedId, error = "protocole non supporté : $url")
         // Compte X/Twitter : pas de RSS, la timeline publique passe par le relais (XTimeline).
-        xHandle(url)?.let { return@withContext fetchX(it, feedId, max) }
+        xHandle(url)?.let { return@withContext fetchX(it, feedId, max, retryX404) }
         // Une URL enregistrée peut être invalide pour OkHttp (`https://`, hôte avec espace) :
         // construire la requête **hors** du try faisait remonter l'IllegalArgumentException et
         // abandonnait toute la synchro des flux locaux, à chaque passe.
@@ -234,7 +239,7 @@ object LocalRssFetcher {
     }
 
     /** Timeline publique d'un compte X : le relais rend du JSON, pas du RSS (voir [xTimeline]). */
-    private suspend fun fetchX(handle: String, feedId: String, max: Int): LocalFeedFetch {
+    private suspend fun fetchX(handle: String, feedId: String, max: Int, retryX404: Boolean): LocalFeedFetch {
         val req = try {
             Request.Builder().url(xTimelineUrl(handle))
                 // Le relais refuse un User-Agent qui n'est pas celui d'un navigateur (404) :
@@ -245,35 +250,53 @@ object LocalRssFetcher {
         } catch (_: IllegalArgumentException) {
             return LocalFeedFetch(feedId, error = "URL invalide : @$handle")
         }
-        return try {
-            client.newCall(req).awaitResponse().use { resp ->
-                // Statut testé **avant** de lire le corps : un 404/429 n'a rien à lire, et le
-                // lire quand même coûtait jusqu'à MAX_FEED_BYTES pour un résultat dont on ne
-                // veut pas. C'est l'ordre des autres méthodes du fichier.
-                if (!resp.isSuccessful) {
-                    return LocalFeedFetch(
-                        feedId,
-                        error = when (resp.code) {
-                            404 -> "compte X introuvable : @$handle"
-                            429 -> "X : trop de demandes, réessayer plus tard"
-                            else -> "X : HTTP ${resp.code}"
-                        }
-                    )
+        // À l'ajout, le relais rend aussi 404 quand sa propre récupération chez X échoue par
+        // moments (constaté en direct : 4 essais sur 10) : deux nouvelles tentatives évitent
+        // d'annoncer un compte qui existe. Une passe normale n'essaie qu'une fois — c'est
+        // `retryX404`. Un 429, lui, ne se retente jamais : il demande d'attendre.
+        val attempts = if (retryX404) 3 else 1
+        for (attempt in 1..attempts) {
+            var code = 0
+            val result = try {
+                client.newCall(req).awaitResponse().use { resp ->
+                    code = resp.code
+                    // Statut testé **avant** de lire le corps : un 404/429 n'a rien à lire, et le
+                    // lire quand même coûtait jusqu'à MAX_FEED_BYTES pour un résultat dont on ne
+                    // veut pas. C'est l'ordre des autres méthodes du fichier.
+                    if (!resp.isSuccessful) {
+                        LocalFeedFetch(
+                            feedId,
+                            error = when (resp.code) {
+                                404 -> "compte X @$handle introuvable" +
+                                    (if (attempts > 1) " après $attempts tentatives" else "") +
+                                    " (compte inexistant ou relais X en échec)"
+                                429 -> "X : trop de demandes, réessayer plus tard"
+                                else -> "X : HTTP ${resp.code}"
+                            }
+                        )
+                    } else {
+                        val body = resp.body ?: return LocalFeedFetch(feedId, error = "réponse vide")
+                        val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES)
+                            ?: return LocalFeedFetch(feedId, error = "réponse trop volumineuse")
+                        xTimeline(String(bytes, Charsets.UTF_8), feedId, max)
+                    }
                 }
-                val body = resp.body ?: return LocalFeedFetch(feedId, error = "réponse vide")
-                val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES)
-                    ?: return LocalFeedFetch(feedId, error = "réponse trop volumineuse")
-                xTimeline(String(bytes, Charsets.UTF_8), feedId, max)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                val why = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
+                android.util.Log.i("PressIA", "compte X @$handle : $why")
+                LocalFeedFetch(feedId, error = why)
+            } catch (e: Exception) {
+                LocalFeedFetch(feedId, error = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}")
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            val why = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
-            android.util.Log.i("PressIA", "compte X @$handle : $why")
-            LocalFeedFetch(feedId, error = why)
-        } catch (e: Exception) {
-            LocalFeedFetch(feedId, error = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}")
+            if (code == 404 && attempt < attempts) {
+                delay(1500)
+                continue
+            }
+            return result
         }
+        return LocalFeedFetch(feedId, error = "X : aucune réponse")
     }
 
     /** Parse via Jsoup (mode XML) : gère CDATA, RSS 2.0 et Atom, testable en JVM pure. */

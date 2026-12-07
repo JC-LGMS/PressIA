@@ -2467,7 +2467,7 @@ class PressRepository(
      * précise ainsi d'où viennent les articles. Appelé depuis des fils IO (comme [onProgress]
      * de [syncImages]) ; les comptes cloud partent en parallèle, l'ordre varie.
      */
-    suspend fun syncDown(feedId: String? = null, withThumbs: Boolean = true, onSource: ((String) -> Unit)? = null): Int = withContext(Dispatchers.IO) {
+    suspend fun syncDown(feedId: String? = null, withThumbs: Boolean = true, onSource: ((String) -> Unit)? = null, retryX404: Boolean = false): Int = withContext(Dispatchers.IO) {
         val max = maxItems()
         val t0 = System.currentTimeMillis()
         var added = 0
@@ -2489,6 +2489,9 @@ class PressRepository(
                     // flux local) n'écrasaient plus le compteur de bandeau de la première.
                     val localPass = LocalProvider.LocalFeeds(
                         feeds = localFeeds,
+                        // Uniquement à l'ajout d'un flux : le relais X répond parfois 404 à tort
+                        // (voir LocalRssFetcher.fetchX). Les passes ordinaires n'essaient qu'une fois.
+                        retryX404 = retryX404,
                         // Un flux nommé au fil de la réception : sans cela le bandeau restait sur
                         // « flux locaux » pendant que plusieurs dizaines de flux défilaient.
                         onFeed = { label, done, total ->
