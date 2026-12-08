@@ -161,6 +161,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            // Le rétrécisseur de ressources ne garde que ce que le code référence nommément :
+            // rien ici n'est chargé par son nom (aucun getIdentifier, cf. lint NotShrinkingResources).
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -220,11 +223,11 @@ dependencies {
     androidTestImplementation(composeBom)
 
     // Core
-    implementation("androidx.core:core-ktx:1.16.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
-    implementation("androidx.activity:activity-compose:1.9.2")
-    implementation("androidx.navigation:navigation-compose:2.7.7")
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("androidx.browser:browser:1.10.0")
 
     // Compose Material3 : la version vient du BOM (1.4.0)
     implementation("androidx.compose.ui:ui")
@@ -237,8 +240,8 @@ dependencies {
     // Tests instrumentés (androidTest) : navigation, retour, sélection, gestes.
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     // Espresso 3.8 : sur l'API 37 de l'émulateur, `InputManager.getInstance()` n'existe plus
     // (NoSuchMethodException, Compose appelle Espresso.onIdle à chaque synchronisation) ; 3.8
     // passe par `getSystemService`. Version alpha assujettie aux tests seulement.
@@ -251,18 +254,18 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
 
     // DataStore
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
 
     // WorkManager : synchronisation en arrière-plan (réglage « toutes les X heures »)
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Réseau
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
+    implementation("com.squareup.retrofit2:converter-kotlinx-serialization:3.0.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Images offline
     implementation("io.coil-kt:coil-compose:2.7.0")
@@ -272,11 +275,11 @@ dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
 
     // Contenu article (Readability maison via Jsoup)
-    implementation("org.jsoup:jsoup:1.17.2")
+    implementation("org.jsoup:jsoup:1.24.1")
 
     // Tests
     testImplementation("junit:junit:4.13.2")
     // org.json n'existe que comme stub Android dans les tests unitaires JVM : la bibliothèque
     // réelle est nécessaire pour tester le registre de comptes (et la sauvegarde).
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260814")
 }

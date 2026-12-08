@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,7 +43,10 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import kotlin.math.roundToInt
+import java.util.Locale
 import com.pressia.data.FailedImage
 import com.pressia.data.FeedSort
 import com.pressia.data.MAX_BACKUP_BYTES
@@ -98,6 +102,15 @@ fun SettingsScreen(vm: PressVM) {
     var openMode by remember { mutableStateOf("internal") }
     var mergeFolders by remember { mutableStateOf(true) }
     var readabilitySticky by remember { mutableStateOf(false) }
+    var articleSpeech by remember { mutableStateOf(false) }
+    var speechVoice by remember { mutableStateOf("") }
+    var speechPitch by remember { mutableIntStateOf(100) }
+    var speechAutoNext by remember { mutableStateOf(false) }
+    var showVoicePicker by remember { mutableStateOf(false) }
+    // Vitesse en cours (bouton de l'écran article) : l'extrait de voix la respecte.
+    val speechSpeed by vm.speechSpeed.collectAsState()
+    // Voix que le moteur choisira à notre place (affichée sous « Automatique »).
+    val defaultVoice = rememberDefaultVoice()
     var doubleTap by remember { mutableStateOf(Prefs.DOUBLE_TAP_DEFAULT) }
     var artSwipeLeft by remember { mutableStateOf(Prefs.ARTICLE_SWIPE_LEFT_DEFAULT) }
     var artSwipeRight by remember { mutableStateOf(Prefs.ARTICLE_SWIPE_RIGHT_DEFAULT) }
@@ -149,6 +162,10 @@ fun SettingsScreen(vm: PressVM) {
         imagesOffline = get(Prefs.IMAGES_OFFLINE, true); interval = get(Prefs.SYNC_INTERVAL_MIN, Prefs.SYNC_INTERVAL_DEFAULT)
         openMode = get(Prefs.OPEN_MODE, "internal"); mergeFolders = get(Prefs.MERGE_FOLDERS, true)
         readabilitySticky = get(Prefs.READABILITY_STICKY, false)
+        articleSpeech = get(Prefs.ARTICLE_SPEECH, false)
+        speechVoice = get(Prefs.SPEECH_VOICE, "")
+        speechPitch = get(Prefs.SPEECH_PITCH, 100)
+        speechAutoNext = get(Prefs.SPEECH_AUTO_NEXT, false)
         doubleTap = get(Prefs.DOUBLE_TAP_ACTION, Prefs.DOUBLE_TAP_DEFAULT)
         artSwipeLeft = get(Prefs.ARTICLE_SWIPE_LEFT, Prefs.ARTICLE_SWIPE_LEFT_DEFAULT)
         artSwipeRight = get(Prefs.ARTICLE_SWIPE_RIGHT, Prefs.ARTICLE_SWIPE_RIGHT_DEFAULT)
@@ -216,6 +233,10 @@ fun SettingsScreen(vm: PressVM) {
             it[Prefs.OPEN_MODE] = openMode
             it[Prefs.MERGE_FOLDERS] = mergeFolders
             it[Prefs.READABILITY_STICKY] = readabilitySticky
+            it[Prefs.ARTICLE_SPEECH] = articleSpeech
+            it[Prefs.SPEECH_VOICE] = speechVoice
+            it[Prefs.SPEECH_PITCH] = speechPitch
+            it[Prefs.SPEECH_AUTO_NEXT] = speechAutoNext
             it[Prefs.DOUBLE_TAP_ACTION] = doubleTap
             it[Prefs.ARTICLE_SWIPE_LEFT] = artSwipeLeft
             it[Prefs.ARTICLE_SWIPE_RIGHT] = artSwipeRight
@@ -500,6 +521,93 @@ fun SettingsScreen(vm: PressVM) {
                 selected = articleActions,
                 onDismiss = { showArticleActions = false },
                 onChange = { articleActions = it; save() }
+            )
+        }
+        SettingBox {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Écouter l'article (synthèse vocale)"); Spacer(Modifier.weight(1f))
+                Switch(articleSpeech, { articleSpeech = it; save() })
+            }
+            Text(
+                "Affiche un bouton casque, en bas à droite de l'écran article, qui lit le titre " +
+                    "et le texte avec la voix du système (lecture, pause, vitesse). Coupé " +
+                    "par défaut ; sans moteur de synthèse installé, un message le dit.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        SettingBox {
+            Row(
+                Modifier.fillMaxWidth().clickable { showVoicePicker = true },
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Voix de la lecture")
+                    Text(
+                        when {
+                            speechVoice.isNotBlank() -> speechVoice
+                            defaultVoice != null -> "Automatique — ${defaultVoice.name}"
+                            else -> "Automatique (voix par défaut du moteur)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(Icons.Filled.ChevronRight, "choisir la voix")
+            }
+            Text(
+                if (speechVoice.isBlank() && defaultVoice != null)
+                    "Automatique : la voix que le moteur désigne pour " +
+                        "${defaultVoice.locale.getDisplayName(Locale.getDefault())} " +
+                        "(${voiceDetails(defaultVoice)}). C'est son choix par défaut, PressIA ne " +
+                        "le remplace pas ; la liste permet d'en imposer un autre."
+                else
+                    "La liste montre les voix installées pour la langue de l'appareil, avec leur " +
+                        "qualité et si elles passent par le réseau. « Automatique » laisse le " +
+                        "moteur choisir.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        SettingBox {
+            Text("Hauteur de la voix : ${pitchLabel(speechPitch / 100f)}")
+            Slider(
+                value = speechPitch / 100f,
+                onValueChange = { v ->
+                    speechPitch = ((v * 10).roundToInt() * 10).coerceIn(80, 120)
+                },
+                onValueChangeFinished = { save() },
+                valueRange = 0.8f..1.2f,
+                steps = 3
+            )
+            Text(
+                "0,8 plus grave, 1,2 plus aigu, 1,0 la voix d'origine. Retenue pour tous les " +
+                    "articles.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        SettingBox {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Enchaîner l'article suivant (plus ancien)"); Spacer(Modifier.weight(1f))
+                Switch(speechAutoNext, { speechAutoNext = it; save() })
+            }
+            Text(
+                "À la fin de l'article lu, PressIA passe au suivant (plus ancien) et l'annonce, " +
+                    "puis ainsi de suite. Coupé par défaut ; sans article suivant, la lecture " +
+                    "s'arrête sur l'article.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (showVoicePicker) {
+            VoicePickerDialog(
+                selected = speechVoice,
+                speed = speechSpeed / 100f,
+                pitch = speechPitch / 100f,
+                defaultVoice = defaultVoice,
+                onDismiss = { showVoicePicker = false },
+                onSelect = { speechVoice = it; save() }
             )
         }
         SettingBox {
@@ -1026,6 +1134,252 @@ internal fun ArticleActionsDialog(
                         }
                         IconButton({ move(id, 1) }, enabled = enabled && pos < selected.lastIndex) {
                             Icon(Icons.Filled.KeyboardArrowDown, "descendre")
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onDismiss) { Text("Fermer") }
+                }
+            }
+        }
+    }
+}
+
+/** Libellé d'une langue (`fr` → « Français »). */
+private fun langLabel(code: String): String =
+    Locale.forLanguageTag(code).getDisplayName(Locale.getDefault())
+        .replaceFirstChar { it.uppercase() }
+
+/**
+ * Voix que le moteur choisira à notre place : sa voix par défaut, lue une fois le moteur prêt.
+ * `null` tant qu'il n'a pas répondu (ou s'il n'en désigne aucune).
+ */
+@Composable
+private fun rememberDefaultVoice(): Voice? {
+    val ctx = LocalContext.current
+    var voice by remember { mutableStateOf<Voice?>(null) }
+    DisposableEffect(Unit) {
+        var engine: TextToSpeech? = null
+        var status: Int? = null
+        var published = false
+        fun publish() {
+            val e = engine ?: return
+            val st = status ?: return
+            if (published) return
+            published = true
+            if (st == TextToSpeech.SUCCESS) voice = e.defaultVoice
+        }
+        engine = TextToSpeech(ctx) { s -> status = s; publish() }
+        // Certains moteurs rappellent `onInit` avant même que le champ soit affecté.
+        if (status != null) publish()
+        onDispose { engine?.shutdown() }
+    }
+    return voice
+}
+
+/** Ligne secondaire d'une voix : qualité, démarrage, synthèse, langue et identifiant. */
+private fun voiceDetails(v: Voice): String {
+    val quality = when (v.quality) {
+        Voice.QUALITY_VERY_LOW -> "qualité très basse"
+        Voice.QUALITY_LOW -> "qualité basse"
+        Voice.QUALITY_NORMAL -> "qualité normale"
+        Voice.QUALITY_HIGH -> "qualité haute"
+        Voice.QUALITY_VERY_HIGH -> "qualité très haute"
+        else -> "qualité inconnue"
+    }
+    val latency = when (v.latency) {
+        Voice.LATENCY_VERY_LOW -> "démarrage très rapide"
+        Voice.LATENCY_LOW -> "démarrage rapide"
+        Voice.LATENCY_NORMAL -> "démarrage normal"
+        Voice.LATENCY_HIGH -> "démarrage lent"
+        Voice.LATENCY_VERY_HIGH -> "démarrage très lent"
+        else -> null
+    }
+    val net = if (v.isNetworkConnectionRequired) "réseau (connexion requise)" else "hors-ligne"
+    return listOfNotNull(quality, latency, net, v.locale.toLanguageTag(), v.name)
+        .joinToString(" · ")
+}
+
+/** Phrase prononcée par la prévisualisation d'une voix. */
+private const val VOICE_SAMPLE = "Bonjour. Voici la voix qui lira vos articles dans PressIA."
+
+/**
+ * Choix de la voix de lecture : moteur, langues disponibles, voix installées triées par qualité
+ * avec démarrage, synthèse et identifiant, et un extrait par voix. « Automatique », en tête et
+ * mis en avant, revient à la voix par défaut.
+ */
+@Composable
+private fun VoicePickerDialog(
+    selected: String,
+    speed: Float,
+    pitch: Float,
+    defaultVoice: Voice?,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    // Locale de la configuration, lue par composition : `Locale.getDefault()` ne se recomposerait
+    // pas au changement de langue (lint : NonObservableLocale).
+    val uiLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    var voices by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var engineLabel by remember { mutableStateOf("") }
+    var lang by remember { mutableStateOf(Locale.getDefault().language) }
+    var sampleEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    DisposableEffect(Unit) {
+        var engine: TextToSpeech? = null
+        var status: Int? = null
+        var published = false
+        fun publish() {
+            val e = engine ?: return
+            val st = status ?: return
+            if (published) return
+            published = true
+            sampleEngine = e
+            if (st == TextToSpeech.SUCCESS) {
+                engineLabel = e.engines.firstOrNull { it.name == e.defaultEngine }?.label.orEmpty()
+                voices = e.voices.orEmpty()
+                    .filterNot {
+                        it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+                    }
+                    .sortedWith(
+                        compareByDescending<Voice> { it.quality }
+                            .thenBy { it.latency }
+                            .thenBy { it.isNetworkConnectionRequired }
+                            .thenBy { it.name }
+                    )
+                e.setOnUtteranceProgressListener(
+                    object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {}
+                        override fun onError(utteranceId: String?) {
+                            main.post { toast(ctx, "Extrait indisponible pour cette voix") }
+                        }
+                    }
+                )
+                val langs = voices.map { it.locale.language }.distinct()
+                if (lang !in langs) lang = langs.firstOrNull() ?: lang
+            }
+            loading = false
+        }
+        engine = TextToSpeech(ctx) { s -> status = s; publish() }
+        // Certains moteurs rappellent `onInit` avant même que le champ soit affecté.
+        if (status != null) publish()
+        onDispose { engine?.shutdown() }
+    }
+    fun preview(v: Voice) {
+        val e = sampleEngine ?: return
+        if (runCatching { e.setVoice(v) }.getOrDefault(TextToSpeech.ERROR) != TextToSpeech.SUCCESS) {
+            toast(ctx, "Voix indisponible : installez-la dans les réglages de synthèse vocale")
+            return
+        }
+        e.setSpeechRate(speed)
+        e.setPitch(pitch)
+        if (e.speak(VOICE_SAMPLE, TextToSpeech.QUEUE_FLUSH, null, "voix:${v.name}") ==
+            TextToSpeech.ERROR
+        ) {
+            toast(ctx, "Extrait indisponible pour cette voix")
+        }
+    }
+    val langs = remember(voices) {
+        voices.map { it.locale.language }.distinct().sortedWith(
+            compareBy<String> { it != Locale.getDefault().language }
+                .thenBy { langLabel(it) }
+        )
+    }
+    val shown = voices.filter { it.locale.language == lang }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Card {
+            Column(Modifier.padding(20.dp)) {
+                Text("Voix de la lecture", style = MaterialTheme.typography.titleLarge)
+                if (engineLabel.isNotBlank()) Text(
+                    "Moteur : $engineLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "L'extrait suit la vitesse et la hauteur réglées. « Automatique » laisse le " +
+                        "moteur choisir sa voix par défaut.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (langs.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        langs.forEach { l ->
+                            FilterChip(l == lang, { lang = l }, { Text(langLabel(l)) })
+                        }
+                    }
+                }
+                LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 380.dp)) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                                .clickable { onSelect("") }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected.isBlank(), { onSelect("") })
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Automatique",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    if (defaultVoice != null)
+                                        "Voix du moteur pour " +
+                                            defaultVoice.locale.getDisplayName(Locale.getDefault()) +
+                                            " : " + voiceDetails(defaultVoice) + ". C'est le " +
+                                            "moteur qui la désigne ; PressIA ne la remplace pas."
+                                    else "Voix par défaut du moteur, mise en avant.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    if (loading) {
+                        item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(12.dp)) }
+                    } else if (shown.isEmpty()) {
+                        item {
+                            Text(
+                                "Ce moteur n'énumère aucune voix pour cette langue ; " +
+                                    "« Automatique » s'applique.",
+                                Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(shown, key = { it.name }) { v ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { onSelect(v.name) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            RadioButton(v.name == selected, { onSelect(v.name) })
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    v.locale.getDisplayName(uiLocale)
+                                        .replaceFirstChar { it.uppercase() }
+                                )
+                                Text(
+                                    voiceDetails(v),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton({ preview(v) }) {
+                                Icon(Icons.Filled.VolumeUp, "écouter cette voix")
+                            }
                         }
                     }
                 }

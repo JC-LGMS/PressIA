@@ -65,6 +65,81 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.47",
+        listOf(
+            ChangelogItem(
+                "2026-12-09",
+                "Dépendances à jour et ressources élaguées à l'emballage",
+                "Aucun changement à l'écran : ce sont les briques sous l'application qui suivent " +
+                    "leur version courante, et l'APK release ne garde plus que les ressources " +
+                    "réellement utilisées (lint : NotShrinkingResources).\n\n" +
+                    "- AndroidX : core 1.19, lifecycle 2.11, activity 1.13, navigation 2.10, " +
+                    "browser 1.10, DataStore 1.3, WorkManager 2.12 (tests : junit-ext 1.3, " +
+                    "runner 1.7).\n" +
+                    "- Réseau : Retrofit 3, OkHttp 5, kotlinx-serialization 1.13, coroutines 1.11. " +
+                    "Comptes, synchro, images et tableaux « à lire plus tard » vérifiés en release.\n" +
+                    "- Jsoup 1.24 : l'extraction Readability regroupait les paragraphes avec `+=` " +
+                    "sur une liste de nœuds, forme que la nouvelle version type autrement ; le " +
+                    "nœud est ajouté explicitement, comportement inchangé."
+            ),
+            ChangelogItem(
+                "2026-12-08",
+                "Désabonnement : un compte injoignable n'est plus pris pour un abonné",
+                "La suppression d'un flux restait sans effet quand un compte ne répondait pas " +
+                    "pendant l'opération (session expirée, quota atteint, synchro en cours) : " +
+                    "PressIA prenait ce silence pour « ce compte suit le flux ».\n\n" +
+                    "- Le flux passait alors pour « suivi par plusieurs comptes », avec un " +
+                    "compte fantôme dans la fenêtre de choix. Le retrait partait vers un compte " +
+                    "qui ne l'abonnait pas ; son refus annulait tout, y compris la suppression " +
+                    "sur l'appareil, et le flux restait affiché.\n" +
+                    "- Seuls les comptes qui ont **confirmé** suivre le flux sont désormais " +
+                    "retenus. Le compte propriétaire de la ligne locale reste tenté quand une " +
+                    "vérification a échoué, pour ne pas oublier de le retirer chez lui : un flux " +
+                    "qu'il suit vraiment ne revient donc pas à la synchronisation suivante.\n" +
+                    "- Le message ne parle plus d'un compte qu'on n'a pas pu interroger comme " +
+                    "d'un abonné : un refus est désormais nommé pour le compte qui a " +
+                    "réellement refusé."
+            ),
+            ChangelogItem(
+                "2026-12-09",
+                "Écouter l'article : lecture vocale, pause et vitesse",
+                "**Une fois l'option activée**, un bouton casque en bas à droite de l'écran article " +
+                    "ouvre la lecture par la synthèse vocale du système (le moteur TTS installé " +
+                    "sur l'appareil) — rien n'est envoyé sur le réseau.\n\n" +
+                    "- Le titre, les paragraphes et le contenu des tableaux sont lus ; " +
+                    "images et vidéos restent muettes. Le texte est découpé en fins de phrase, si " +
+                    "bien qu'aucun mot n'est coupé.\n" +
+                    "- La barre de commandes propose lecture/pause, le **choix de la vitesse** dans " +
+                    "une liste (paliers de 0,5× à 2×, mémorisé) et l'arrêt. À la fin de " +
+                    "l'article, la barre reste ouverte et l'icône devient « relire » (la lecture " +
+                    "ne se ferme plus toute seule). La pause arrête le moteur et reprend au début " +
+                    "du morceau en cours (quelques phrases) : c'est la limite d'Android, qui " +
+                    "n'expose pas de vraie pause.\n" +
+                    "- **La voix se choisit** dans Réglages → Dans un article → « Voix de la " +
+                    "lecture » : moteur affiché, filtres par langue, voix installées triées par " +
+                    "qualité avec leur démarrage, leur mode (hors-ligne ou réseau), leur code de " +
+                    "langue et leur identifiant, et un **extrait écoutable** pour chacune (à la " +
+                    "vitesse et à la hauteur réglées). « Automatique », en tête et mis en avant, " +
+                    "**indique la voix que le moteur désignera** (qualité, mode, identifiant) et " +
+                    "pourquoi : c'est son choix par défaut pour la langue de l'appareil, que " +
+                    "PressIA ne remplace pas.\n" +
+                    "- La **hauteur de la voix** se règle aussi dans Réglages (0,8 à 1,2, 1,0 par " +
+                    "défaut) et s'applique à tous les articles.\n" +
+                    "- **Quitter l'article coupe le son tout de suite**, mais la session reste " +
+                    "ouverte : ouvrir un autre article relance la lecture sur celui-ci.\n" +
+                    "- Le réglage « **Enchaîner l'article suivant (plus ancien)** », décoché par " +
+                    "défaut, annonce « Article suivant » et passe au suivant dans la liste à la " +
+                    "fin de la lecture, jusqu'au dernier.\n" +
+                    "- La langue est celle de l'appareil ; sans moteur de synthèse (ou sans voix " +
+                    "pour cette langue), un message le dit.\n" +
+                    "- L'option est **coupée par défaut** (Réglages → Dans un article → « Écouter " +
+                    "l'article (synthèse vocale) ») : sans elle, l'écran article n'affiche aucun " +
+                    "bouton casque.",
+                time = "00:48"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.46",
         listOf(
             ChangelogItem(

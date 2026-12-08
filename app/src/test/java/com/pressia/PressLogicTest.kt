@@ -58,6 +58,7 @@ import com.pressia.data.ftsColumn
 import com.pressia.data.ftsTokens
 import com.pressia.data.queueRefusalIsPermanent
 import com.pressia.data.feedSurvivor
+import com.pressia.data.followersOf
 import com.pressia.data.feedKeeper
 import com.pressia.data.FeedKeeper
 import com.pressia.data.autoBackupReadSince
@@ -68,6 +69,9 @@ import com.pressia.data.remote.newFolderId
 import com.pressia.data.remote.renamedFolderId
 import com.pressia.data.readability.Readability
 import com.pressia.ui.theme.toHex
+import com.pressia.ui.ABlock
+import com.pressia.ui.articleSpeechText
+import com.pressia.ui.speechChunks
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.*
 import org.junit.Test
@@ -279,6 +283,29 @@ class PressLogicTest {
         assertEquals("Articles", feeds[0].title)
         // Page sans flux : rien à proposer.
         assertTrue(discoverFeedsInHtml("<html><head></head></html>", "https://ex.com/").isEmpty())
+    }
+    @Test fun `lecture vocale, texte lu et decoupage sous la limite`() {
+        // Titre et auteur en tête ; images et vidéos muettes ; tableau lu cellule par cellule.
+        val blocks = listOf(
+            ABlock.T("Premier paragraphe."),
+            ABlock.I("https://ex.com/i.jpg"),
+            ABlock.V("https://ex.com/v.mp4", null),
+            ABlock.Table(head = listOf("A", "B"), rows = listOf(listOf("1", "2"))),
+            ABlock.T("Second paragraphe.")
+        )
+        val text = articleSpeechText("Titre", blocks)
+        assertTrue(text.startsWith("Titre. "))
+        assertTrue(text.contains("Premier paragraphe."))
+        assertTrue(text.contains("A ; B ; 1 ; 2 ;"))
+        assertFalse(text.contains("i.jpg"))
+        // Découpage : aucun mot coupé, aucun morceau au-delà de la limite, ordre conservé.
+        val long = (1..400).joinToString(" ") { "mot$it" }
+        val chunks = speechChunks(long, max = 80)
+        assertEquals(long, chunks.joinToString(" "))
+        assertTrue(chunks.all { it.length <= 80 })
+        // Une phrase plus longue que la limite est coupée à un espace, pas au milieu d'un mot.
+        val one = "a".repeat(50) + " " + "b".repeat(50)
+        assertTrue(speechChunks(one, max = 60).all { it.length <= 60 })
     }
     @Test fun `precision du compte seulement quand elle distingue`() {
         fun acc(id: String, name: String = "") =
@@ -1575,6 +1602,15 @@ class PressLogicTest {
         assertTrue(Prefs.ENTRIES.any { it is PrefEntry.LongPref && it.name == "last_backup_at" })
         // Réglage exporté : la persistance du mode Readability doit survivre à une restauration.
         assertTrue("readability_sticky doit figurer dans ENTRIES", "readability_sticky" in names)
+        // Lecture vocale (coupée par défaut) : l'option doit suivre une sauvegarde.
+        assertTrue("article_speech doit figurer dans ENTRIES", "article_speech" in names)
+        // Vitesse mémorisée de la lecture vocale : elle suit aussi la sauvegarde.
+        assertTrue("speech_speed doit figurer dans ENTRIES", "speech_speed" in names)
+        // Voix et hauteur de la lecture vocale : elles suivent aussi la sauvegarde.
+        assertTrue("speech_voice doit figurer dans ENTRIES", "speech_voice" in names)
+        assertTrue("speech_pitch doit figurer dans ENTRIES", "speech_pitch" in names)
+        // Enchaînement automatique : l'option suit aussi la sauvegarde.
+        assertTrue("speech_auto_next doit figurer dans ENTRIES", "speech_auto_next" in names)
         // Réglages exportés : les gestes d'article doivent survivre à une restauration.
         listOf("double_tap_action", "article_swipe_left", "article_swipe_right",
             "article_swipe_up", "article_swipe_down").forEach {
@@ -2658,6 +2694,31 @@ class PressLogicTest {
         // Tous ont répondu et personne ne le suit : la ligne part.
         assertEquals(FeedKeeper.Delete, feedKeeper(listOf("a" to false, "b" to false)))
         assertEquals(FeedKeeper.Delete, feedKeeper(emptyList()))
+    }
+
+    @Test fun `desabonnement - un compte injoignable n est pas un abonne`() {
+        val feedly = com.pressia.data.PressRepository.FeedFollower("feedly#a", "feed/https://ex.fr/rss")
+        val ino = com.pressia.data.PressRepository.FeedFollower("inoreader#b", "feed/https://ex.fr/rss")
+        // Toutes les réponses sont arrivées : seuls les vrais abonnés sont retirés.
+        assertEquals(listOf(feedly), followersOf(listOf(feedly), emptySet(), "feedly#a", "feed/x"))
+        // Un compte en échec (session expirée, quota) n'est jamais inventé abonné : seul le
+        // propriétaire de la ligne est repris, pour ne pas oublier de le retirer chez lui.
+        assertEquals(
+            listOf(feedly),
+            followersOf(listOf(feedly), setOf("inoreader#b"), "feedly#a", "feed/x")
+        )
+        // Échec du propriétaire lui-même, aucun abonné confirmé : il est tenté quand même.
+        assertEquals(
+            listOf(com.pressia.data.PressRepository.FeedFollower("feedly#a", "feed/x")),
+            followersOf(emptyList(), setOf("feedly#a"), "feedly#a", "feed/x")
+        )
+        // Ligne sans compte (flux local) : rien à retirer.
+        assertEquals(emptyList<Any>(), followersOf(emptyList(), setOf("feedly#a"), null, "feed/x"))
+        // Abonné confirmé ailleurs, propriétaire déjà présent : pas de doublon.
+        assertEquals(
+            listOf(ino),
+            followersOf(listOf(ino), setOf("inoreader#b"), "inoreader#b", "feed/x")
+        )
     }
 
     @Test fun `etoile read later d un flux non suivi`() {

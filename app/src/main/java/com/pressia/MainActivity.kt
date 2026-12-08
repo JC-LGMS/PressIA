@@ -167,6 +167,9 @@ class MainActivity : ComponentActivity() {
                             // locaux, des favoris et des lus doit être à jour à ce moment-là.
                             vm.autoBackup()
                         }
+                        // Quitter le premier plan coupe la lecture vocale (même depuis la liste
+                        // des flux), comme la vidéo : le son ne continue pas en arrière-plan.
+                        androidx.lifecycle.Lifecycle.Event.ON_STOP -> vm.speech.stop()
                         else -> Unit
                     }
                 }
@@ -176,6 +179,17 @@ class MainActivity : ComponentActivity() {
                     vm.stopSyncTicker()
                 }
             }
+            // Lecture vocale : la session vit dans le ViewModel (le son continue après un retour
+            // à la liste des flux) ; vitesse, voix et hauteur s'y appliquent même quand l'écran
+            // article n'est pas composé.
+            val speechEnabled by vm.articleSpeech.collectAsState()
+            val speechSpeed by vm.speechSpeed.collectAsState()
+            val speechVoice by vm.speechVoice.collectAsState()
+            val speechPitch by vm.speechPitch.collectAsState()
+            LaunchedEffect(speechEnabled) { if (!speechEnabled) vm.speech.stop() }
+            LaunchedEffect(speechSpeed) { vm.speech.setSpeed(speechSpeed) }
+            LaunchedEffect(speechVoice) { vm.speech.setVoiceName(speechVoice) }
+            LaunchedEffect(speechPitch) { vm.speech.setPitch(speechPitch) }
             PressIATheme(theme, accent, bg, lightThreshold, lightDelay) {
                 // Réglage « page d'accueil » pas encore lu (DataStore répond de façon
                 // asynchrone, voir PressVM.homeScreen) : ne pas composer la navigation. Elle

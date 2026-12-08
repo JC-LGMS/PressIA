@@ -83,6 +83,16 @@ class Prefs(private val ctx: Context) {
          * des virgules parmi "star"|"read"|"share"|"instapaper". Défaut : favoris, lu/non-lu, partage.
          */
         val ARTICLE_ACTIONS = stringPreferencesKey("article_actions")        /** Glissement d'un article vers la gauche : "star"|"read"|"share"|"instapaper"|"none". */
+        /** Bouton « écouter l'article » (synthèse vocale du système) sur l'écran article. */
+        val ARTICLE_SPEECH = booleanPreferencesKey("article_speech")
+        /** Vitesse de la lecture vocale, en pourcentage (100 = 1×), mémorisée entre les articles. */
+        val SPEECH_SPEED = intPreferencesKey("speech_speed")
+        /** Voix de la lecture (nom de `TextToSpeech.getVoices`) ; vide = voix automatique. */
+        val SPEECH_VOICE = stringPreferencesKey("speech_voice")
+        /** Hauteur de la voix de lecture, en pourcentage (100 = normale). */
+        val SPEECH_PITCH = intPreferencesKey("speech_pitch")
+        /** Passer à l'article suivant (plus ancien) à la fin de la lecture, décoché par défaut. */
+        val SPEECH_AUTO_NEXT = booleanPreferencesKey("speech_auto_next")
         val SWIPE_ACTION = stringPreferencesKey("swipe_action")
         /** Glissement d'un article vers la droite : mêmes options, défaut "read". */
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
@@ -332,6 +342,11 @@ class Prefs(private val ctx: Context) {
             PrefEntry.IntPref("font_size", FONT_SIZE), PrefEntry.IntPref("title_font_size", TITLE_FONT_SIZE),
             PrefEntry.IntPref("article_title_size", ARTICLE_TITLE_SIZE), PrefEntry.IntPref("date_font_size", DATE_FONT_SIZE),
             PrefEntry.Str("trailing_action", TRAILING_ACTION), PrefEntry.Str("article_actions", ARTICLE_ACTIONS), PrefEntry.Str("swipe_action", SWIPE_ACTION),
+            PrefEntry.Bool("article_speech", ARTICLE_SPEECH),
+            PrefEntry.IntPref("speech_speed", SPEECH_SPEED),
+            PrefEntry.Str("speech_voice", SPEECH_VOICE),
+            PrefEntry.IntPref("speech_pitch", SPEECH_PITCH),
+            PrefEntry.Bool("speech_auto_next", SPEECH_AUTO_NEXT),
             PrefEntry.Str("swipe_right_action", SWIPE_RIGHT_ACTION),
             PrefEntry.Str("home_screen", HOME_SCREEN),
             PrefEntry.Bool("wifi_only", WIFI_ONLY),

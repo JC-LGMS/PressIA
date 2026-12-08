@@ -141,6 +141,10 @@ fun ArticleScreen(
     val swipeRight by vm.articleSwipeRight.collectAsState()
     val swipeUp by vm.articleSwipeUp.collectAsState()
     val swipeDown by vm.articleSwipeDown.collectAsState()
+    // Bouton « écouter l'article » : réglage coupé par défaut.
+    val speechEnabled by vm.articleSpeech.collectAsState()
+    val speechAutoNext by vm.speechAutoNext.collectAsState()
+    var speedMenu by remember { mutableStateOf(false) }
     // Un doigt posé sur un lecteur (barre d'avancée, pincer, plein écran) lui appartient : le
     // balayage d'article ne doit pas le confisquer, sinon tirer la barre de la vidéo change
     // d'article au lieu d'avancer dans la vidéo.
@@ -212,6 +216,50 @@ fun ArticleScreen(
     // curseur (part visible du contenu). Mesurée après la marge, donc c'est bien la fenêtre de
     // défilement. Zéro tant que la mise en page n'a pas eu lieu : aucune barre dessinée.
     var viewportPx by remember { mutableIntStateOf(0) }
+
+    // Découpage jsoup hors du fil principal, partagé par l'affichage et la lecture vocale : un
+    // article complet fait jusqu'à 300 000 caractères, et l'analyse bloquait l'ouverture.
+    // HTML dont proviennent les blocs : la lecture d'un article ne démarre pas sur ceux du
+    // précédent, remplacés un frame plus tard.
+    var blocksForHtml by remember { mutableStateOf<String?>(null) }
+    val blocks by produceState(emptyList<ABlock>(), html, article?.url) {
+        // Vider d'abord : sans cela, le corps de l'article précédent restait affiché sous
+        // le titre du nouveau pendant le découpage (jusqu'à quelques centaines de ms).
+        value = emptyList()
+        value = withContext(Dispatchers.Default) {
+            articleBlocks(html.orEmpty(), article?.url.orEmpty())
+        }
+        blocksForHtml = html
+    }
+    // Écoute de l'article (TTS système) : la session vit dans le ViewModel, elle survit donc au
+    // retour à la liste des flux et reprend sur l'article qu'on ouvre ensuite.
+    val speech = vm.speech
+    val speechText = remember(article?.title, blocks) {
+        articleSpeechText(article?.title, blocks)
+    }
+    // Démarre la lecture sur l'article affiché quand la session est ouverte (ouverture depuis la
+    // liste, changement d'article). `isReading` évite de relire l'article déjà en cours au retour
+    // d'un détour ; `blocksForHtml` évite de lire les blocs de l'article précédent, remplacés un
+    // frame plus tard.
+    LaunchedEffect(article?.id, articleId, html, blocksForHtml, speechText) {
+        if (speech.active && !speech.isReading(speechText) && article?.id == articleId &&
+            html != null && blocksForHtml == html && blocks.isNotEmpty()
+        ) {
+            speech.start(speechText)
+        }
+    }
+    // Fin de l'article : la barre reste ouverte avec l'icône « relire ». L'enchaînement
+    // automatique (Réglages, décoché par défaut) passe au suivant plus ancien en l'annonçant.
+    LaunchedEffect(articleId, speech.finished, speechAutoNext, nextId) {
+        if (!speech.finished || !speechAutoNext) return@LaunchedEffect
+        if (nextId != null) {
+            speech.announceNextArticle()
+            speech.stopForNavigation()
+            onShowArticle(nextId)
+        } else {
+            toast(ctx, "Dernier article de la liste")
+        }
+    }
 
     /**
      * Extraction de l'article complet (voir `ensureFull`). En ouverture automatique (mode
@@ -331,6 +379,9 @@ fun ArticleScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             save()
+            // Quitter l'article coupe le son immédiatement ; la session reste ouverte pour
+            // reprendre sur l'article suivant qu'on ouvrira.
+            speech.stopForNavigation()
         }
     }
 
@@ -344,6 +395,8 @@ fun ArticleScreen(
      * posée sans aucun moyen de la retirer (article jamais en complet, icône éteinte).
      */
     suspend fun toggleReadability() {
+        // Le texte change sous la lecture : on coupe plutôt que de lire l'ancienne version.
+        speech.stop()
         val a = article ?: return
         if (fullMode || vm.readabilityOn) {
             // Version du flux : le HTML du flux quand il est déjà lisible en entier, sinon
@@ -648,17 +701,6 @@ fun ArticleScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            // Découpage jsoup hors du fil principal : un article complet fait jusqu'à 300 000
-            // caractères, et il bloquait l'affichage à l'ouverture, puis une seconde fois quand
-            // l'extraction remplaçait le texte.
-            val blocks by produceState(emptyList<ABlock>(), html, article?.url) {
-                // Vider d'abord : sans cela, le corps de l'article précédent restait affiché sous
-                // le titre du nouveau pendant le découpage (jusqu'à quelques centaines de ms).
-                value = emptyList()
-                value = withContext(Dispatchers.Default) {
-                    articleBlocks(html.orEmpty(), article?.url.orEmpty())
-                }
-            }
             // Image principale du flux (mise en cache hors-ligne), masquée si l'extrait RSS affiche
             // déjà cette image (doublon) ou en mode complet (images de la page extraite).
             //
@@ -789,6 +831,47 @@ fun ArticleScreen(
                     Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(40.dp),
                     tint = swipeTint(dragX >= SWIPE_PX)
                 )
+            }
+        }
+        // Écoute de l'article : une pastille discrète tant que rien ne joue, une barre de
+        // commandes pendant la session (lecture/pause, vitesse, arrêt). Elle ne suit pas le
+        // contenu qui défile : elle reste à portée de pouce.
+        if (speechEnabled && (speech.active || speechText.isNotBlank())) {
+            val lift = LocalBannerLift.current
+            val bottom = Modifier.align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 12.dp + lift)
+            if (speech.active) {
+                Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 3.dp, modifier = bottom) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ speech.toggle(speechText) }) {
+                            when {
+                                speech.finished -> Icon(Icons.Filled.Replay, "relire")
+                                speech.speaking -> Icon(Icons.Filled.Pause, "pause")
+                                else -> Icon(Icons.Filled.PlayArrow, "lecture")
+                            }
+                        }
+                        Box {
+                            TextButton({ speedMenu = true }) { Text(speedLabel(speech.speed)) }
+                            DropdownMenu(speedMenu, { speedMenu = false }) {
+                                SPEECH_SPEEDS.forEach { s ->
+                                    DropdownMenuItem(
+                                        text = { Text(speedLabel(s)) },
+                                        onClick = {
+                                            speech.chooseSpeed(s)
+                                            vm.setSpeechSpeed((s * 100).roundToInt())
+                                            speedMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        IconButton({ speech.stop() }) { Icon(Icons.Filled.Close, "arrêter la lecture") }
+                    }
+                }
+            } else {
+                SmallFloatingActionButton(onClick = { speech.toggle(speechText) }, modifier = bottom) {
+                    Icon(Icons.Filled.Headphones, "écouter l'article")
+                }
             }
         }
         // Même chose pour le balayage haut/bas, dans l'espace libéré : en bas quand la page monte

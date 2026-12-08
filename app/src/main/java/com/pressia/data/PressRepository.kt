@@ -440,6 +440,23 @@ internal fun queueRefusalIsPermanent(e: Throwable, rateLimited: Boolean): Boolea
 internal fun feedSurvivor(followers: List<PressRepository.FeedFollower>, removed: Set<String>): String? =
     followers.firstOrNull { it.accountId !in removed }?.accountId
 
+/**
+ * Abonnés retenus pour un désabonnement : ceux que les comptes ont **confirmés**, plus, quand un
+ * compte n'a pas pu être interrogé ([failed]), le compte **propriétaire** de la ligne locale — le
+ * laisser de côté l'oublierait chez lui et le flux reviendrait à la synchro suivante. Un compte
+ * dont la réponse est arrivée n'est jamais supposé abonné : l'inventer affichait un « suivi par
+ * plusieurs comptes » fantôme, et le retrait des vrais comptes échouait ensuite sur le fantôme,
+ * si bien que rien n'était supprimé. Pur, testé.
+ */
+internal fun followersOf(
+    confirmed: List<PressRepository.FeedFollower>,
+    failed: Set<String>,
+    owner: String?,
+    feedId: String
+): List<PressRepository.FeedFollower> =
+    if (failed.isEmpty() || owner == null || confirmed.any { it.accountId == owner }) confirmed
+    else confirmed + PressRepository.FeedFollower(owner, feedId)
+
 /** Que faire d'un flux qui a disparu chez un compte, selon les autres comptes ? */
 sealed interface FeedKeeper {
     /** Un compte suit encore le flux de façon **certaine** : la ligne lui est confiée. */
@@ -5106,18 +5123,29 @@ class PressRepository(
      * services suivant le même blog ne donnent qu'une ligne locale, et se fier au seul
      * propriétaire laissait le flux abonné chez l'autre — il revenait à la synchro suivante.
      *
-     * Une vérification impossible (réseau) garde le compte : le retrait échouera et le dira,
-     * ce qui vaut mieux que d'oublier un abonnement qu'on croyait retiré.
+     * Une vérification impossible (réseau, session, quota) ne garde que le compte **propriétaire
+     * de la ligne locale** : le retrait échouera et le dira, ce qui vaut mieux que d'oublier un
+     * abonnement qu'on croyait retiré. Un autre compte est alors omis, jamais supposé abonné :
+     * l'inventer faisait apparaître un « suivi par plusieurs comptes » fantôme, et un flux retiré
+     * du seul compte coché restait attribué à ce fantôme au lieu d'être supprimé.
      */
     suspend fun feedFollowers(feedId: String): List<FeedFollower> = withContext(Dispatchers.IO) {
         val key = feedUrlKey(feedId)
-        cloudAccounts().flatMap { acc ->
-            runCatching {
+        val accounts = cloudAccounts()
+        val owner = dao.subscription(feedId)?.provider?.takeIf { id -> accounts.any { it.id == id } }
+        val confirmed = mutableListOf<FeedFollower>()
+        val failed = mutableSetOf<String>()
+        accounts.forEach { acc ->
+            val found = runCatching {
                 providerFor(acc.provider).subscriptions(acc.token)
                     .filter { feedUrlKey(it.id) == key }
                     .map { FeedFollower(acc.id, it.id) }
-            }.getOrDefault(listOf(FeedFollower(acc.id, feedId)))
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }.getOrNull()
+            if (found == null) failed += acc.id else confirmed += found
         }
+        followersOf(confirmed, failed, owner, feedId)
     }
 
     /**

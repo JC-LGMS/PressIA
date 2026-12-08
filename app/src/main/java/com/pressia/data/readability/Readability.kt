@@ -318,7 +318,7 @@ object Readability {
                 if (run.any { it is org.jsoup.nodes.TextNode && it.text().isNotBlank() }) {
                     val p = org.jsoup.nodes.Element("p")
                     run.forEach { p.appendChild(it) }
-                    rebuilt += p
+                    rebuilt.add(p)
                 } else {
                     rebuilt += run
                 }

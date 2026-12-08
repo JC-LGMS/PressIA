@@ -147,6 +147,18 @@ fun keptIds(current: Set<String>, ids: Collection<String>, max: Int = KEEP_MAX):
 class PressVM(val repo: PressRepository) : ViewModel() {
     val prefs = repo.prefs
     var scope by mutableStateOf(Scope())
+
+    /**
+     * Session de lecture vocale, portée par le ViewModel : elle survit au retour à la liste des
+     * flux (le son continue) et reprend sur l'article qu'on ouvre ensuite. Libérée avec le
+     * ViewModel.
+     */
+    val speech = ArticleSpeech(repo.appCtx)
+
+    override fun onCleared() {
+        speech.shutdown()
+        super.onCleared()
+    }
     /**
      * État de l'écran Recherche. Il vit ici (et non dans le composable) pour survivre à la
      * navigation : ouvrir un article ou passer par une autre page puis revenir doit retrouver la
@@ -365,6 +377,21 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     val bg: StateFlow<String> = prefs.flow(Prefs.BG, "default").stateIn(viewModelScope, SharingStarted.Eagerly, "default")
     val viewMode: StateFlow<String> = prefs.flow(Prefs.VIEW_MODE, "list").stateIn(viewModelScope, SharingStarted.Eagerly, "list")
     val compactThreeLines: StateFlow<Boolean> = prefs.flow(Prefs.COMPACT_THREE_LINES, false).stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Bouton « écouter l'article » (TTS système) sur l'écran article, coupé par défaut. */
+    val articleSpeech: StateFlow<Boolean> = prefs.flow(Prefs.ARTICLE_SPEECH, false).stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Vitesse de la lecture vocale en pourcentage (100 = 1×), mémorisée. */
+    val speechSpeed: StateFlow<Int> = prefs.flow(Prefs.SPEECH_SPEED, 100).stateIn(viewModelScope, SharingStarted.Eagerly, 100)
+
+    fun setSpeechSpeed(percent: Int) = viewModelScope.launch { prefs.set(Prefs.SPEECH_SPEED, percent) }
+    /** Voix de la lecture vocale (nom du moteur ; vide = voix automatique). */
+    val speechVoice: StateFlow<String> = prefs.flow(Prefs.SPEECH_VOICE, "").stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    /** Hauteur de la voix en pourcentage (100 = normale), mémorisée. */
+    val speechPitch: StateFlow<Int> = prefs.flow(Prefs.SPEECH_PITCH, 100).stateIn(viewModelScope, SharingStarted.Eagerly, 100)
+
+    fun setSpeechVoice(name: String) = viewModelScope.launch { prefs.set(Prefs.SPEECH_VOICE, name) }
+    fun setSpeechPitch(percent: Int) = viewModelScope.launch { prefs.set(Prefs.SPEECH_PITCH, percent) }
+    /** Enchaînement automatique sur l'article suivant (plus ancien), décoché par défaut. */
+    val speechAutoNext: StateFlow<Boolean> = prefs.flow(Prefs.SPEECH_AUTO_NEXT, false).stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val fontSize: StateFlow<Int> = prefs.flow(Prefs.FONT_SIZE, 16).stateIn(viewModelScope, SharingStarted.Eagerly, 16)
     val titleFont: StateFlow<Int> = prefs.flow(Prefs.TITLE_FONT_SIZE, 16).stateIn(viewModelScope, SharingStarted.Eagerly, 16)
     val articleTitle: StateFlow<Int> = prefs.flow(Prefs.ARTICLE_TITLE_SIZE, 19).stateIn(viewModelScope, SharingStarted.Eagerly, 19)
