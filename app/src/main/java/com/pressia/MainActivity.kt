@@ -7,10 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -25,6 +28,7 @@ import com.pressia.data.parseResolved
 import com.pressia.data.local.Prefs
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
@@ -810,6 +814,22 @@ class MainActivity : ComponentActivity() {
                                         onDone = { goHome() })
                                 }
                             }
+                            // Bandeaux des règles, **dans** le contenu du tiroir : le menu et son
+                            // voile passent donc devant eux (hors d'ici, ils s'affichaient
+                            // par-dessus le tiroir ouvert). Ils ne s'animent qu'avec les listes de
+                            // contenu — Accueil, dossier, flux, « Tous les articles ».
+                            if (current == "home" || current == "stream") {
+                                val notices by vm.repo.ruleNotice.collectAsState()
+                                RuleBanners(
+                                    notices.orEmpty(), current, navButtons.value,
+                                    onSee = { rule ->
+                                        vm.dismissRuleNotice(rule.id)
+                                        vm.runRule(rule)
+                                        nav.navigate("search") { launchSingleTop = true }
+                                    },
+                                    onClose = { vm.dismissRuleNotice(it) }
+                                )
+                            }
                             // Destination Instapaper (mode « choisir à chaque envoi »), au-dessus de
                             // tout écran : listes, swipes et écran article y aboutissent.
                             val pending = vm.instapaperPickerFor
@@ -915,42 +935,6 @@ class MainActivity : ComponentActivity() {
                                         vm.syncMsg = null
                                         showDetail = true
                                     }) { Text("Voir le détail") }
-                                }
-                            }
-                        }
-                    }
-                    // Bandeau des règles : les nouveaux articles trouvés par une règle notifiante
-                    // apparaissent ici après la synchro, et y restent tant qu'on ne les a pas vus
-                    // (« Voir » ouvre la page Règles, la croix referme). Au-dessus du bandeau de
-                    // synchro, qui garde le bas de l'écran.
-                    val ruleNotice by vm.repo.ruleNotice.collectAsState()
-                    ruleNotice?.let { notice ->
-                        Surface(
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                                .then(
-                                    if (navButtons.value) Modifier
-                                    else Modifier.navigationBarsPadding()
-                                )
-                                .padding(horizontal = 12.dp)
-                                .padding(bottom = 84.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            tonalElevation = 3.dp
-                        ) {
-                            Row(
-                                Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.Rule, null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(notice, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = {
-                                    vm.dismissRuleNotice()
-                                    nav.navigate("rules") { launchSingleTop = true }
-                                }) { Text("Voir") }
-                                IconButton(onClick = { vm.dismissRuleNotice() }) {
-                                    Icon(Icons.Filled.Close, "fermer le bandeau")
                                 }
                             }
                         }
@@ -1144,6 +1128,78 @@ internal fun contentReturnTarget(routes: List<String>): String? =
 private val UTILITY_ROUTES = setOf(
     "starred", "search", "rules", "dedup", "stats", "settings", "login", "backup", "feedly-signin", "inoreader-signin", "oauth", "about", "changelog"
 )
+
+/**
+ * Bandeaux des règles notifiantes : un par règle, empilés en bas de l'écran de contenu.
+ * Trois bandeaux et demi visibles ([BANNER_HEIGHT] × 3,5 + les trois écarts), le quatrième à
+ * moitié coupé indiquant la suite ; au-delà, la pile défile.
+ *
+ * Deux précautions qui n'ont l'air de rien :
+ * - [page] rouvre le fondu (150 ms, le même que les transitions de navigation) : au retour sur une
+ *   liste, les bandeaux apparaissaient pleins avant que la page ne soit peinte.
+ * - [key] par règle : sans lui, fermer un bandeau faisait glisser l'effet d'appui sur le suivant
+ *   (Compose réutilisait l'emplacement du bandeau supprimé pour son voisin).
+ */
+@Composable
+private fun RuleBanners(
+    notices: List<com.pressia.data.RuleNotice>,
+    page: String,
+    navButtons: Boolean,
+    onSee: (com.pressia.data.Rule) -> Unit,
+    onClose: (String) -> Unit
+) {
+    if (notices.isEmpty()) return
+    val appear = remember(page) { Animatable(0f) }
+    LaunchedEffect(appear) { appear.animateTo(1f, tween(150)) }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                .then(if (navButtons) Modifier else Modifier.navigationBarsPadding())
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 84.dp)
+                .graphicsLayer { alpha = appear.value }
+                // Trois bandeaux et **demi** : le quatrième à moitié coupé dit qu'il y en a
+                // d'autres et qu'on peut faire défiler la pile.
+                .heightIn(max = BANNER_HEIGHT * 3.5f + 18.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            notices.forEach { notice ->
+                key(notice.rule.id) {
+                    Surface(
+                        Modifier.fillMaxWidth().height(BANNER_HEIGHT),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        tonalElevation = 3.dp
+                    ) {
+                        Row(
+                            Modifier.padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Rule, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Règle « ${notice.rule.name} » : ${notice.fresh} " +
+                                    if (notice.fresh > 1) "nouveaux articles"
+                                    else "nouvel article",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            TextButton(onClick = { onSee(notice.rule) }) { Text("Voir") }
+                            IconButton(onClick = { onClose(notice.rule.id) }) {
+                                Icon(Icons.Filled.Close, "fermer le bandeau")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Hauteur d'un bandeau de règle (trois tiennent sous [BANNER_HEIGHT] × 3 + 12 dp). */
+private val BANNER_HEIGHT = 48.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

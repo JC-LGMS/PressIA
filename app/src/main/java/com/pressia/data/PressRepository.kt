@@ -1787,7 +1787,7 @@ class PressRepository(
 
     private val rulesMutex = Mutex()
     /** Bandeau des règles : « Règle « X » : 2 nouveaux articles », posé après une synchro. */
-    val ruleNotice = MutableStateFlow<String?>(null)
+    val ruleNotice = MutableStateFlow<List<RuleNotice>?>(null)
     val rulesFlow: Flow<List<Rule>> = prefs.flow(Prefs.RULES, "").map { decodeRules(it) }
 
     private suspend fun storedRules(): List<Rule> =
@@ -1823,7 +1823,7 @@ class PressRepository(
      * Appelée après chaque synchronisation (pipeline, première connexion) et à l'enregistrement
      * d'une règle. Jamais fatale : l'appelant enveloppe l'appel dans `runCatching`.
      */
-    suspend fun applyRules(): List<String> = withContext(Dispatchers.IO) {
+    suspend fun applyRules(): List<RuleNotice> = withContext(Dispatchers.IO) {
         val all = storedRules()
         // Effacé même sans règle : supprimer la dernière règle doit retirer ses surbrillances
         // (la requête ne touche que les lignes marquées).
@@ -1831,7 +1831,7 @@ class PressRepository(
         if (all.isEmpty()) return@withContext emptyList()
         val active = all.filter { it.active }
         val now = System.currentTimeMillis()
-        val notices = ArrayList<String>()
+        val notices = ArrayList<RuleNotice>()
         active.forEach { rule ->
             val ids = searchAllIds(rule.query, rule.feedId, rule.categoryId, rule.withBody)
             if (rule.markRead && ids.isNotEmpty()) {
@@ -1852,10 +1852,7 @@ class PressRepository(
                     rule.query, rule.feedId, rule.categoryId, rule.withBody,
                     newerThanMs = rule.lastRunAt
                 )
-                if (fresh > 0) {
-                    notices += "Règle « ${rule.name} » : $fresh nouvel${if (fresh > 1) "aux" else ""} " +
-                        "article${if (fresh > 1) "s" else ""}"
-                }
+                if (fresh > 0) notices += RuleNotice(rule, fresh)
             }
         }
         if (active.isNotEmpty()) {
@@ -1867,7 +1864,10 @@ class PressRepository(
                 )
             }
         }
-        ruleNotice.value = if (notices.isEmpty()) null else notices.joinToString(" · ")
+        // Un bandeau déjà affiché n'est **pas** effacé par une passe sans nouveauté : les
+        // synchronisations s'enchaînent (minuterie, retour au premier plan) et la seconde
+        // l'aurait retiré avant qu'on le voie. Il part quand l'utilisateur le ferme.
+        if (notices.isNotEmpty()) ruleNotice.value = notices
         notices
     }
 

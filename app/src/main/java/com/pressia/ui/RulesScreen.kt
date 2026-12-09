@@ -19,8 +19,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.pressia.data.Rule
 import com.pressia.data.ruleActionsLabel
@@ -75,7 +78,7 @@ fun RulesScreen(vm: PressVM, onCreate: () -> Unit, onRun: (Rule) -> Unit, onEdit
                     onEdit = { onEdit(rule) },
                     onDelete = { toDelete = rule }
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
             }
         }
         LazyListPositionIndicator(
@@ -109,45 +112,49 @@ private fun RuleCard(
     onDelete: () -> Unit
 ) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        rule.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        if (rule.active) "Active" else "Inactive",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (rule.active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    rule.name, Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
                 Switch(checked = rule.active, onCheckedChange = onActive)
             }
+            // Critères et actions sur la même ligne : la mention « Active » répétait
+            // l'interrupteur et les actions avaient leur propre ligne, soit deux lignes de trop
+            // par règle.
             Text(
-                ruleSearchLabel(rule),
+                buildAnnotatedString {
+                    append(ruleSearchLabel(rule))
+                    ruleActionsLabel(rule)?.let {
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                            append(" · $it")
+                        }
+                    }
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 8.dp)
             )
-            ruleActionsLabel(rule)?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onRun) {
-                    Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onRun, Modifier.height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Search, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Rechercher")
                 }
-                TextButton(onClick = onEdit) { Text("Modifier") }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, "supprimer la règle")
+                TextButton(
+                    onEdit, Modifier.height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) { Text("Modifier") }
+                Spacer(Modifier.weight(1f))
+                IconButton(onDelete, Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Delete, "supprimer la règle", Modifier.size(20.dp))
                 }
             }
         }
@@ -168,7 +175,9 @@ fun RuleDialog(
     onDismiss: () -> Unit,
     onSave: (Rule) -> Unit
 ) {
-    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    // Une règle neuve reprend le texte cherché comme nom : le champ s'ouvrait vide alors que
+    // c'est presque toujours ce qu'on y met (« nvidia », « RTX »…), il ne restait qu'à valider.
+    var name by remember(initial) { mutableStateOf(initial?.name ?: query.trim()) }
     var markRead by remember(initial) { mutableStateOf(initial?.markRead ?: false) }
     var star by remember(initial) { mutableStateOf(initial?.star ?: false) }
     var highlight by remember(initial) { mutableStateOf(initial?.highlight ?: false) }

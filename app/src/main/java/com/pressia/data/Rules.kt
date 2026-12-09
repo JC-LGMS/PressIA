@@ -30,6 +30,12 @@ data class Rule(
     val lastRunAt: Long = 0L
 )
 
+/**
+ * Bandeau des règles : la règle notifiante avec le nombre d'articles qu'elle vient d'annoncer.
+ * La règle elle-même est gardée pour que « Voir » ouvre **sa** recherche.
+ */
+data class RuleNotice(val rule: Rule, val fresh: Int)
+
 /** Résumé des critères de la règle, affiché tel quel sur la page Règles. */
 fun ruleSearchLabel(rule: Rule): String =
     "« ${rule.query} » · ${rule.scopeLabel} · " + if (rule.withBody) "titre + texte" else "titre seul"

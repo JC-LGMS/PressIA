@@ -10,6 +10,7 @@ import com.pressia.data.chunkByHtmlSize
 import com.pressia.data.toSubscriptionList
 import com.pressia.ui.imageExtension
 import com.pressia.ui.scrollBarFraction
+import com.pressia.ui.scrollBarFractionPx
 import com.pressia.ui.scrollBarProgress
 import com.pressia.ui.scopeEntries
 import com.pressia.ui.sessionFrom
@@ -2653,6 +2654,11 @@ class PressLogicTest {
         assertEquals(1f, scrollBarProgress(90, 0, 100, 100, 10), 1e-6f)
         // À mi-chemin de la première ligne : (0 + 0,5) / (100 - 10).
         assertEquals(0.5f / 90f, scrollBarProgress(0, 50, 100, 100, 10), 1e-6f)
+        // Part visible en pixels : six cartes de 300 px dont la dernière commence à l'écran,
+        // fenêtre de 1000 px → trois cartes et demie visibles, pas six (c'était le défaut).
+        assertEquals(1000f / 1800f, scrollBarFractionPx(List(6) { 300 }, 6, 1000), 1e-6f)
+        assertEquals(1f, scrollBarFractionPx(List(6) { 100 }, 6, 1000), 1e-6f)
+        assertEquals(0f, scrollBarFractionPx(emptyList(), 6, 1000), 1e-6f)
     }
 
     @Test fun `file, seul un refus explicite jette la ligne`() {

@@ -1200,7 +1200,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         val accountLabels = accountsNow.associate { it.id to com.pressia.data.feedAccountLabel(it.id, accountsNow) }
         fun failureName(id: String) = accountLabels[id] ?: id
         val base = when {
-            n > 0 -> "$n nouvel${if (n > 1) "aux" else ""} article${if (n > 1) "s" else ""}"
+            n > 0 -> "$n " + if (n > 1) "nouveaux articles" else "nouvel article"
             rlMsg != null -> rlMsg
             // Un compte en échec (délai, DNS, HTTP 500) n'apporte aucun article : annoncer
             // « Synchronisation terminée » faisait passer une passe vide pour une réussite.
@@ -1510,7 +1510,15 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // disparaissaient puis revenaient, et la liste sautait de position au lieu de rester
         // sur place. Ils restent donc visibles à leur place, simplement estompés.
         keep(ids)
+        // L'écran Recherche affiche un instantané (`searchResults`), pas le flux principal :
+        // sans ce report, les lignes marquées restaient en gras au lieu de s'estomper. La mise
+        // à jour est faite tout de suite, avant l'écriture, pour la même raison que [setRead] —
+        // `markArticlesRead` attend la poussée réseau au compte, qui la retarderait de secondes.
+        val marked = ids.toHashSet()
+        searchResults = searchResults.map { if (it.id in marked) it.copy(unread = false) else it }
         repo.markArticlesRead(ids)
+        // Œil « non-lus » : les lignes marquées doivent sortir de la liste, et le compteur suivre.
+        if (searchRan && searchUnreadOnly) reloadSearch()
         refresh()
     }
 
@@ -1701,7 +1709,12 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
     }
 
-    fun dismissRuleNotice() { repo.ruleNotice.value = null }
+    /** Ferme le bandeau d'une règle, ou tous quand [ruleId] est nul. */
+    fun dismissRuleNotice(ruleId: String? = null) {
+        val notices = repo.ruleNotice.value ?: return
+        repo.ruleNotice.value = if (ruleId == null) null
+        else notices.filterNot { it.rule.id == ruleId }.takeIf { it.isNotEmpty() }
+    }
 
     private fun applyRuleSearch(rule: Rule) {
         prepareSearch(Scope(rule.feedId, rule.categoryId, rule.scopeLabel))

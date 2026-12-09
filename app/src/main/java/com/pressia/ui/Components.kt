@@ -1028,6 +1028,18 @@ fun ColumnPositionIndicator(state: ScrollState, modifier: Modifier = Modifier) {
 internal fun scrollBarFraction(totalItems: Int, visibleItems: Int): Float =
     if (totalItems <= 0) 0f else (visibleItems.toFloat() / totalItems).coerceIn(0f, 1f)
 
+/**
+ * Part visible d'une liste **en pixels** : compter les éléments visibles ne voit pas le dernier
+ * élément à demi coupé, et une page dont tous les éléments commencent à l'écran (page Règles de
+ * six cartes, la dernière rognée) se croyait entièrement visible, sans ascenseur du tout. La
+ * hauteur d'un élément non composé est estimée par la moyenne des visibles.
+ */
+internal fun scrollBarFractionPx(itemSizes: List<Int>, totalItems: Int, viewport: Int): Float {
+    if (itemSizes.isEmpty() || totalItems <= 0 || viewport <= 0) return 0f
+    val content = itemSizes.average() * totalItems
+    return if (content <= 0.0) 0f else (viewport / content).toFloat().coerceIn(0f, 1f)
+}
+
 /** Avancement du premier élément visible, pour la position du curseur (0..1). */
 internal fun scrollBarProgress(
     firstIndex: Int, firstOffset: Int, firstSize: Int, totalItems: Int, visibleItems: Int
@@ -1041,7 +1053,14 @@ internal fun scrollBarProgress(
 @Composable
 fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifier) {
     ScrollBar(
-        fraction = { state.layoutInfo.let { scrollBarFraction(it.totalItemsCount, it.visibleItemsInfo.size) } },
+        fraction = {
+            state.layoutInfo.let {
+                scrollBarFractionPx(
+                    it.visibleItemsInfo.map { item -> item.size },
+                    it.totalItemsCount, it.viewportSize.height
+                )
+            }
+        },
         progress = {
             state.layoutInfo.let { info ->
                 val first = info.visibleItemsInfo.firstOrNull()
@@ -1061,7 +1080,14 @@ fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifie
 @Composable
 fun LazyGridPositionIndicator(state: LazyGridState, modifier: Modifier = Modifier) {
     ScrollBar(
-        fraction = { state.layoutInfo.let { scrollBarFraction(it.totalItemsCount, it.visibleItemsInfo.size) } },
+        fraction = {
+            state.layoutInfo.let {
+                scrollBarFractionPx(
+                    it.visibleItemsInfo.map { item -> item.size.height },
+                    it.totalItemsCount, it.viewportSize.height
+                )
+            }
+        },
         progress = {
             state.layoutInfo.let { info ->
                 val first = info.visibleItemsInfo.firstOrNull()

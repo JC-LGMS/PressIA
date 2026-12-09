@@ -316,6 +316,14 @@ fun ArticleScreen(
             return@LaunchedEffect
         }
         article = a
+        // Marqué lu tout de suite, avant l'analyse du HTML : l'écriture attendait la fin du
+        // décodage de la page (jusqu'à 300 Ko de corps, parsés par Jsoup) et de deux requêtes,
+        // si bien que la ligne restait en gras dans la liste — au retour rapide, elle ne
+        // s'estompait qu'une seconde plus tard.
+        if (a.unread) {
+            vm.setRead(a.id, false)
+            article = a.copy(unread = false)
+        }
         // La copie Readability mise en cache n'est affichée que si l'article est encore en mode
         // complet (`fullFetched`) ; sinon c'est la version du flux (voir `feedHtml`) : couper le
         // mode vaut pour les réouvertures, pas seulement pour l'instant de l'appui.
@@ -334,10 +342,6 @@ fun ArticleScreen(
         fullIssue = null
         feedName = vm.repo.feedTitle(a.feedId)
         feedSub = vm.repo.subscription(a.feedId)
-        if (a.unread) {
-            vm.setRead(a.id, false)
-            article = a.copy(unread = false)
-        }
         // Mode épinglé par l'icône Readability : chaque article ouvert passe en complet.
         if (vm.readabilityOn) loadFull(quiet = true)
     }

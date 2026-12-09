@@ -65,6 +65,54 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.48",
+        listOf(
+            ChangelogItem(
+                "2026-12-09",
+                "Recherche : estompage immédiat des articles lus, bandeau des règles vers la recherche",
+                "Deux lenteurs de l'affichage lu/non-lu, dans les résultats de recherche et à " +
+                    "l'ouverture d'un article.\n\n" +
+                    "- Menu d'appui long « marquer lus les plus récents / les plus anciens » : " +
+                    "l'action partait bien, mais les lignes des résultats de recherche " +
+                    "restaient en gras. Cet écran affiche un instantané des résultats, qui ne " +
+                    "suit pas le flux principal ; il est maintenant mis à jour sur place, avant " +
+                    "même l'envoi au compte (qui l'aurait retardé de plusieurs secondes), et " +
+                    "relu quand l'œil ne montre que les non-lus.\n" +
+                    "- Ouvrir un article le marque lu **tout de suite**, avant l'analyse de son " +
+                    "HTML : l'écriture attendait le décodage de la page (jusqu'à 300 Ko) et " +
+                    "deux requêtes, si bien qu'en revenant vite à la liste la ligne restait en " +
+                    "gras une seconde de plus avant de s'estomper.\n" +
+                    "- Bandeau « Règle « X » : n nouveaux articles » : « Voir » ouvre désormais " +
+                    "la **recherche de la règle** (sa requête, sa portée, l'option « inclure le " +
+                    "texte ») au lieu de la page Règles. Chaque règle a **son propre bandeau** : " +
+                    "« Voir » et la croix ne referment que celui-là, les autres restent ; le " +
+                    "bandeau n'est plus effacé par une synchronisation sans nouveauté, qui le " +
+                    "retirait parfois avant qu'on l'ait vu (et le texte ne dit plus « nouvelaux »). " +
+                    "Il ne s'affiche plus que sur les listes de contenu — Accueil, dossier, flux, " +
+                    "« Tous les articles » —, jamais par-dessus un article ou un écran utilitaire, " +
+                    "et il passe **derrière le menu** quand le tiroir est ouvert (il s'y affichait " +
+                    "par-dessus, boutons compris).\n" +
+                    "- Bandeaux des règles : **trois et demi** à l'écran, le quatrième à moitié coupé " +
+                    "montrant qu'il y en a d'autres — le reste au défilement (six règles " +
+                    "notifiantes occupaient un tiers de la liste) ; ils se fondent en même " +
+                    "temps que la page au retour sur une liste, au lieu d'apparaître avant elle. " +
+                    "Fermer un bandeau n'allume plus l'effet d'appui sur un autre (Compose " +
+                    "réutilisait l'emplacement du bandeau retiré pour son voisin).\n" +
+                    "- Page Règles : une carte par règle raccourcie d'un quart — l'interrupteur " +
+                    "porte seul l'état actif (la mention « Active » le répétait), critères et " +
+                    "actions tiennent sur une ligne et les boutons sont à hauteur réduite.\n" +
+                    "- Ascenseur : sur une page dont tous les éléments commencent à l'écran, le " +
+                    "dernier fût-il coupé, il ne s'affichait jamais (sept cartes de règles se " +
+                    "croyaient toutes visibles). Sa longueur tient maintenant compte des pixels, " +
+                    "non du nombre d'éléments — la page Règles, les abonnements et le journal en " +
+                    "profitent.\n" +
+                    "- Nouvelle règle : le champ « Nom » s'ouvre avec le texte cherché déjà " +
+                    "écrit, au lieu d'être vide (« nvidia », « RTX »… c'est presque toujours " +
+                    "ce qu'on y met)."
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.47",
         listOf(
             ChangelogItem(
