@@ -65,6 +65,36 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.49",
+        listOf(
+            ChangelogItem(
+                "2026-12-09",
+                "Images AVIF : proxy refusé, repli sur l'origine et décodage",
+                "FrAndroid sert ses images AVIF par un proxy de redimensionnement qui les " +
+                    "refuse (HTTP 400) : la miniature était redemandée à chaque " +
+                    "synchronisation et restait absente.\n\n" +
+                    "- Une image AVIF que le proxy refuse (4xx) est redemandée à son origine, " +
+                    "sans la requête de redimensionnement (`avifOriginUrl`, " +
+                    "`avifOriginInterceptor`, appliqué à la passe des miniatures comme au cache " +
+                    "des images du corps).\n" +
+                    "- Décodage par `ImageDecoder` (Android 12+) au gabarit affiché, pour la " +
+                    "miniature comme pour les images du corps (décodeur Coil) : " +
+                    "`BitmapFactory` rend les dimensions d'une grande AVIF mais refuse son " +
+                    "décodage, sous-échantillonné comme entier.\n" +
+                    "- Avant Android 12 le format n'est pas connu du système : le détail des " +
+                    "images non récupérées dit « AVIF non pris en charge ».\n" +
+                    "- Limite : le décodeur AV1 de l'émulateur refuse les trames de plus de " +
+                    "4 000 px de large (5000×3713 vérifié) ; l'image reste non récupérée.\n" +
+                    "- Tests : détection d'un AVIF, adresse d'origine d'une AVIF derrière un " +
+                    "proxy (et les cas où il n'y a rien à retenter).\n\n" +
+                    "Vérifié sur l'émulateur : plus aucune ligne « HTTP 400 » pour les AVIF, " +
+                    "une miniature AVIF de 640 Ko redécodée après suppression du fichier local, " +
+                    "et l'image de 5000×3713 toujours refusée par le décodeur du système.",
+                time = "17:24"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.48",
         listOf(
             ChangelogItem(

@@ -396,6 +396,35 @@ class PressLogicTest {
         assertEquals(false, svg("\u00FF\u00D8\u00FF\u0000 quelque chose"))
     }
 
+    @Test fun `detection d une avif`() {
+        // Boîte ftyp + marque : c'est ce qui distingue un AVIF d'un JPEG ou d'un HEIF.
+        fun avif(prefix: ByteArray) = com.pressia.data.local.isAvifImage(prefix)
+        val header = byteArrayOf(0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70)
+        assertEquals(true, avif(header + "avif".toByteArray()))
+        assertEquals(true, avif(header + "avis".toByteArray()))
+        assertEquals(false, avif(header + "heic".toByteArray()))
+        assertEquals(false, avif(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0x00)))
+    }
+
+    @Test fun `une avif derriere un proxy repart de l origine`() {
+        // Le proxy de redimensionnement répond 400 sur les AVIF ; l'origine les sert.
+        fun origin(u: String?) = com.pressia.data.local.avifOriginUrl(u.orEmpty())
+        // Forme Photon : l'hôte d'origine est le premier segment du chemin, la requête signée
+        // (redimensionnement) ne vaut que pour le proxy.
+        assertEquals(
+            "https://images.frandroid.com/wp-content/uploads/2026/12/x.avif",
+            origin("https://img.frandroid.com/images.frandroid.com/wp-content/uploads/2026/12/x.avif?resize=1600,900&key=abc")
+        )
+        assertEquals(
+            "https://images.ex.com/a.avif",
+            origin("https://img.ex.com/images.ex.com/a.avif")
+        )
+        // Rien à retenter : une JPEG du proxy, une AVIF sans proxy, une adresse illisible.
+        assertEquals(null, origin("https://img.frandroid.com/images.frandroid.com/a.jpg?resize=1600,900"))
+        assertEquals(null, origin("https://images.ex.com/a.avif"))
+        assertEquals(null, origin("pas une url"))
+    }
+
     @Test fun `transparence seulement si le format peut en porter`() {
         // Scanner les pixels d'un JPEG est du travail perdu : il n'a pas de canal alpha.
         fun may(type: String?, head: ByteArray = ByteArray(0)) =

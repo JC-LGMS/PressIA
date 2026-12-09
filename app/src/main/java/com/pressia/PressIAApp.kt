@@ -55,6 +55,9 @@ class PressIAApp : Application() {
                                 com.pressia.data.local.ThumbStore.MAX_SOURCE_BYTES.toLong()
                             )
                         )
+                        // Après le plafond : le corps de secours (l'AVIF d'origine, plus lourd)
+                        // est plafonné comme les autres.
+                        .addInterceptor(com.pressia.data.local.avifOriginInterceptor())
                         .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
                         .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
                         .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
@@ -72,7 +75,12 @@ class PressIAApp : Application() {
                 }
                 .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.2).build() }
                 // SVG (logos de flux, illustrations) : sans ce décodeur Coil les ignore.
-                .components { add(coil.decode.SvgDecoder.Factory()) }
+                // AVIF : `BitmapFactory` refuse le décodage sous-échantillonné des grandes
+                // images, `ImageDecoder` (Android 12+) les réduit à la taille affichée.
+                .components {
+                    add(coil.decode.SvgDecoder.Factory())
+                    add(com.pressia.data.local.AvifDecoder.Factory())
+                }
                 .respectCacheHeaders(false)
                 .build()
         }

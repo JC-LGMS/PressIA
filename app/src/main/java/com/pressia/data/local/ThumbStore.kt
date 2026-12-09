@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.os.Build
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
 import com.pressia.data.remote.awaitResponse
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.buffer
@@ -62,6 +64,37 @@ fun imageCapInterceptor(cap: Long): okhttp3.Interceptor = okhttp3.Interceptor { 
                 }
             }.buffer()
     }).build()
+}
+
+/**
+ * Adresse d'origine d'une image AVIF servie par un proxy de redimensionnement
+ * (`img.site.com/site.com/chemin.avif?resize=…&key=…`) : le proxy de FrAndroid répond **400**
+ * sur les AVIF — il ne sait pas les redimensionner — alors que l'origine les sert (vérifié en
+ * direct). `null` pour toute autre adresse : rien à retenter. Pure, testée.
+ */
+fun avifOriginUrl(url: String): String? {
+    val parsed = url.toHttpUrlOrNull() ?: return null
+    val segments = parsed.pathSegments
+    if (segments.size < 2) return null
+    val origin = segments.first()
+    if (!origin.contains('.')) return null
+    if (!segments.last().endsWith(".avif", ignoreCase = true)) return null
+    return "https://$origin/" + segments.drop(1).joinToString("/")
+}
+
+/**
+ * Intercepteur OkHttp : une image AVIF que le proxy refuse (4xx) est redemandée à l'origine.
+ * Le coût d'un refus est d'une requête, et seulement tant que l'image n'est pas en cache.
+ */
+fun avifOriginInterceptor(): okhttp3.Interceptor = okhttp3.Interceptor { chain ->
+    val response = chain.proceed(chain.request())
+    val fallback = avifOriginUrl(chain.request().url.toString())
+    if (response.code in 400..499 && fallback != null) {
+        response.close()
+        chain.proceed(chain.request().newBuilder().url(fallback).build())
+    } else {
+        response
+    }
 }
 
 /** Cause courte d'un échec de téléchargement d'image, telle qu'affichée dans le détail de fin de
@@ -177,6 +210,8 @@ object ThumbStore {
             // **cinq requêtes en file** et n'en exécute que cinq par hôte — une image lente
             // d'un même CDN bloquait les suivantes alors que six passes étaient autorisées.
             .dispatcher(Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 8 })
+            // Un proxy qui refuse (400) une AVIF est retenté sur l'origine de l'image.
+            .addInterceptor(avifOriginInterceptor())
             .build()
     }
 
@@ -301,6 +336,13 @@ object ThumbStore {
                             val bytes = readCapped(stream, MAX_SOURCE_BYTES)
                                 ?: return@withContext "image trop lourde"
                             decodeSvg(bytes, maxW, maxH) ?: return@withContext "image illisible"
+                        } else if (isAvifImage(head)) {
+                            // AVIF : lu entier (voir `decodeAvif`), et seulement à partir
+                            // d'Android 12 — avant, le système ne connaît pas le format.
+                            if (Build.VERSION.SDK_INT < 31) return@withContext "AVIF non pris en charge"
+                            val bytes = readCapped(stream, MAX_SOURCE_BYTES)
+                                ?: return@withContext "image trop lourde"
+                            decodeAvif(bytes, maxW, maxH) ?: return@withContext "image illisible"
                         } else {
                             val decoded = decodeRaster(stream, maxW, maxH)
                             // BitmapFactory avale parfois l'exception d'E/S : le drapeau du
