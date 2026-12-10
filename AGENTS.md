@@ -1,5 +1,28 @@
 # PressIA — notes pour les agents
 
+Ce fichier est la mémoire d'ingénierie du projet : les règles qui ne se devinent pas dans le
+code, et surtout celles qu'un bug a coûtées. **Une ligne = un piège déjà rencontré** : ne pas
+l'effacer parce qu'elle paraît évidente.
+
+Trois conventions : le **gras** marque un invariant ; « constaté » et les chiffres datent le
+bug qui a produit la règle ; `shortcut:` marque une limite assumée (dernière section).
+
+## Sommaire
+
+1. [Projet](#projet) — pile, contraintes de build, carte des modules
+2. [Travailler ici](#travailler-ici) — compiler, tester, version et journal, avant de
+   commiter, release, licence
+3. [Machine](#machine) — chemins de cette machine, émulateur, pilotage par adb
+4. [Sources et synchronisation](#sources-et-synchronisation) — comptes, flux locaux,
+   dossiers, file montante, réconciliation, planification
+5. [Dans un article](#dans-un-article) — blocs HTML, sélection, images, vidéos
+6. [Images et miniatures](#images-et-miniatures) — passe images, cache, hors-ligne
+7. [Données et cache](#données-et-cache) — Room, plafonds, Readability, rétention,
+   sauvegardes
+8. [Interface](#interface) — navigation, listes, recherche, règles, réglages
+9. [Étendre](#étendre) — ajouter un agrégateur cloud, FreshRSS
+10. [Limites assumées](#limites-assumées)
+
 ## Projet
 
 Lecteur RSS Android (Feedly / Inoreader / flux locaux). **100 % Jetpack Compose** : il n'existe
@@ -35,56 +58,33 @@ seul coût du découpage ; ne pas regrouper « pour aller plus vite ».
   **tests instrumentés** dans `app/src/androidTest/java/com/pressia/` (navigation, retour, tiroir,
   sélection, gestes, visionneuse, concurrence — voir « Tests instrumentés »)
 
-## Chaîne d'outils (machine-specific)
+### Carte des modules `data/`
 
-`gradle` **n'est pas dans le PATH**, mais le wrapper est **réel** depuis le commit `6fdc785` :
-`gradlew.bat`, `gradle-wrapper.jar` et `gradle-wrapper.properties` sont dans le dépôt, et
-`./gradlew` (comme le dit le `README.md`) marche — il télécharge la distribution 9.9.1 au premier
-appel. Un JDK 17 doit être dans `JAVA_HOME`. Sur cette machine la distribution **9.9.1** est déjà
-présente (`~\.gradle\wrapper\dists\gradle-9.9.1-bin\<haché>\gradle-9.9.1\bin\gradle.bat`, installée
-par Etwow) : l'appeler directement évite le téléchargement. Les copies du dossier temporaire ne
-servent plus que de secours :
+`PressRepository` reste le gros du dépôt (synchro descendante et montante, file montante,
+rétention, registre des comptes). Les services extraits en 1.51–1.53 :
 
-| Outil | Chemin |
+| Fichier | Rôle |
 |---|---|
-| JDK 17 | `%LOCALAPPDATA%\Temp\opencode\tools\jdk-17.0.21+9` (la copie `jdk-17.0.20.1+1` n'a plus `javac`, KSP échoue : « does not provide the required capabilities: [JAVA_COMPILER] ») |
-| Gradle | `.\gradlew.bat` (wrapper, 9.9.1) — ou la distribution 9.9.1 déjà présente (voir plus bas) |
-| Android SDK | `%LOCALAPPDATA%\Android\Sdk` (cf. `local.properties`) |
-| adb | `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` |
-| emulator | `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe` (AVD **Pixel_10**) |
+| `ImagePass.kt` | passe images : miniatures, images du corps, son verrou |
+| `FaviconService.kt` | favicons (passe mensuelle, préchargement) |
+| `SearchService.kt` | index FTS4 et SQL brut |
+| `StatsService.kt` | statistiques, remise à zéro |
+| `DbMaintenance.kt` | mesure du cache, `VACUUM` |
+| `FolderService.kt` | dossiers : création chez le compte, ordre, déplacement |
+| `PressPlanning.kt`, `PressText.kt` | règles pures : fenêtres, quotas, formats, FTS |
+| `Backup.kt`, `AutoBackup.kt`, `Opml.kt` | exports, copie automatique, OPML |
+| `Bytes.kt` | lectures plafonnées |
 
-Le SDK, `adb` et l'émulateur restent hors du dépôt. **Le dossier temporaire est vidé de temps à
-autre** (constaté le 31/10 : seul le JDK restait) : plus rien d'indispensable n'y vit côté Gradle,
-la distribution 9.9.1 du dépôt de distributions fait le travail (voir ci-dessous).
+### État du découpage
 
-**Le JDK aussi peut être amputé** (constaté le 15/11 : `jlink.exe` puis `jmod.exe` avaient disparu,
-et `:app:compileDebugJavaWithJavac` échouait sur `JdkImageTransform` — « jlink executable … does not
-exist »). Les recopier depuis Android Studio, ils s'annoncent en 17.0.21 et suffisent :
+Fait : les services ci-dessus, puis `ImagePass` et son verrou (1.53), gardés par deux tests de
+concurrence. Reste, si le découpage reprend : la file montante (`pushQueue`, `pushMutex`) et le
+rebranchement de l'interface. La synchro descendante, `applyRules` et le registre des comptes
+restent volontairement dans le dépôt.
 
-```powershell
-Copy-Item "C:\Program Files\Android\Android Studio\jbr\bin\jlink.exe" `
-          "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9\bin\" -Force
-Copy-Item "C:\Program Files\Android\Android Studio\jbr\bin\jmod.exe" `
-          "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9\bin\" -Force
-```
+## Travailler ici
 
-Le `jbr` d'Android Studio est lui-même un JDK 25 (`java -version`), que Gradle 9.9 ne sait pas
-piloter : ne pas le prendre comme `JAVA_HOME`, seulement ses deux outils.
-
-Préambule PowerShell avant tout appel Gradle :
-
-```powershell
-$env:JAVA_HOME = "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9"
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-$g = ".\gradlew.bat"   # vrai wrapper ; hors ligne, préférer la distribution 9.9.1 (voir plus bas)
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-```
-
-`--offline` marche tant que le cache Gradle (`~/.gradle`) est complet. S'il manque un plugin ou une
-dépendance de test (`serialization`, `junit`, `org.json`…), relancer **une fois sans** `--offline` :
-le cache se complète, puis on revient au hors-ligne.
-
-## Compilation / tests (vérifiés)
+### Compilation et tests
 
 ```powershell
 & $g :app:compileDebugKotlin --console=plain --offline    # vérif rapide après une modif
@@ -94,7 +94,7 @@ le cache se complète, puis on revient au hors-ligne.
 & $g :app:connectedDebugAndroidTest --console=plain --offline   # tests instrumentés (émulateur)
 ```
 
-### Tests instrumentés (`app/src/androidTest`)
+#### Tests instrumentés (`app/src/androidTest`)
 
 - **AVD dédié obligatoire.** Les tests vident la base et les préférences de `com.pressia` avant
   chacun (le dépôt n'a pas de point d'injection : on amorce le vrai Room + DataStore) : les lancer
@@ -147,7 +147,7 @@ APK produits (nommage personnalisé dans `build.gradle.kts`) :
 
 Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `renameReleaseApk` ; hook `finalizedBy assemble*`) qui s'exécute après l'assemblage. Une tâche unique copiant les deux APK nommait l'APK resté d'un build antérieur avec la version courante : après un build release suivi d'un build debug qui incrémente, on obtenait une « release » qui ne contenait pas ce code. Chaque tâche porte un `onlyIf` sur l'échec de son assemblage (`finalizedBy` s'exécute **aussi après un échec**) et ne copie que son propre APK. Exemple : `PressIA-1.0.49-debug-20261108.apk`.
 
-## Version et journal des modifications
+### Version et journal des modifications
 
 - **Le numéro avance tout seul, une fois par évolution.** `app/build.gradle.kts` compare
   l'empreinte de `app/src/main` + du script à `sourceHash` dans `version.properties` : si elle a
@@ -215,7 +215,102 @@ Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `r
   généré depuis `git log` : **ne plus le modifier**. Seuls les commits qui touchent `app/src/main`
   ou `app/build.gradle.kts` y figurent (ni tests, ni documentation, ni outillage).
 
-## Émulateur et pilotage de l'app (adb + UIAutomator)
+### Avant de commiter
+
+L'ordre compte : sources → builds (le premier incrémente la version, les suivants la
+conservent) → entrée de journal → **recompiler** (`version.properties` doit décrire les sources
+telles qu'elles seront commitées) → installer et vérifier à l'écran → commit des sources, du
+journal et de `version.properties` **ensemble**. L'heure du journal est celle du commit : la
+noter en dernier, puis recompiler une fois. Un commit qui ne touche ni `app/src/main` ni
+`app/build.gradle.kts` (tests, documentation, outillage) ne change ni la version ni le journal.
+`git status` doit être propre après le commit.
+
+### Commit automatique
+
+`.opencode/plugins/autocommit.js` (API des plugins OpenCode 2.x) sait commit + push tout seul
+(`git add -A`, message `Auto-commit <date>`) à chaque `session.idle`, mais il est **désactivé**
+(`ENABLED = false` en tête du fichier ; le réactiver demande un redémarrage d'OpenCode). Un commit
+manuel avec un vrai message reste la règle quand l'utilisateur le demande.
+
+### Publication d'une release
+
+**Chaque push qui livre du code s'accompagne d'une release GitHub** (`v<versionName>`) :
+`assembleRelease` (R8), puis `gh release create v1.30
+app/build/outputs/apk/release/PressIA-1.30-release-<date>.apk --title "PressIA 1.30"
+--notes-file <notes>` avec un résumé en français des changements de la version. L'APK est signé
+avec la clé debug du projet : le dire dans les notes. Vérifier avant `git push` que
+`version.properties` est bien celui des sources poussées (un `assembleRelease` le réécrit sans
+changer le numéro). Un push de documentation seule (tests, README, ce fichier) ne change pas de
+version : pas de release à créer.
+
+### Licence
+
+- Le dépôt est distribué sous **GNU AGPL-3.0 « seulement »** (`AGPL-3.0-only`), avec une licence
+  commerciale sur demande (voir `LICENSING.md`). `LICENSE` est le texte officiel : ne jamais le
+  modifier.
+- Tout nouveau fichier source porte ses deux en-têtes SPDX en première ligne, avec la syntaxe du
+  langage : `SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>` puis
+  `SPDX-License-Identifier: AGPL-3.0-only`. Un XML les place juste après `<?xml … ?>`, un HTML
+  après `<!doctype html>`, un script après son éventuel shebang ; JSON, lockfiles, binaires et
+  fichiers générés n'en reçoivent pas. Les autres langages suivent leur syntaxe (`#`, `/* */`, `-- `).
+- Une dépendance ajoutée doit rester compatible (Apache-2.0, MIT, BSD) : une licence copyleft
+  incompatible (GPL-2.0-only, CC BY-NC…) rendrait la double licence impossible.
+- Une contribution extérieure exige la signature DCO (`git commit -s`, voir `CONTRIBUTING.md`) :
+  elle rend le code relicenciable sous l'une ou l'autre des deux licences.
+- Le code d'un tiers (fork, extrait, bibliothèque) n'est jamais relicencié.
+
+## Machine
+
+### Chaîne d'outils (spécifique à cette machine)
+
+`gradle` **n'est pas dans le PATH**, mais le wrapper est **réel** depuis le commit `6fdc785` :
+`gradlew.bat`, `gradle-wrapper.jar` et `gradle-wrapper.properties` sont dans le dépôt, et
+`./gradlew` (comme le dit le `README.md`) marche — il télécharge la distribution 9.9.1 au premier
+appel. Un JDK 17 doit être dans `JAVA_HOME`. Sur cette machine la distribution **9.9.1** est déjà
+présente (`~\.gradle\wrapper\dists\gradle-9.9.1-bin\<haché>\gradle-9.9.1\bin\gradle.bat`, installée
+par Etwow) : l'appeler directement évite le téléchargement. Les copies du dossier temporaire ne
+servent plus que de secours :
+
+| Outil | Chemin |
+|---|---|
+| JDK 17 | `%LOCALAPPDATA%\Temp\opencode\tools\jdk-17.0.21+9` (la copie `jdk-17.0.20.1+1` n'a plus `javac`, KSP échoue : « does not provide the required capabilities: [JAVA_COMPILER] ») |
+| Gradle | `.\gradlew.bat` (wrapper, 9.9.1) — ou la distribution 9.9.1 déjà présente (voir plus bas) |
+| Android SDK | `%LOCALAPPDATA%\Android\Sdk` (cf. `local.properties`) |
+| adb | `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` |
+| emulator | `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe` (AVD **Pixel_10**) |
+
+Le SDK, `adb` et l'émulateur restent hors du dépôt. **Le dossier temporaire est vidé de temps à
+autre** (constaté le 31/10 : seul le JDK restait) : plus rien d'indispensable n'y vit côté Gradle,
+la distribution 9.9.1 du dépôt de distributions fait le travail (voir ci-dessous).
+
+**Le JDK aussi peut être amputé** (constaté le 15/11 : `jlink.exe` puis `jmod.exe` avaient disparu,
+et `:app:compileDebugJavaWithJavac` échouait sur `JdkImageTransform` — « jlink executable … does not
+exist »). Les recopier depuis Android Studio, ils s'annoncent en 17.0.21 et suffisent :
+
+```powershell
+Copy-Item "C:\Program Files\Android\Android Studio\jbr\bin\jlink.exe" `
+          "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9\bin\" -Force
+Copy-Item "C:\Program Files\Android\Android Studio\jbr\bin\jmod.exe" `
+          "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9\bin\" -Force
+```
+
+Le `jbr` d'Android Studio est lui-même un JDK 25 (`java -version`), que Gradle 9.9 ne sait pas
+piloter : ne pas le prendre comme `JAVA_HOME`, seulement ses deux outils.
+
+Préambule PowerShell avant tout appel Gradle :
+
+```powershell
+$env:JAVA_HOME = "$env:LOCALAPPDATA\Temp\opencode\tools\jdk-17.0.21+9"
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+$g = ".\gradlew.bat"   # vrai wrapper ; hors ligne, préférer la distribution 9.9.1 (voir plus bas)
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+```
+
+`--offline` marche tant que le cache Gradle (`~/.gradle`) est complet. S'il manque un plugin ou une
+dépendance de test (`serialization`, `junit`, `org.json`…), relancer **une fois sans** `--offline` :
+le cache se complète, puis on revient au hors-ligne.
+
+### Émulateur et pilotage de l'app (adb + UIAutomator)
 
 Un émulateur est souvent déjà démarré sur `emulator-5554`. Sinon :
 
@@ -263,7 +358,7 @@ soustraire du temps mesuré) ou une trace `logcat` temporaire, retirée avant le
 depuis Navigation 2.7 (lire `.value`) ; les arguments d'écran y sont conservés par entrée, ce qui
 sert à vérifier un parcours retour (voir `contentReturnTarget` et `ARTICLE_ID`).
 
-### Simuler un appui long (long-press)
+#### Simuler un appui long (long-press)
 
 `input swipe X Y X Y DURATION` (même départ et arrivée) est parfois pris pour un simple tap.
 
@@ -320,7 +415,113 @@ release **complet** : lancement, synchro Feedly/Inoreader (kotlinx.serialization
 réflexion), « Read later » et import JSON — un sérialiseur manquant ne casse qu'en release.
 L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
 
-## Flux RSS locaux (pièges)
+## Sources et synchronisation
+
+### Comptes et API
+
+- Les champs de config OAuth (`FEEDLY_CLIENT_ID`, `INOREADER_APP_ID`, …) sont lus dans
+  `local.properties` ou l'environnement. **Feedly n'en a pas besoin** : sa connexion passe par la
+  page officielle intégrée (`FeedlySignInScreen`, identifiants saisis sur feedly.com, jeton de
+  session récupéré automatiquement) — ne pas conclure qu'un compte distant ne peut pas
+  s'authentifier sous prétexte que ces champs sont vides.
+- **Identifiants d'application Inoreader (`AppId` / `AppKey`) : ce n'est pas un OAuth, c'est
+  l'« authentification applicative »**, exigée par l'API sur *chaque* appel, à côté de
+  l'authentification utilisateur (403 sinon). Par défaut ce sont ceux de l'extension officielle du
+  navigateur (`build.gradle.kts`) : `1000001524` / `uxILTlPQilTphfcf4xwBEspL_0EDaUZL` — publics
+  par construction, identiques dans tous les bundles de l'extension, et suffisants pour l'API.
+  `local.properties` ou l'environnement les remplacent (application déclarée par le développeur).
+  Ils sont publiés dans `InoreaderAppAuth` et injectés en en-tête par l'intercepteur du client
+  Retrofit (`CloudApis`), **omis quand ils manquent** (le refus serait le même).
+  - Conséquence : le flux **OAuth** Inoreader exige, lui, une application *à soi* (URL de
+    redirection `pressia://oauth/inoreader` déclarée) — l'identifiant par défaut n'a pas notre
+    redirection, Inoreader refuserait le retour. D'où les champs de l'écran Comptes qui démarrent
+    **vides** : c'est à l'utilisateur de saisir les siens.
+- **Inoreader : connexion « par session »** (`InoreaderSignInScreen`, comme Feedly) : la page
+  `www.inoreader.com` s'ouvre dans une WebView, l'utilisateur s'y connecte, et l'en-tête `Cookie`
+  **que le navigateur enverrait à l'API** est lu (`CookieManager.getCookie(<url API>)` : seuls les
+  cookies du domaine et du chemin, `HttpOnly` compris — `document.cookie` ne les montre pas).
+  C'est le mécanisme de l'extension officielle Inoreader pour navigateur, transposé en application
+  native ; la connexion est **automatique** dès que le cookie apparaît (sonde de 1,2 s, essai
+  au plus toutes les 4 s), les boutons « Je suis connecté » / « Réessayer » ne font que forcer.
+  - Le cookie **porteur est `al`** (domaine `.www.inoreader.com`, `HttpOnly`) — pas `SID`.
+    Vérifié en direct : `al` seul authentifie `reader/api/0/user-info` (200), `ssid` seul est
+    refusé (401). `ssid` est un cookie de **session** (non persistant) : c'est le texte de l'en-tête
+    stocké dans le compte qui garde la session utilisable après fermeture de l'application ; il
+    finit par expirer, d'où la reconnexion.
+  - L'API est appelée **comme l'extension le fait** : en-tête `Cookie` complet, `AppId`/`AppKey` à
+    côté (intercepteur), **sans** en-tête `Authorization`. `inoreaderAuth` (pur, testé) classe le
+    jeton du compte : `InoreaderAuth.WebCookie` (préfixe `cookie:`, ou forme d'un en-tête `Cookie`)
+    → `Cookie: al=…`, `InoreaderAuth.OAuth` → `Authorization: GoogleLogin auth=…`.
+    `InoreaderProvider.headers` fait la traduction et `InoreaderService` prend un `@HeaderMap` (les
+    deux formes passent par le même client).
+  - Candidats : `inoreaderCookieCandidates` (pur, testé) rend l'en-tête complet puis la vue réduite
+    aux cookies de session (`al`, `ssid`, `bsid`), `al` en tête — Inoreader compte les requêtes au
+    quota. La validation se fait par un **vrai appel API** (`user-info`), jamais sur une simple
+    ressemblance. `inoreaderCookieHasSession` évite de lancer un appel (compté) tant que le bac ne
+    porte aucun cookie de session. Le « connexion bloquée ? » ne se déclenche que si le
+    **formulaire de connexion a disparu** (`input[type=password]`) sans cookie lisible : sinon il
+    s'agirait d'un utilisateur en train de saisir ses identifiants. Le flux OAuth reste disponible
+    (Comptes → « Connexion OAuth Inoreader »).
+  - **Identifiants employés, affichables et remplaçables** (Comptes → « Identifiants Inoreader » →
+    `InoreaderIdsDialog`) : App ID, App Key et l'AUTH du compte connecté — `Authorization:
+    GoogleLogin auth=…` pour un compte OAuth, `Cookie: al=…` pour une session web (le libellé du
+    champ et l'en-tête affiché suivent la forme reconnue par `inoreaderAuth`). Les valeurs secrètes
+    sont **masquées par défaut** (bouton œil). Un identifiant
+    égal à la valeur par défaut est stocké **vide** : la valeur par défaut reste ainsi vivante.
+    `PressRepository.replaceAccountToken` remplace le jeton **en place** — le compte garde son
+    `id`, donc ses dossiers, ses abonnements et ses articles — et **refuse** un jeton que le
+    service n'accepte pas ou qui appartient à un autre utilisateur. Une fois le jeton validé, il
+    **lève aussi le drapeau « session expirée »** du compte, et vide le jeton de renouvellement
+    quand le nouveau jeton est un cookie web (un renouvellement OAuth écraserait sinon le jeton
+    collé par l'utilisateur). Les App ID/Key saisis sont **validés avant enregistrement** (profil
+    avec le jeton courant, ou le jeton nouveau) : un refus annule l'écriture et rétablit les
+    anciens, au lieu de casser tous les comptes Inoreader avec un message qui accusait le jeton.
+  - **Renouvellement du jeton OAuth** : le jeton d'accès expire vite (de l'ordre de l'heure chez
+    Inoreader). `OAuth.inoreaderTokens` récupère les **deux** jetons (accès + renouvellement) ; le
+    second accompagne le compte dans le registre (`CloudAccount.refreshToken`, sérialisé avec le
+    compte — donc couvert par `SECRET_PREFS`). `InoreaderProvider.call` enveloppe chaque appel
+    API : sur 401, il renouvelle **une seule fois** et rejoue l'appel ; sans cela le compte serait
+    déclaré « session expirée » alors qu'un simple renouvellement le ranime.
+    `PressRepository.renewInoreaderToken` fait le renouvellement (il est le seul à savoir où lire
+    et réécrire le jeton de renouvellement) et **conserve l'identité du compte** : ses dossiers et
+    ses articles suivent. Un `CancellationException` n'est **jamais** confondu avec un jeton à
+    renouveler. Le renouvellement tient `renewMutex` sur **toute** la séquence (lecture, appel
+    réseau, écriture) et garde le jeton neuf dix minutes pour les 401 parallèles : sans cela, les
+    quatre appels lancés par `syncAccount` renouvelaient chacun avec le même jeton de
+    rafraîchissement, et le premier invalidait les suivants.
+  - **Identifiants d'application au démarrage du worker** : `BackgroundSyncWorker` appelle
+    `refreshInoreaderAppAuth()` avant sa passe. Un processus lancé uniquement par WorkManager ne
+    crée pas `PressVM` (qui le fait à sa construction) : sans cet appel, les identifiants saisis
+    par l'utilisateur étaient ignorés et Inoreader répondait 403, donc « session expirée ».
+  - **Le jeton CSRF (`api.token`) vaut pour la session** : `InoreaderProvider.tag` le demande une
+    fois par lot (`markRead` / `markUnread`), pas par article — sinon chaque article coûtait deux
+    requêtes (GET token + POST edit-tag).
+- **Tables JSON de DataStore** (sessions expirées, empreintes « read later », totaux de
+  réconciliation) : lecture-modification-écriture, donc **jamais sans verrou** (`expiredMutex`,
+  `hashMutex`). Les comptes se synchronisent en parallèle : sans lui, deux écritures qui se
+  chevauchent perdent la première (préférence disparue).
+- **Un DataStore corrompu est remplacé** (`ReplaceFileCorruptionHandler { emptyPreferences() }`,
+  `Prefs.kt`) : un fichier tronqué faisait lever chaque lecture au démarrage — plantage en boucle,
+  sans autre sortie que « effacer les données » (qui emporte aussi les jetons). La copie
+  automatique restaure comptes et favoris au lancement suivant.
+- **Le registre des comptes est sous `accountMutex`** : `addAccount`, `renewInoreaderToken`,
+  `replaceAccountToken`, `deleteAccount` et `migrateLegacyAccount` font tous
+  `cloudAccounts()` → mutation → `prefs.set(ACCOUNTS)` ; deux séquences simultanées perdaient la
+  première (compte ajouté pendant un renouvellement). `deleteAccount` efface `PROVIDER`/`TOKEN`
+  **avant** `ACCOUNTS` (le repli de `cloudAccounts` les relit quand le registre est vide).
+  Supprimer un compte **réaffecte au jumeau** les flux qu'il suit encore : deux comptes du même
+  service partagent une seule ligne `subscriptions`, possédée par le premier synchronisé, et
+  l'effacer emportait les articles et les étoiles **locales** de l'autre (`reassignSubscriptions`,
+  même règle dans la branche « désabonné côté serveur » ; la passe du survivant retire les flux
+  qu'il ne suit pas). Le cache Coil n'est plus vidé en entier : seules les images des articles
+  supprimés sont purgées (même motif que `purgeFeed`), les autres flux gardent leurs images
+  hors-ligne.
+- **Journalisation** : l'intercepteur OkHttp de Feedly n'existe qu'en `BuildConfig.DEBUG` (en
+  release il écrivait les URLs complètes, `streamId=user/<uid>/…`), et l'échange PKCE de Feedly
+  ne journalise plus le corps d'une réponse sans jeton reconnu (c'était le jeton lui-même sur
+  200 caractères).
+
+### Flux RSS locaux
 
 - **L'identifiant d'un flux local EST son URL.** Un caractère de contrôle collé au clavier (NUL,
   invisible à l'écran) rendait la ligne inutilisable : OkHttp l'encodait en `%00`, YouTube
@@ -385,8 +586,411 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   jusqu'au bout d'un flux plus petit que le plafond (il ne s'arrête qu'au-delà) et ne connaît pas
   la taille à l'avance : quand le serveur l'annonce, `exceedsCap(body.contentLength(), …)` échoue
   **avant** la lecture, aux trois appelants (miniature, flux, page).
+- Flux RSS locaux (`provider = "local"`, identifiant = l'URL) : leur état lu est **purement local**
+  (aucun serveur ne le renvoie). `syncDown` appelle donc `storeArticles(…, keepRead = true)` pour
+  eux : `upsertArticles` remplace la ligne entière, et sans ce drapeau chaque synchronisation
+  repassait tous les articles du flux en non lus. Les comptes cloud gardent l'inverse (l'état
+  distant fait foi) — voir `mergeIncomingArticle`, où `unread`/`readAt` ne sont repris que si
+  `keepRead`. Toute nouvelle écriture d'articles locaux doit passer par ce chemin.
+- **Synchro des flux locaux** : `LocalProvider.onFeed` est appelé à chaque flux reçu (8 en
+  parallèle, compteur des flux terminés) et `syncDown` en fait « Réception des articles… (flux
+  locaux 2/3 : MiniMachines.net) ». `addLocalFeed` passe par `repo.withSyncLock` (le provider local
+  porte ses flux et ce rappel dans des champs partagés) et `syncDown` remet `onFeed` à `null` dans
+  un `finally` — sinon une passe en échec laissait le rappel écrire dans le bandeau suivant. Les
+  miniatures de `syncDown(withThumbs = true)` (ajout d'un
+  flux) publient leur compteur dans `syncStep` comme le pipeline — sans cela la première synchro
+  restait muette pendant le téléchargement des images.
 
-## Contenu HTML de l'article (texte, liens, vidéos)
+### Dossiers et abonnements
+
+- Toute suppression est **confirmée** : corbeille d'un flux local (`LoginScreen`, dialogue
+  « Désabonner ce flux ? ») comme « Déconnecter » un compte. Les menus de flux des abonnements ne
+  suppriment pas (déplacer / monter / descendre) — une nouvelle action destructrice doit passer par
+  un dialogue.
+- Ajout d'un flux local : sa **première synchronisation est annoncée** (`lockSync()` + `syncMsg`
+  dans `PressVM.addLocalFeed`, appels appariés en `finally`), et `localFeedAdding` couvre
+  l'enregistrement **et** cette sync (bouton désactivé, `done` appelé dans tous les cas) — sans
+  quoi l'ajout restait muet pendant le premier téléchargement et un second appui relançait tout.
+  `SubscriptionsScreen` (ajout dans un dossier) ferme sa boîte de dialogue et signale par un toast.
+  Une URL **déjà abonnée** ne fait rien (`LocalFeedAdd.AlreadyExists` : ni déplacement de dossier,
+  ni resynchronisation) et le dit — toast dans Comptes, message sous le champ. La comparaison
+  passe par `feedUrlKey` (`LocalRssFetcher`) : schéma, `www.` de tête, barres finales et casse
+  ne distinguent pas deux flux (le port et les paramètres restent comparés, en minuscules).
+  Le rangement passe par `moveFeedsToFolder`, jamais par `dao.moveFeeds` direct : un dossier
+  **fusionné** s'appelle `merged:…` et n'existe pas dans `categories`, l'écrire tel quel violait
+  la clé étrangère et fermait l'application. `moveFeedsToFolder` ne déplace plus vers un
+  identifiant inconnu (dossier supprimé ailleurs, flux disparu) : il rend `false`, que l'écran
+  signale comme un refus au lieu d'annoncer un déplacement sans effet.
+- **Déplacer un flux part chez le compte** (`FeedProvider.moveSubscription`, appelé par
+  `moveFeedsToFolder`) : la synchronisation réécrit `subscriptions.categoryId` avec ce que dit le
+  service, donc un déplacement local seul revenait en arrière à la passe suivante. Feedly réécrit
+  l'abonnement (`POST /v3/subscriptions` : `categories` **remplace** l'ensemble, vide = sans
+  dossier ; le titre part avec, sinon Feedly le réinitialise au titre du flux) ; Inoreader et
+  FreshRSS passent par `subscription/edit`, où `ac` est l'**action** (`edit`), `a` ajoute le
+  dossier et `r` le retire, avec les identifiants du compte (honorés tels quels, l'alias
+  `user/-/label/…` marche aussi). Inverser `ac` et `a` répond « OK » en créant un dossier nommé
+  « edit » (constaté en direct) : ce sont les paramètres de l'API Google Reader. Un dossier d'un
+  autre compte, ou local, n'a pas d'équivalent chez le service : le flux reçoit alors un dossier
+  local homonyme, comme avant. Si le service refuse, le déplacement local n'est pas écrit et le
+  bandeau le dit (« Déplacement refusé par le compte »), au lieu de repartir en silence à la
+  synchronisation suivante.
+- **Un dossier qui n'existe que localement (ou chez un autre compte) est créé chez le compte du
+  flux** (`accountFolder` → `newFolderId`, `data/remote/FeedProvider.kt`, testé). Aucun agrégateur
+  n'a d'appel « créer un dossier » : il naît en y rangeant un flux, et le déplacement emprunte
+  donc le même chemin que `moveSubscription` — Feedly `POST /v3/subscriptions` avec un
+  `category` inconnu, Inoreader/FreshRSS `subscription/edit` `a=user/<uid>/label/<nom>`.
+  Deux particularités vérifiées en direct : **Feedly garde l'identifiant fourni** (d'où l'UUID
+  tiré par `newFolderId`, réutilisé tel quel en base — le dossier revient identique à la
+  synchronisation suivante) et **n'accepte aucun appel de création** (`POST /v3/categories/<id>`
+  répond `400 unknown category`, `POST /v3/categories` `400 missing id key`) : c'est le
+  déplacement qui le crée (voir la puce suivante pour un dossier vide). Un dossier du compte
+  portant déjà ce nom est réutilisé, sinon
+  chaque déplacement créerait un homonyme de plus. `DELETE /v3/categories/<id encodé>` supprime
+  un dossier chez Feedly (les barres doivent être en `%2F`), mais l'application n'a pas d'action
+  pour le faire : la gestion des dossiers du compte reste celle du service.
+- **Créer un dossier vide** (icône « nouveau dossier » de l'Accueil) demande **dans quel compte**
+  dès qu'il y a un choix (`folderOwners`, pur, testé : le seul compte connecté quand il n'y a pas
+  de flux local, sinon « Local » puis chaque compte, le premier coché). Le dossier est alors créé
+  chez le compte : `materializeFolder` y range **un flux du compte puis le remet à sa place** —
+  c'est le seul moyen, aucun agrégateur n'ayant d'appel « créer un dossier » (Feedly `POST
+  /v3/categories` répond `400 missing id key`, avec ou sans identifiant dans le corps). Feedly
+  garde le dossier vide ; **Inoreader supprime une étiquette dès qu'elle est vide** (vérifié en
+  direct), FreshRSS n'a pas été vérifié : pour eux le dossier est créé **localement** et rejoint
+  le compte au premier flux qu'on y range (`moveFeedsToFolder`), ce que le message final dit.
+- **Renommer un dossier** part chez le compte (`FeedProvider.renameCategory`) : Feedly
+  `POST /v3/categories/<id>` avec le nouveau libellé (200, **l'identifiant est conservé** —
+  vérifié en direct), Inoreader/FreshRSS par un `subscription/edit` **par flux** (`a` nouvelle
+  étiquette, `r` ancienne), faute de renommage d'étiquette dans l'API Google Reader. L'identifiant
+  d'un dossier Google Reader porte le nom (`user/<uid>/label/<nom>`) : `renamedFolderId` (pur,
+  testé) le recalcule à partir de l'**ancien libellé** (un nom contenant « / », « TV / Films »,
+  serait sinon rogné au dernier morceau) et le dossier local est recréé avec ses flux. Un refus du compte laisse le
+  nom en place et le dit (« Renommage refusé par le compte »). Un dossier fusionné n'est renommé
+  que dans ses parties locales : les comptes gardent leur nom.
+- **Supprimer un dossier** part aussi chez le compte (`deleteFolder` → `FeedProvider.deleteCategory`) :
+  Feedly `DELETE /v3/categories/<id>` (200 même sur un dossier plein, les flux repassent sans
+  dossier — vérifié en direct), Inoreader/FreshRSS en retirant l'étiquette de chaque flux
+  (`subscription/edit` `r=`), le service effaçant celle qui reste vide. Les flux restent abonnés
+  et repassent dans « Flux sans dossier » ; un refus laisse le dossier en place
+  (« Suppression refusée par le compte »). Un dossier fusionné de plusieurs comptes reste refusé
+  (une suppression par compte).
+- **La modale « Déplacer vers un dossier » affiche le compte sous chaque dossier** (petit, grisé)
+  dès que la précision distingue (`showFeedAccount`) : un dossier fusionné en montre plusieurs
+  (« Inoreader · Feedly »). Les lignes sont compactes (`MoveTargetRow`, pas des `ListItem` : à
+  deux lignes, ils laissaient un grand vide entre les dossiers).
+- **L'ajout d'un flux part chez le compte** (`FeedProvider.addSubscription` : Feedly
+  `POST /v3/subscriptions` sur `feed/<url>`, Inoreader/FreshRSS `subscription/quickadd` puis
+  `subscription/edit` avec le jeton CSRF). La fenêtre « Ajouter un flux » — barre de l'Accueil,
+  menu d'un dossier, écran Comptes, même icône `RssAddIcon` — demande l'URL puis la cible
+  (`FeedAdd`, `PressVM.addFeed(url, folderId, accountId)`), pousse chez le compte **avant**
+  d'écrire en local et n'écrit rien si le service refuse. Le dossier n'entre pas dans
+  l'abonnement : la ligne est écrite puis rangée par `moveFeedsToFolder`.
+- **Se désabonner retire le flux du compte** (`FeedProvider.removeSubscription`), sans quoi la
+  synchronisation suivante le ramenait. `PressVM.deleteFeed` passe par
+  `repo.deleteFeed(feedId, onStep)`, qui publie ses étapes dans le bandeau (« Retrait du flux chez
+  Feedly… », « Suppression des articles et des images… », puis le résultat) : `feedOp` empêche les
+  compteurs d'une synchro voisine de les écraser, et l'échec nomme le compte (`feedAccountLabel`).
+  La purge efface articles, miniatures et images du cache, jamais les traces de lecture.
+- **L'ordre affiché fait foi** : `movedFeedOrder` / `movedFolderOrder` (purs, testés) déplacent
+  l'élément d'une place dans la liste **de l'écran** — un dossier fusionné y apporte ses plusieurs
+  identifiants, et les flux masqués par « sans non-lus » sont sautés — puis toute la liste est
+  renumérotée. L'ancien échange de rangs sur la liste d'un seul compte laissait le flux bloqué ou
+  le faisait sauter par-dessus plusieurs lignes.
+  - **Chez Feedly, l'ordre des dossiers n'est pas dans `/v3/categories`** (aucun rang, et
+    `POST /v3/categories/<id>` ignore les champs d'ordre) : il vit dans la préférence de compte
+    `categoriesOrderingId`, un tableau JSON d'identifiants que lit son application web.
+    `FeedProvider.reorderCategories` la pousse par `POST /v3/preferences`, dont le corps est une
+    **table** `{"clé": valeur}` : la forme `{"name":…,"value":…}` répond 200 **sans rien écrire**
+    et crée deux préférences nommées « name » et « value » (constaté en direct, puis nettoyées).
+    Inoreader et FreshRSS n'ont pas d'ordre de dossiers : le défaut ne fait rien.
+- **Synchro des flux locaux** : `LocalProvider.onFeed` est appelé à chaque flux reçu (8 en
+  parallèle, compteur des flux terminés) et `syncDown` en fait « Réception des articles… (flux
+  locaux 2/3 : MiniMachines.net) ». `addLocalFeed` passe par `repo.withSyncLock` (le provider local
+  porte ses flux et ce rappel dans des champs partagés) et `syncDown` remet `onFeed` à `null` dans
+  un `finally` — sinon une passe en échec laissait le rappel écrire dans le bandeau suivant. Les
+  miniatures de `syncDown(withThumbs = true)` (ajout d'un
+  flux) publient leur compteur dans `syncStep` comme le pipeline — sans cela la première synchro
+  restait muette pendant le téléchargement des images.
+
+### File montante
+
+- File montante : `pendingSync()` est une **page** (`LIMIT 100`), pas la file. Tout code qui
+  raisonne sur « les actions en attente » doit passer par une requête dédiée (`pendingReadIds`,
+  `pendingMarkAllCount`, `pendingSavedIds`, `pendingUnsavedIds`) ; `pushQueue` enchaîne les pages
+  **jusqu'à ce que la file soit vide** (pas de plafond de pages : chaque tour retire au moins une
+  ligne, sinon il s'arrête). Ne jamais vider la file sur un état initial de `provider`
+  (`drop(1)`), et une ligne sans flux vaut « tout le compte », pas « à jeter » — `pushPage` la
+  pousse à **tous** les comptes cloud (branche « markAllRead », cibles données par
+  `markAllReadTargets`, fonction pure testée), le premier ne servant qu'à porter le groupe
+  (`accountFor`) : la rattacher au seul premier laissait les articles des autres non lus côté
+  serveur, rouverts par la réconciliation suivante. `pendingReadUnreadSince` borne le relevé des
+  lectures annulées au haut de page, et `pushPage` mémoïse le compte par flux : une page de 100
+  lignes d'un même flux faisait 100 requêtes identiques.
+- `pushQueue` passe par `pushMutex` — pas `syncMutex`, non réentrant, que `syncPipeline` détient
+  déjà quand il appelle la file. Sans ce verrou, deux appels qui se chevauchent (lecture d'un
+  article et pipeline, par exemple) relisaient la même page avant qu'elle ne se vide et poussaient
+  deux fois les mêmes lignes.
+- **Les poussées d'une action utilisateur sont fusionnées** (`schedulePush`, appelé par `setRead`
+  et `setStarred`) : lire vingt articles en rafale déclenchait vingt poussées sérialisées par
+  `pushMutex`, donc vingt allers-retours réseau l'un après l'autre. Une passe déjà en cours pose
+  `pushAgain` (un `AtomicBoolean`, pas un drapeau par action) et repassera la file **une fois** à
+  la fin ; l'appelant n'attend pas son tour (`isLocked` → retour immédiat). Mesuré : six articles
+  lus d'affilée donnent « file: 6 lignes traitées (6 pages) » en une passe, au lieu de six passes
+  d'une ligne. « Tout marquer lu » et les marquages groupés gardent `pushQueue` (barre de
+  progression, annulation).
+- **La file ne se bloque plus sur un compte expiré ni sur le réseau** : `pushQueue` sort tôt si
+  `!isOnline()` (sinon dix articles lus tentaient dix envois), et quand une page ne retire aucune
+  ligne, les flux des comptes dont la session vient d'être déclarée morte sont **écartés**
+  (`pendingSyncExcept`, liste `skipped` reconstruite depuis `expiredAccounts`) : leurs lignes
+  restent pour la reconnexion, les comptes suivants passent, et `finishSync` annonce
+  « Reconnecter ». Un échec **réseau** (`IOException`) reporte le lot au lieu de retomber article
+  par article (`flushRows`) : le repli à l'unité est réservé aux refus HTTP, qui seuls peuvent
+  désigner un identifiant fautif. `dequeueAll` vide une page en une requête.
+
+### Marquages de masse et étoiles
+
+- **Marquage groupé article par article : barre de progression en bas** (`BulkProgress`,
+  `PressRepository.bulkProgress`). À partir de `PUSH_BAR_MIN` = 10 lignes,
+  `markArticlesRead` / `markArticlesUnread` passent par `pushWithProgress`, qui publie
+  `(done, total)` après chaque page (`pushQueue(onProgress)`) et remet le flux à `null` dans un
+  `finally` — c'est ce qui couvre « tout marquer lu » replié à l'unité (compte sans marquage de
+  masse, favoris exclus) et son annulation. En deçà de 10, rien ne s'affiche (la barre
+  clignoterait pour deux ou trois articles).
+  **Aucun appel réseau en plus** : la page de file reste à 100 lignes et un envoi groupé par
+  page (`markRead` / `markUnread` acceptent une liste) — la découper pour faire avancer la barre
+  multiplierait les appels. **L'avancement suit chaque envoi réel** : `pushPage` reçoit
+  `onDropped` et le rappelle après chaque lot (un groupe **par compte**, donc une étape par
+  agrégateur concerné ; aussi après chaque reprise à l'unité). Une sélection qui couvre Feedly
+  et Inoreader avance donc en deux étapes, sans requête supplémentaire.
+  **Deux opérations qui se chevauchent** (marquage puis « Annuler » pendant la poussée) ne font
+  qu'une barre : `bulkBarUsers` / `bulkBarTotal` / `bulkBarDone` sont partagés, la seconde
+  **ajoute son total** sans remettre l'avancement à zéro, et `report` transmet le **lot** parti
+  (pas un cumul par appel) pour que les deux poussées s'additionnent. Vérifié : `0/82` →
+  `0/164` → `82/164` → `164/164`, au lieu de « se vide puis reste pleine ». La barre ne se ferme
+  qu'à la dernière opération.
+  **L'annulation annule les envois pas encore partis** : à chaque page, `undoneReadRows` retire
+  de la file les « read » encore en attente qui ont un « unread » plus récent (l'Annuler), avec
+  cet « unread » — le serveur n'a jamais vu le lu, rien n'est envoyé. Ce qui était déjà parti
+  garde son « unread » et sera corrigé. Un « unread » antérieur au « read » ne défait rien
+  (marqué non lu puis lu : les deux partent dans l'ordre). La page en cours d'envoi au moment du
+  tap ne peut pas être stoppée (elle est déjà sur le réseau). Mesuré sur 136 articles : 100 lus
+  partis, 36 lus + 36 non-lus retirés, 100 non-lus envoyés (200 lignes au lieu de 272).
+  `MainActivity` anime le compteur (`animateIntAsState`, 400 ms) : le nombre rejoint la valeur
+  réelle sans la dépasser. Le total peut inclure d'autres lignes déjà en file, d'où
+  `done.coerceAtMost(total)`.
+- Marquage de masse Feedly : `POST /v3/markers` accepte `type":"feeds"` (ou `"categories"`, avec ou
+  sans `asOf`) puis les **ignore** — HTTP 200, corps vide, `markers/counts` inchangé (vérifié en
+  direct). Seul `type":"entries"` marque vraiment : `FeedlyProvider.markAllRead` /
+  `markAllReadGlobal` énumèrent donc les non-lus du flux (`streams/ids`, **250 identifiants par
+  page**, le maximum documenté), **jusqu'à épuisement** : la pagination suit `continuation` sans
+  plafond, un flux ou un compte à plus de 5000 non-lus laissait sinon les plus anciens non lus
+  côté serveur, rouverts par la réconciliation suivante. Bonus : ça rattrape les articles que le
+  serveur croit encore non lus alors que l'app les a marqués lus, que la réconciliation suivante
+  rouvrirait sinon. Les marqueurs partent par **paquets de 500** (`MARKER_CHUNK`, ~38 Ko) : vérifié
+  en direct sur 500 identifiants (HTTP 200, 499 appliqués — un identifiant ignoré, ce qui arrive
+  aussi hors lot), soit 8 appels pour 3 700 non-lus au lieu de 38. Ne pas « optimiser » ce chemin
+  en un appel de masse `type":"feeds"`, il est ignoré.
+  - **`count` : 250 maximum** (`streams/contents` et `streams/ids`) ; au-delà le serveur rogne en
+    silence. `FEEDLY_PAGE_MAX` porte la valeur, `pageSize` aussi (Inoreader plafonne à 200 et
+    reçoit la même valeur, sans conséquence).
+  - **`newerThan` ne peut pas être plus vieux que 31 jours** : `feedlyNewerThan` borne la tête
+    (`FEEDLY_MAX_AGE_MS`), utile quand « Durée d'historique » dépasse un mois ; le filtrage fin
+    reste côté client (`withinHistory`).
+- Feedly, identifiant de compte : `cachedUserId` le met en cache **par jeton**
+  (`ConcurrentHashMap`), pas dans un champ unique — plusieurs comptes connectés se seraient
+  servi le flux global l'un de l'autre. `userId(token)` (connexion) reste sans cache.
+- Marquage de masse Inoreader : **pas** `mark-all-as-read`. Ce bouton du site (`POST
+  reader/api/0/mark-all-as-read`, `s`, `ts` en secondes, `T`) marque tout ce qui est plus ancien
+  que `ts` — **omettre `ts` ou le mettre à 0 revient à maintenant** — et il avance
+  `firstitemmsec` du flux. Or l'API **ne rouvre que les articles plus récents que
+  `firstitemmsec`** : pour un article plus ancien, `edit-tag` avec `r=read` répond `OK` et
+  **n'applique rien**, sans le dire (vérifié sur un même flux, deux articles de part et d'autre
+  de la borne : celui d'avant garde son étiquette lue, celui d'après la perd et reçoit `fresh`).
+  L'app n'emploie donc pas `mark-all-as-read` : elle énumère les non-lus (`stream/items/ids`
+  avec `xt` = étiquette lue, pagination suivie jusqu'à épuisement) puis pose l'étiquette lue par
+  `edit-tag` — `i` est **répétable**, tout un lot de la file (100) part en un appel, la borne ne
+  bouge pas, et « Annuler » repart exactement d'où l'on était (vérifié : 5 → 0 → 5 et 20 → 0 →
+  20). Limite qui reste, la même que sur le site : un article déjà plus ancien que
+  `firstitemmsec` (après un « tout comme lu » fait ailleurs) ne se rouvre pas.
+  Un dossier est marqué flux par flux par l'appelant ; un compte connecté par cookie porte un
+  jeton CSRF vide, et l'API l'accepte.
+- **L'étoile d'un article Inoreader est son « Read later »** : l'étiquette
+  `user/-/state/com.google/starred` — le flux qu'elle désigne s'intitule « Read later » (vérifié
+  en direct ; le flux `saved`, lui, est le « Reading List » des pages web enregistrées, autre
+  chose). `InoreaderProvider.markSaved` / `markUnsaved` la posent et la retirent par `edit-tag`,
+  et `readLater` / `readLaterIds` la redescendent comme `tag/global.saved` chez Feedly. Les quatre
+  boucles de pagination sont plafonnées (`LATER_MAX_PAGES`, 200) et suivent les continuations déjà
+  vues : une réponse cyclique ne bloque plus la synchronisation.
+  `providerUsesSaved` (pure, testée) dit quels services suivent ce chemin : `setStarred` et
+  `PressVM.starState` s'y réfèrent — ne pas remettre « feedly » en dur. Sur un flux suivi par
+  **deux services**, l'étoile agit sur le service qui porte **déjà** le marquage
+  (`laterActionTarget`, pure, testée), pas sur le propriétaire de la ligne `subscriptions` ; la
+  ligne de file porte alors l'identifiant du compte, reconnu par `accountFor`. Les favoris des flux
+  locaux restent locaux. Chez **FreshRSS**, la même étiquette `starred` est sa liste de
+  **favoris** (son site ne parle pas de « Read later ») : même chemin, jeu `later_fr` et libellé
+  « Favoris - FreshRSS » à part.
+  **Le service d'un tableau est rangé avec l'article** (`articles.laterProvider`, colonne ajoutée
+  par `MIGRATION_8_9`) : c'est ce qui sépare les filtres « À lire plus tard - Feedly » et
+  « - Inoreader » des Favoris, y compris pour les articles d'un flux **désabonné** — filtrer sur
+  `subscriptions` en laissait 15 sur 19 dans « tous seulement ». La provenance est posée à
+  l'étoile (`setStarred`) et à chaque import de tableau (`syncReadLater`), préservée par
+  `mergeIncomingArticle` ; l'empreinte du tableau (`savedHash`) porte le **service**, ce qui force
+  une réimportation unique après la migration 8→9 (sans elle, un tableau « inchangé » ne se
+  réattribuait jamais). L'effacement d'une replongée est **propre au service**
+  (`clearLaterOfService(service)`, qui s'appuie sur `laterProvider` et l'index des favoris) : sur
+  un flux partagé, l'autre service garde ses marques ; les
+  actions « save/unsave » encore en file sont relues **après** l'import, dans l'ordre.
+  **Supprimer le compte efface ce marquage** (`deleteAccount` → `clearLaterOrphans(providerBase(id))`) :
+  un article d'un flux encore abonné (autre compte du même service, flux local) **garde** son
+  marquage ; seuls les articles dont le flux n'est plus abonné le perdent. Les articles qui n'étaient là que pour ce
+  tableau s'en vont ensuite avec `deleteOrphanArticles`. L'étoile PressIA, elle, reste : c'est un
+  état local, sans compte. L'**empreinte** du compte supprimé part aussi : reconnecté avec le même
+  jeton (même identifiant), l'ancienne empreinte aurait fait sauter l'import de son tableau
+  « Read later » — liste vide jusqu'au moindre changement côté serveur.
+
+### Passe descendante
+
+- Bandeau de synchro : l'avancement par flux d'un compte (découverte, puis rattrapage) vient de
+  `provisionHistory(onFeed)`, relayé par `syncAccount(..., onFeed)` depuis `syncDown`. Le total est
+  celui de la phase en cours — les flux en retard ne sont connus qu'après la découverte : le
+  compteur est croissant et finit sur le vrai total, jamais sur le nombre d'abonnements.
+- **La tête ne demande que la fraîcheur** (`headNewerThan(lastSyncMs, cutoffMs)`, pur, testé) :
+  « depuis la dernière synchronisation moins un jour de marge », jamais plus vieux que la fenêtre
+  d'historique. Elle demandait auparavant un mois entier à chaque passe — 500 articles et leur
+  HTML retéléchargés pour rien. Le **rattrapage flux par flux** reste le filet : c'est lui qui
+  remonte l'historique manquant, avec sa propre borne (`historyNewerThan`). Le log dit la borne
+  retenue (`depuis=46h` ; `toujours` pour une première synchronisation ou une fenêtre sans
+  limite) — Inoreader et FreshRSS ignorent `newerThanMs`, le filtre reste alors côté client.
+- **Le provisionnement est parallèle borné** (`Semaphore(3)` dans `provisionHistory`) : la passe
+  était séquentielle et un flux lent retardait tous les suivants. Les compteurs de quota passent
+  dans une `ConcurrentHashMap` (`capByQuota` incrémente par `compute`, sans perdre d'incrément),
+  `added` et le compteur du bandeau sont mis à jour sous verrou. Le log donne la durée
+  (`provision <compte> : Nms (N abonnements, +A articles)`).
+- **La réconciliation accompagne le provisionnement** (`async` dans le `coroutineScope` de
+  `syncAccount`) au lieu de le précéder : elle n'écrit que des états lu/non-lu, le provisionnement
+  que des articles, et l'énumération des non-lus distants (mesurée : 0,5 à 20 s) ne s'ajoute plus
+  devant la partie longue. Son échec est avalé par `reconcileAccount`, l'attendre ne peut pas faire
+  échouer la synchro. Mesure : `reconcileReadState <compte> : Nms (N non-lus distants, N lus,
+  N rouverts)`.
+- **Un compte en échec est nommé** : `failuresByAccount` (libellé → cause : « délai dépassé »,
+  « réseau indisponible », « HTTP 500 ») alimente `finishSync` (« Synchronisation incomplète :
+  Inoreader (délai dépassé) »). Sans cela, un compte en échec annonçait « Synchronisation
+  terminée » comme une réussite. `LAST_SYNC_AT` n'avance que si `failuresByAccount` est **vide**
+  (dans `syncPipeline` comme dans `initialSync`) : sinon le `Result.retry()` du worker relisait
+  une date fraîche, jugeait la passe à jour et ne réessayait rien.
+- **Session expirée : annoncée au bon moment, et elle reste.** Avec **un seul** compte cloud,
+  le bandeau affiche « Session expirée : reconnectez le compte » dès le début de la passe (le
+  collecteur de `syncStep` force le message) ou dès le 401 reçu en route (collecteur
+  d'`expiredAccounts`) ; avec **plusieurs** comptes, leurs étapes continuent de défiler et
+  l'annonce attend `finishSync`. Dans les deux cas le bandeau ne se referme plus tout seul
+  (plus de 12 s) : il tient tant que la session n'est pas rétablie, et revient sur les écrans de
+  contenu s'il a été fermé pour ouvrir la page de connexion (`LaunchedEffect(current,
+  expiredIds)`). C'est le retour à zéro d'`expiredAccounts` qui le ferme.
+  **La passe s'arrête après les articles quand plus rien n'est joignable** :
+  `allSessionsDead` (pur, testé) est vrai si **tous** les comptes cloud sont marqués expirés
+  et qu'aucun flux local ne prend le relais ; `syncPipeline` saute alors les images, le
+  « Read later » et les favicons (le tableau répondrait 401 de plus, et les images
+  faisaient durer une passe qui ne pouvait rien rendre). Le passage par les articles reste
+  fait : c'est lui qui lève le drapeau quand le service répond de nouveau, une panne
+  passagère se répare donc sans reconnexion.
+- **Reconnecter ne lance pas une seconde synchro par-dessus la première** :
+  `connectAccount` (et donc `connectFreshRss`) annule la passe en cours — elle tourne avec
+  l'ancien jeton — et attend sa fin, puis exécute sa propre passe **sous `withSyncLock`**
+  (le chemin « reconnexion récente » appelait `syncPipeline` sans verrou). `sync()` et
+  `syncOnLaunch()` comptent aussi la passe de connexion (`backfillJob`, distinct de
+  `syncJob`) comme « déjà en cours » : le `ON_RESUME` du retour à l'écran Comptes ne
+  déclenche plus une troisième passe.
+
+### Réconciliation et fenêtres de lecture
+
+- **Feedly (31 jours) et Inoreader (30) marquent lu tout seul au-delà de leur fenêtre** : leur
+  état lu/non-lu ne dit plus ce que
+  l'utilisateur a lu passé ce délai. `autoReadAgeMs` rend `FEEDLY_AUTO_READ_AGE_MS` ou
+  `INOREADER_AUTO_READ_AGE_MS` (l'aide d'Inoreader le dit : « un article de plus de 30 jours reste
+  lu quoi qu'on fasse »), et
+  `autoReadCutoff` borne **deux** chemins : `storeArticles(..., keepReadBeforeMs = …)` préserve
+  l'état local des articles plus vieux déjà connus (`mergeIncomingArticle` → `beyondAutoRead`), et
+  `reconcileReadState` ne ferme que les non-lus de la fenêtre (`closableUnread`). Sans ces bornes,
+  chaque synchronisation refermait les vieux non-lus balayés par le service. Un article **inconnu**
+  garde l'état annoncé par le serveur : il n'y a rien de local à préserver.
+  La borne se coupe depuis Réglages (« Garder non lu au-delà des 31 jours », activée par défaut) :
+  `PressRepository.cutoffFor(providerId)` rend alors `null` pour **tous** les services qui balaient,
+  et l'état du service fait foi — les six appels à `autoReadCutoff` passent par lui, un nouveau doit
+  le faire aussi. FreshRSS n'a pas de balayage (`autoReadAgeMs` rend `null`), donc aucune borne. La
+  clé de préférence garde son nom d'origine (`feedly_keep_unread`) : la renommer casserait les
+  sauvegardes existantes. **L'option ne change rien chez le service** : Inoreader (comme Feedly)
+  tient ces articles pour lus, et un « non lu » poussé pour eux est accepté sans effet (côté
+  Google Reader, l'article est plus ancien que `firstitemmsec`). Elle ne décide que de ce que
+  PressIA affiche.
+- **La réconciliation de Feedly passe par un delta, pas par l'énumération à chaque passe.**
+  `GET /v3/markers/reads?newerThan=<repère>` rend les entrées marquées lues depuis le repère, celles
+  gardées non lues, et les flux marqués lus avec leur date — un appel au lieu de 12 à 15 pages
+  (`streams/ids` plafonne à 250 par page, même si on demande 1000). Le repère vit dans
+  `Prefs.RECONCILE_MARKS` (JSON par compte), recule de 5 min à chaque écriture (les événements sont
+  idempotents) et avance avec l'heure locale quand le serveur n'annonce rien de neuf — sinon les
+  derniers événements seraient rejoués à chaque passe —, et n'est posé qu'après une passe
+  **réellement appliquée** (`applied`) : une énumération ratée le laisserait sauter des
+  événements. `FeedProvider.hasReadMarks` dit qui a un delta (Feedly seul) ; les autres gardent
+  l'énumération et le test « total inchangé ».
+  - **Le delta tourne à chaque passe** dès qu'un repère existe : le test « total inchangé » manquait
+    un lu ailleurs compensé par un nouvel article (total identique, état local faux — constaté en
+    direct). Il ne sert plus qu'à éviter l'énumération, coûteuse.
+  - **Un « garder non lu » sur une entrée n'apparaît pas dans `markers/reads`** (la liste `unread`
+    est restée vide en direct ; la doc la réserve aux exceptions d'un marqueur de flux). D'où un
+    **contrôle complet toutes les six heures** (`Prefs.RECONCILE_FULL_AT`, `fullReconcileDue`), qui
+    énumère les non-lus et corrige les états décalés. Le provisionnement rattrape souvent le cas
+    avant (un article réécrit depuis le flux reprend l'état du serveur). L'énumération prend les
+    **IDs seuls** (`stream/items/ids` chez Inoreader/FreshRSS, 200 par page ; `streams/ids` borné à
+    la fenêtre d'auto-lecture chez Feedly) : au-delà de 5 000, elle est **partielle** et rien n'est
+    passé en lu (le journal le signale) — seules les réouvertures restent possibles.
+  - **Un marqueur peut être accepté sans effet** (HTTP 200, aucun événement) : un `markAsRead`
+    d'entrée a été ignoré une fois puis appliqué au second essai, en direct. Ne pas conclure d'un
+    200 que l'état a changé — c'est aussi pourquoi le contrôle complet reste.
+  - **Un marqueur de flux** (`feeds`, « tout marquer lu » posé par le site ou une autre application)
+    ne donne pas la liste des entrées : il déclenche une passe complète, qui seule sait lesquelles
+    sont encore non lues.
+  - Les identifiants annoncés **deux fois** (lus et gardés non lus dans la même fenêtre) ne sont pas
+    touchés (`readMarksTargets`) : l'ordre des événements n'est pas dans la réponse.
+  - `unreadTotal` additionnait **tous** les postes de `markers/counts` (flux + dossiers +
+    `global.all`) : le repli comptait plusieurs fois les mêmes non-lus. Il prend `global.all`, à
+    défaut la somme des `feed/…` ; noter que le compteur d'un flux est plafonné à 1 000
+    (`capped`), donc la somme des flux sous-estime un compte très chargé.
+
+### Planification
+
+- **Un planificateur optionnel, en plus de l'application ouverte** ([`data/sync/BackgroundSync.kt`]) :
+  `BackgroundSyncWorker` (WorkManager) passe le même `syncPipeline()` toutes les X heures quand
+  « Synchronisation en arrière-plan » est réglée (1..24 h ; 0 par défaut = aucune passe
+  application fermée, la clé `background_sync_hours` étant exportée avec les autres réglages).
+  Le travail est replanifié au démarrage (`PressIAApp`), à chaque `save()` de l'écran Réglages
+  **et après un import de sauvegarde** (sinon un réglage restauré restait inopérant jusqu'au
+  prochain lancement), en `ExistingPeriodicWorkPolicy.UPDATE` ; « Wi-Fi uniquement » y devient une contrainte
+  (`UNMETERED` au lieu de `CONNECTED`), si bien qu'une passe hors Wi-Fi attend le réseau au lieu
+  d'échouer. La fraîcheur est revérifiée dans le worker (`isSyncFresh` avec `hours * 60`) avant
+  toute chose : l'application ouverte a souvent déjà fait le travail, et le verrou partagé est
+  pris **sans attendre** (`tryWithSyncLock`) pour ne pas doubler une synchro manuelle. Rien ne
+  s'affiche : ni bandeau ni message, personne n'étant à l'écran. WorkManager déclenche une
+  première passe à la planification, puis aux échéances suivantes ; Android décide du moment
+  exact (veille, économie de batterie). Ne pas remplacer ce worker par un service ou un
+  `AlarmManager` : WorkManager survit au redémarrage et joint les contraintes réseau.
+- **Le premier plan** : `MainActivity` appelle `vm.syncOnLaunch()` à **chaque `ON_RESUME`**, pas seulement à la création
+  de l'activité. Un déclenchement au seul `onCreate` laissait une application rouverte après des
+  heures d'arrière-plan (processus vivant) sans aucune synchro, « Dernière synchro » figé à la
+  veille malgré un réglage à dix minutes. C'est `syncOnLaunch` qui arbitre : option, sources et
+  fenêtre de fraîcheur (`isSyncFresh`, réglage « Fréquence de synchronisation », 0 = manuelle =
+  jamais frais), et il s'abstient si un travail est déjà en cours (le relancer l'annulerait).
+  La **minuterie de premier plan** (`PressVM.startSyncTicker`/`stopSyncTicker`, câblés sur
+  `ON_RESUME`/`ON_PAUSE`) prend le relais tant que l'écran reste visible : elle dort jusqu'à
+  l'échéance du même réglage, repasse par `syncOnLaunch`, puis attend la fin de la passe
+  (`syncJob?.join()` — la date n'est reculée qu'à la fin, sinon elle repartait aussitôt). Fréquence
+  « manuelle » (0) : la boucle veille toujours (une fois par minute), sans quoi repasser à une
+  fréquence depuis Réglages ne redémarrerait jamais la minuterie — aucun `ON_RESUME` sur cet écran.
+  L'attente est **bornée à une minute** même quand l'échéance est à douze heures : un changement de
+  fréquence s'applique donc sans attendre la fin de l'ancien délai. `attemptedAt` (mémoire) évite
+  de retenter chaque minute une synchro en échec, `LAST_SYNC_AT` n'avançant qu'en cas de succès.
+
+## Dans un article
+
+### Blocs et texte
 
 - Le contenu affiché vient de `feedHtml(article)` (résumé/contenu du flux, ou copie Readability)
   puis de `articleBlocks(html, baseUrl)` (`ui/ArticleBlocks.kt`), qui le découpe en `ABlock` :
@@ -442,6 +1046,13 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   fois (`isNestedBlock`) ; les médias coupent le texte (ce qui précède est publié, le média prend
   sa place, la suite reprend) ; l'URL d'un lien n'entre pas dans `seen`, sinon le second passage
   du même lien amputerait la phrase.
+- `articleBlocks` ne retient que `p, li, h1..h6, pre, blockquote, figcaption, img, video, iframe,
+  table` : certains flux livrent le corps en texte nu (`…texte…<br><img …>`, cas des Numériques).
+  Les nœuds texte de premier niveau sont enveloppés dans un `<p>` avant sélection, sinon
+  l'article s'affichait sans son texte.
+
+### Sélection et menu d'actions
+
 - **Texte sélectionnable** : la colonne défilante de l'écran article est enveloppée dans un
   `SelectionContainer` (appui long, poignées, « Copier / Tout sélectionner »). Le balayage
   horizontal d'article continue de fonctionner : c'est le geste immédiat, la sélection demandant
@@ -495,6 +1106,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   **Les pages de texte ont le même menu** : `SelectableArea` (À propos, Journal des modifications)
   pose le même `SelectionContainer` + barre, avec Coller/Couper en plus quand la zone contient un
   champ éditable.
+
+### Images : appui long et visionneuse
+
 - **Appui long sur une image** (dans l'article comme dans la visionneuse plein écran) :
   `ImageActionsMenu` (même fichier) propose « Copier l'image », « Partager » et « Rechercher sur
   Internet ». **Copier pose l'image elle-même** sur le presse-papiers : le fichier (copie locale de
@@ -516,6 +1130,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   déplacement restent à `transformable`, avec `offset += pan * scale` : la couche grossit son
   contenu, les coordonnées du geste y sont divisées par le zoom (sans le `* scale`, le déplacement
   est lent dès qu'on a zoomé ; mesuré à l'écran, 300 px de doigt = 300 px d'image à 2,5×).
+
+### Vidéos
+
 - **Vidéos** : deux cas distincts, à ne pas confondre :
   - `<video src="…mp4">` = **fichier média** → `ABlock.V(embed = false)` : affiche (attribut
     `poster`) cliquable, puis `VideoView` (`AndroidView`) en 16/9, pause sur
@@ -606,7 +1223,10 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   écart-type, mouvement sur deux captures) plutôt qu'en lisant une capture — un lecteur noir donne
   0 % de mouvement, une vidéo qui joue en donne plusieurs dizaines.
 
-## Images / miniatures (non intuitif, tout est là)
+## Images et miniatures
+
+*(Miniatures déclarées, images du corps, cache disque et hors-ligne ; la passe
+elle-même vit dans `ImagePass`.)*
 
 - Miniature **déclarée** par le flux (`imageUrl`, bannière de liste et image de tête) :
   `ThumbStore` (`data/local/ThumbStore.kt`), un fichier `SHA-1(url).jpg` dans `filesDir/thumbs` —
@@ -758,526 +1378,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   Limite assumée : une image du corps encore affichée par un autre article est purgée puis
   retéléchargée (voir le `shortcut:` de `purgeImages`).
 
-## Réglages et préférences
+## Données et cache
 
-- Réglage ajouté, modifié ou supprimé = cycle complet obligatoire : clé dans `Prefs`, état +
-  `reloadFromPrefs`/`save()` dans l'écran Réglages, entrée dans `Prefs.ENTRIES` (sinon absent de
-  l'export/import — test `entrees de preferences` à étendre), valeur par défaut cohérente partout
-  où elle est lue.
-- Les sections sont posées par `SettingsSection(titre)` (`ExtraScreens.kt`, filet + titre coloré) —
-  un nouveau réglage rejoint la section de son usage.
-- **Chaque réglage est encadré** (`SettingBox`, fin liseré `outlineVariant`) avec son libellé, son
-  option et son explication : la page est une longue suite de lignes, sans bordure un interrupteur
-  se lisait avec le paragraphe voisin. Une note qui vaut pour toute la section (volume et
-  fréquence) reste **hors** encadré, juste sous le titre de section.
-- La page est en deux blocs cohérents : **Listes d'articles** (vue, bouton de raccourci,
-  glissements de ligne, favicon lu/non-lu) et **Dans un article** (ouverture, Readability,
-  double-tap, balayages, icônes d'action, vidéos). Un réglage qui agit sur l'écran article va dans
-  le second.
-- Les listes d'action (bouton de raccourci, glissements, double-tap, balayages) proposent
-  **Recherche** : l'action ouvre l'écran Recherche sur le flux de l'article. « Icônes d'action »
-  l'ajoute par défaut en tête (`ARTICLE_ACTIONS_DEFAULT`), et `migrateArticleActions` la donne aux
-  configurations restées à l'ancien défaut.
-- **Balayages haut et bas dans un article** (`Prefs.ARTICLE_SWIPE_UP` / `ARTICLE_SWIPE_DOWN`,
-  `detectArticleVerticalSwipe`) : le geste n'est pris **qu'au bord** de l'article — vers le haut
-  une fois le bas atteint (défaut : article plus ancien), vers le bas une fois le haut atteint
-  (défaut : article plus récent) ; ailleurs il fait défiler, et un doigt sur un lecteur lui
-  appartient (même exception que l'horizontale). Le détecteur est posé **après** `verticalScroll`
-  dans la chaîne de modificateurs : dans le passage montant, il voit l'évènement avant le
-  défilement et peut lui prendre la course au bord. Le contenu **suit le doigt** pendant le geste
-  (`offsetY` → `graphicsLayer`, comme `offsetX` pour l'horizontale), et seulement quand le
-  relâchement fera quelque chose (voisin dans ce sens, ou action configurée) : on voit le geste
-  aboutir avant de lâcher. Le seuil est `SWIPE_Y_PX` (300 px, dans les deux sens) contre
-  `SWIPE_PX` (120 px) pour l'horizontale.
-  **Un geste = un seul axe** : le balayage horizontal est posé lui aussi **après**
-  `verticalScroll` (il voit l'évènement avant le défilement et le consomme dès qu'il démarre,
-  donc la page ne monte/descend plus pendant un balayage) ; les deux détecteurs se bloquent
-  mutuellement (`blocked = { swipingY }` / `{ dragging }`) et le vertical abandonne si la course
-  horizontale domine. Un geste diagonal ne déclenche donc jamais les deux. L'**icône** de ce qui va se déclencher s'affiche
-  pendant le geste, dans les quatre sens — flèche du sens quand c'est la navigation, icône de
-  l'action sinon (`gestureActionIcon`) —, en `onSurface` (noir en thème clair) tant que la course
-  n'atteint pas le seuil, en `primary` dès que le relâchement agira (`swipeTint`). Sans voisin
-  dans ce sens, le geste s'annonce comme un **retour à la liste** (l'icône de liste du tiroir,
-  `AutoMirrored.List`, libellé « retour à la liste ») et le contenu suit le doigt de la même
-  façon : au relâchement, un message dit qu'il
-  n'y a pas d'article de plus et l'on **revient à la liste**, comme pour le balayage horizontal.
-  Comme les balayages
-  gauche/droite, chaque sens interdit la navigation inverse de l'autre (« newer » n'est pas
-  proposé en haut, « older » pas en bas).
-
-## Pièges connus — réseau, comptes et synchronisation
-
-- Les champs de config OAuth (`FEEDLY_CLIENT_ID`, `INOREADER_APP_ID`, …) sont lus dans
-  `local.properties` ou l'environnement. **Feedly n'en a pas besoin** : sa connexion passe par la
-  page officielle intégrée (`FeedlySignInScreen`, identifiants saisis sur feedly.com, jeton de
-  session récupéré automatiquement) — ne pas conclure qu'un compte distant ne peut pas
-  s'authentifier sous prétexte que ces champs sont vides.
-- **Identifiants d'application Inoreader (`AppId` / `AppKey`) : ce n'est pas un OAuth, c'est
-  l'« authentification applicative »**, exigée par l'API sur *chaque* appel, à côté de
-  l'authentification utilisateur (403 sinon). Par défaut ce sont ceux de l'extension officielle du
-  navigateur (`build.gradle.kts`) : `1000001524` / `uxILTlPQilTphfcf4xwBEspL_0EDaUZL` — publics
-  par construction, identiques dans tous les bundles de l'extension, et suffisants pour l'API.
-  `local.properties` ou l'environnement les remplacent (application déclarée par le développeur).
-  Ils sont publiés dans `InoreaderAppAuth` et injectés en en-tête par l'intercepteur du client
-  Retrofit (`CloudApis`), **omis quand ils manquent** (le refus serait le même).
-  - Conséquence : le flux **OAuth** Inoreader exige, lui, une application *à soi* (URL de
-    redirection `pressia://oauth/inoreader` déclarée) — l'identifiant par défaut n'a pas notre
-    redirection, Inoreader refuserait le retour. D'où les champs de l'écran Comptes qui démarrent
-    **vides** : c'est à l'utilisateur de saisir les siens.
-- **Inoreader : connexion « par session »** (`InoreaderSignInScreen`, comme Feedly) : la page
-  `www.inoreader.com` s'ouvre dans une WebView, l'utilisateur s'y connecte, et l'en-tête `Cookie`
-  **que le navigateur enverrait à l'API** est lu (`CookieManager.getCookie(<url API>)` : seuls les
-  cookies du domaine et du chemin, `HttpOnly` compris — `document.cookie` ne les montre pas).
-  C'est le mécanisme de l'extension officielle Inoreader pour navigateur, transposé en application
-  native ; la connexion est **automatique** dès que le cookie apparaît (sonde de 1,2 s, essai
-  au plus toutes les 4 s), les boutons « Je suis connecté » / « Réessayer » ne font que forcer.
-  - Le cookie **porteur est `al`** (domaine `.www.inoreader.com`, `HttpOnly`) — pas `SID`.
-    Vérifié en direct : `al` seul authentifie `reader/api/0/user-info` (200), `ssid` seul est
-    refusé (401). `ssid` est un cookie de **session** (non persistant) : c'est le texte de l'en-tête
-    stocké dans le compte qui garde la session utilisable après fermeture de l'application ; il
-    finit par expirer, d'où la reconnexion.
-  - L'API est appelée **comme l'extension le fait** : en-tête `Cookie` complet, `AppId`/`AppKey` à
-    côté (intercepteur), **sans** en-tête `Authorization`. `inoreaderAuth` (pur, testé) classe le
-    jeton du compte : `InoreaderAuth.WebCookie` (préfixe `cookie:`, ou forme d'un en-tête `Cookie`)
-    → `Cookie: al=…`, `InoreaderAuth.OAuth` → `Authorization: GoogleLogin auth=…`.
-    `InoreaderProvider.headers` fait la traduction et `InoreaderService` prend un `@HeaderMap` (les
-    deux formes passent par le même client).
-  - Candidats : `inoreaderCookieCandidates` (pur, testé) rend l'en-tête complet puis la vue réduite
-    aux cookies de session (`al`, `ssid`, `bsid`), `al` en tête — Inoreader compte les requêtes au
-    quota. La validation se fait par un **vrai appel API** (`user-info`), jamais sur une simple
-    ressemblance. `inoreaderCookieHasSession` évite de lancer un appel (compté) tant que le bac ne
-    porte aucun cookie de session. Le « connexion bloquée ? » ne se déclenche que si le
-    **formulaire de connexion a disparu** (`input[type=password]`) sans cookie lisible : sinon il
-    s'agirait d'un utilisateur en train de saisir ses identifiants. Le flux OAuth reste disponible
-    (Comptes → « Connexion OAuth Inoreader »).
-  - **Identifiants employés, affichables et remplaçables** (Comptes → « Identifiants Inoreader » →
-    `InoreaderIdsDialog`) : App ID, App Key et l'AUTH du compte connecté — `Authorization:
-    GoogleLogin auth=…` pour un compte OAuth, `Cookie: al=…` pour une session web (le libellé du
-    champ et l'en-tête affiché suivent la forme reconnue par `inoreaderAuth`). Les valeurs secrètes
-    sont **masquées par défaut** (bouton œil). Un identifiant
-    égal à la valeur par défaut est stocké **vide** : la valeur par défaut reste ainsi vivante.
-    `PressRepository.replaceAccountToken` remplace le jeton **en place** — le compte garde son
-    `id`, donc ses dossiers, ses abonnements et ses articles — et **refuse** un jeton que le
-    service n'accepte pas ou qui appartient à un autre utilisateur. Une fois le jeton validé, il
-    **lève aussi le drapeau « session expirée »** du compte, et vide le jeton de renouvellement
-    quand le nouveau jeton est un cookie web (un renouvellement OAuth écraserait sinon le jeton
-    collé par l'utilisateur). Les App ID/Key saisis sont **validés avant enregistrement** (profil
-    avec le jeton courant, ou le jeton nouveau) : un refus annule l'écriture et rétablit les
-    anciens, au lieu de casser tous les comptes Inoreader avec un message qui accusait le jeton.
-  - **Renouvellement du jeton OAuth** : le jeton d'accès expire vite (de l'ordre de l'heure chez
-    Inoreader). `OAuth.inoreaderTokens` récupère les **deux** jetons (accès + renouvellement) ; le
-    second accompagne le compte dans le registre (`CloudAccount.refreshToken`, sérialisé avec le
-    compte — donc couvert par `SECRET_PREFS`). `InoreaderProvider.call` enveloppe chaque appel
-    API : sur 401, il renouvelle **une seule fois** et rejoue l'appel ; sans cela le compte serait
-    déclaré « session expirée » alors qu'un simple renouvellement le ranime.
-    `PressRepository.renewInoreaderToken` fait le renouvellement (il est le seul à savoir où lire
-    et réécrire le jeton de renouvellement) et **conserve l'identité du compte** : ses dossiers et
-    ses articles suivent. Un `CancellationException` n'est **jamais** confondu avec un jeton à
-    renouveler. Le renouvellement tient `renewMutex` sur **toute** la séquence (lecture, appel
-    réseau, écriture) et garde le jeton neuf dix minutes pour les 401 parallèles : sans cela, les
-    quatre appels lancés par `syncAccount` renouvelaient chacun avec le même jeton de
-    rafraîchissement, et le premier invalidait les suivants.
-  - **Identifiants d'application au démarrage du worker** : `BackgroundSyncWorker` appelle
-    `refreshInoreaderAppAuth()` avant sa passe. Un processus lancé uniquement par WorkManager ne
-    crée pas `PressVM` (qui le fait à sa construction) : sans cet appel, les identifiants saisis
-    par l'utilisateur étaient ignorés et Inoreader répondait 403, donc « session expirée ».
-  - **Le jeton CSRF (`api.token`) vaut pour la session** : `InoreaderProvider.tag` le demande une
-    fois par lot (`markRead` / `markUnread`), pas par article — sinon chaque article coûtait deux
-    requêtes (GET token + POST edit-tag).
-- **Tables JSON de DataStore** (sessions expirées, empreintes « read later », totaux de
-  réconciliation) : lecture-modification-écriture, donc **jamais sans verrou** (`expiredMutex`,
-  `hashMutex`). Les comptes se synchronisent en parallèle : sans lui, deux écritures qui se
-  chevauchent perdent la première (préférence disparue).
-- **Un DataStore corrompu est remplacé** (`ReplaceFileCorruptionHandler { emptyPreferences() }`,
-  `Prefs.kt`) : un fichier tronqué faisait lever chaque lecture au démarrage — plantage en boucle,
-  sans autre sortie que « effacer les données » (qui emporte aussi les jetons). La copie
-  automatique restaure comptes et favoris au lancement suivant.
-- File montante : `pendingSync()` est une **page** (`LIMIT 100`), pas la file. Tout code qui
-  raisonne sur « les actions en attente » doit passer par une requête dédiée (`pendingReadIds`,
-  `pendingMarkAllCount`, `pendingSavedIds`, `pendingUnsavedIds`) ; `pushQueue` enchaîne les pages
-  **jusqu'à ce que la file soit vide** (pas de plafond de pages : chaque tour retire au moins une
-  ligne, sinon il s'arrête). Ne jamais vider la file sur un état initial de `provider`
-  (`drop(1)`), et une ligne sans flux vaut « tout le compte », pas « à jeter » — `pushPage` la
-  pousse à **tous** les comptes cloud (branche « markAllRead », cibles données par
-  `markAllReadTargets`, fonction pure testée), le premier ne servant qu'à porter le groupe
-  (`accountFor`) : la rattacher au seul premier laissait les articles des autres non lus côté
-  serveur, rouverts par la réconciliation suivante. `pendingReadUnreadSince` borne le relevé des
-  lectures annulées au haut de page, et `pushPage` mémoïse le compte par flux : une page de 100
-  lignes d'un même flux faisait 100 requêtes identiques.
-- `pushQueue` passe par `pushMutex` — pas `syncMutex`, non réentrant, que `syncPipeline` détient
-  déjà quand il appelle la file. Sans ce verrou, deux appels qui se chevauchent (lecture d'un
-  article et pipeline, par exemple) relisaient la même page avant qu'elle ne se vide et poussaient
-  deux fois les mêmes lignes.
-- **Les poussées d'une action utilisateur sont fusionnées** (`schedulePush`, appelé par `setRead`
-  et `setStarred`) : lire vingt articles en rafale déclenchait vingt poussées sérialisées par
-  `pushMutex`, donc vingt allers-retours réseau l'un après l'autre. Une passe déjà en cours pose
-  `pushAgain` (un `AtomicBoolean`, pas un drapeau par action) et repassera la file **une fois** à
-  la fin ; l'appelant n'attend pas son tour (`isLocked` → retour immédiat). Mesuré : six articles
-  lus d'affilée donnent « file: 6 lignes traitées (6 pages) » en une passe, au lieu de six passes
-  d'une ligne. « Tout marquer lu » et les marquages groupés gardent `pushQueue` (barre de
-  progression, annulation).
-- **La file ne se bloque plus sur un compte expiré ni sur le réseau** : `pushQueue` sort tôt si
-  `!isOnline()` (sinon dix articles lus tentaient dix envois), et quand une page ne retire aucune
-  ligne, les flux des comptes dont la session vient d'être déclarée morte sont **écartés**
-  (`pendingSyncExcept`, liste `skipped` reconstruite depuis `expiredAccounts`) : leurs lignes
-  restent pour la reconnexion, les comptes suivants passent, et `finishSync` annonce
-  « Reconnecter ». Un échec **réseau** (`IOException`) reporte le lot au lieu de retomber article
-  par article (`flushRows`) : le repli à l'unité est réservé aux refus HTTP, qui seuls peuvent
-  désigner un identifiant fautif. `dequeueAll` vide une page en une requête.
-- **Un compte en échec est nommé** : `failuresByAccount` (libellé → cause : « délai dépassé »,
-  « réseau indisponible », « HTTP 500 ») alimente `finishSync` (« Synchronisation incomplète :
-  Inoreader (délai dépassé) »). Sans cela, un compte en échec annonçait « Synchronisation
-  terminée » comme une réussite. `LAST_SYNC_AT` n'avance que si `failuresByAccount` est **vide**
-  (dans `syncPipeline` comme dans `initialSync`) : sinon le `Result.retry()` du worker relisait
-  une date fraîche, jugeait la passe à jour et ne réessayait rien.
-- **Session expirée : annoncée au bon moment, et elle reste.** Avec **un seul** compte cloud,
-  le bandeau affiche « Session expirée : reconnectez le compte » dès le début de la passe (le
-  collecteur de `syncStep` force le message) ou dès le 401 reçu en route (collecteur
-  d'`expiredAccounts`) ; avec **plusieurs** comptes, leurs étapes continuent de défiler et
-  l'annonce attend `finishSync`. Dans les deux cas le bandeau ne se referme plus tout seul
-  (plus de 12 s) : il tient tant que la session n'est pas rétablie, et revient sur les écrans de
-  contenu s'il a été fermé pour ouvrir la page de connexion (`LaunchedEffect(current,
-  expiredIds)`). C'est le retour à zéro d'`expiredAccounts` qui le ferme.
-  **La passe s'arrête après les articles quand plus rien n'est joignable** :
-  `allSessionsDead` (pur, testé) est vrai si **tous** les comptes cloud sont marqués expirés
-  et qu'aucun flux local ne prend le relais ; `syncPipeline` saute alors les images, le
-  « Read later » et les favicons (le tableau répondrait 401 de plus, et les images
-  faisaient durer une passe qui ne pouvait rien rendre). Le passage par les articles reste
-  fait : c'est lui qui lève le drapeau quand le service répond de nouveau, une panne
-  passagère se répare donc sans reconnexion.
-- **Reconnecter ne lance pas une seconde synchro par-dessus la première** :
-  `connectAccount` (et donc `connectFreshRss`) annule la passe en cours — elle tourne avec
-  l'ancien jeton — et attend sa fin, puis exécute sa propre passe **sous `withSyncLock`**
-  (le chemin « reconnexion récente » appelait `syncPipeline` sans verrou). `sync()` et
-  `syncOnLaunch()` comptent aussi la passe de connexion (`backfillJob`, distinct de
-  `syncJob`) comme « déjà en cours » : le `ON_RESUME` du retour à l'écran Comptes ne
-  déclenche plus une troisième passe.
-- **Le registre des comptes est sous `accountMutex`** : `addAccount`, `renewInoreaderToken`,
-  `replaceAccountToken`, `deleteAccount` et `migrateLegacyAccount` font tous
-  `cloudAccounts()` → mutation → `prefs.set(ACCOUNTS)` ; deux séquences simultanées perdaient la
-  première (compte ajouté pendant un renouvellement). `deleteAccount` efface `PROVIDER`/`TOKEN`
-  **avant** `ACCOUNTS` (le repli de `cloudAccounts` les relit quand le registre est vide).
-  Supprimer un compte **réaffecte au jumeau** les flux qu'il suit encore : deux comptes du même
-  service partagent une seule ligne `subscriptions`, possédée par le premier synchronisé, et
-  l'effacer emportait les articles et les étoiles **locales** de l'autre (`reassignSubscriptions`,
-  même règle dans la branche « désabonné côté serveur » ; la passe du survivant retire les flux
-  qu'il ne suit pas). Le cache Coil n'est plus vidé en entier : seules les images des articles
-  supprimés sont purgées (même motif que `purgeFeed`), les autres flux gardent leurs images
-  hors-ligne.
-- **Marquage groupé article par article : barre de progression en bas** (`BulkProgress`,
-  `PressRepository.bulkProgress`). À partir de `PUSH_BAR_MIN` = 10 lignes,
-  `markArticlesRead` / `markArticlesUnread` passent par `pushWithProgress`, qui publie
-  `(done, total)` après chaque page (`pushQueue(onProgress)`) et remet le flux à `null` dans un
-  `finally` — c'est ce qui couvre « tout marquer lu » replié à l'unité (compte sans marquage de
-  masse, favoris exclus) et son annulation. En deçà de 10, rien ne s'affiche (la barre
-  clignoterait pour deux ou trois articles).
-  **Aucun appel réseau en plus** : la page de file reste à 100 lignes et un envoi groupé par
-  page (`markRead` / `markUnread` acceptent une liste) — la découper pour faire avancer la barre
-  multiplierait les appels. **L'avancement suit chaque envoi réel** : `pushPage` reçoit
-  `onDropped` et le rappelle après chaque lot (un groupe **par compte**, donc une étape par
-  agrégateur concerné ; aussi après chaque reprise à l'unité). Une sélection qui couvre Feedly
-  et Inoreader avance donc en deux étapes, sans requête supplémentaire.
-  **Deux opérations qui se chevauchent** (marquage puis « Annuler » pendant la poussée) ne font
-  qu'une barre : `bulkBarUsers` / `bulkBarTotal` / `bulkBarDone` sont partagés, la seconde
-  **ajoute son total** sans remettre l'avancement à zéro, et `report` transmet le **lot** parti
-  (pas un cumul par appel) pour que les deux poussées s'additionnent. Vérifié : `0/82` →
-  `0/164` → `82/164` → `164/164`, au lieu de « se vide puis reste pleine ». La barre ne se ferme
-  qu'à la dernière opération.
-  **L'annulation annule les envois pas encore partis** : à chaque page, `undoneReadRows` retire
-  de la file les « read » encore en attente qui ont un « unread » plus récent (l'Annuler), avec
-  cet « unread » — le serveur n'a jamais vu le lu, rien n'est envoyé. Ce qui était déjà parti
-  garde son « unread » et sera corrigé. Un « unread » antérieur au « read » ne défait rien
-  (marqué non lu puis lu : les deux partent dans l'ordre). La page en cours d'envoi au moment du
-  tap ne peut pas être stoppée (elle est déjà sur le réseau). Mesuré sur 136 articles : 100 lus
-  partis, 36 lus + 36 non-lus retirés, 100 non-lus envoyés (200 lignes au lieu de 272).
-  `MainActivity` anime le compteur (`animateIntAsState`, 400 ms) : le nombre rejoint la valeur
-  réelle sans la dépasser. Le total peut inclure d'autres lignes déjà en file, d'où
-  `done.coerceAtMost(total)`.
-- Marquage de masse Feedly : `POST /v3/markers` accepte `type":"feeds"` (ou `"categories"`, avec ou
-  sans `asOf`) puis les **ignore** — HTTP 200, corps vide, `markers/counts` inchangé (vérifié en
-  direct). Seul `type":"entries"` marque vraiment : `FeedlyProvider.markAllRead` /
-  `markAllReadGlobal` énumèrent donc les non-lus du flux (`streams/ids`, **250 identifiants par
-  page**, le maximum documenté), **jusqu'à épuisement** : la pagination suit `continuation` sans
-  plafond, un flux ou un compte à plus de 5000 non-lus laissait sinon les plus anciens non lus
-  côté serveur, rouverts par la réconciliation suivante. Bonus : ça rattrape les articles que le
-  serveur croit encore non lus alors que l'app les a marqués lus, que la réconciliation suivante
-  rouvrirait sinon. Les marqueurs partent par **paquets de 500** (`MARKER_CHUNK`, ~38 Ko) : vérifié
-  en direct sur 500 identifiants (HTTP 200, 499 appliqués — un identifiant ignoré, ce qui arrive
-  aussi hors lot), soit 8 appels pour 3 700 non-lus au lieu de 38. Ne pas « optimiser » ce chemin
-  en un appel de masse `type":"feeds"`, il est ignoré.
-  - **`count` : 250 maximum** (`streams/contents` et `streams/ids`) ; au-delà le serveur rogne en
-    silence. `FEEDLY_PAGE_MAX` porte la valeur, `pageSize` aussi (Inoreader plafonne à 200 et
-    reçoit la même valeur, sans conséquence).
-  - **`newerThan` ne peut pas être plus vieux que 31 jours** : `feedlyNewerThan` borne la tête
-    (`FEEDLY_MAX_AGE_MS`), utile quand « Durée d'historique » dépasse un mois ; le filtrage fin
-    reste côté client (`withinHistory`).
-- Feedly, identifiant de compte : `cachedUserId` le met en cache **par jeton**
-  (`ConcurrentHashMap`), pas dans un champ unique — plusieurs comptes connectés se seraient
-  servi le flux global l'un de l'autre. `userId(token)` (connexion) reste sans cache.
-- Marquage de masse Inoreader : **pas** `mark-all-as-read`. Ce bouton du site (`POST
-  reader/api/0/mark-all-as-read`, `s`, `ts` en secondes, `T`) marque tout ce qui est plus ancien
-  que `ts` — **omettre `ts` ou le mettre à 0 revient à maintenant** — et il avance
-  `firstitemmsec` du flux. Or l'API **ne rouvre que les articles plus récents que
-  `firstitemmsec`** : pour un article plus ancien, `edit-tag` avec `r=read` répond `OK` et
-  **n'applique rien**, sans le dire (vérifié sur un même flux, deux articles de part et d'autre
-  de la borne : celui d'avant garde son étiquette lue, celui d'après la perd et reçoit `fresh`).
-  L'app n'emploie donc pas `mark-all-as-read` : elle énumère les non-lus (`stream/items/ids`
-  avec `xt` = étiquette lue, pagination suivie jusqu'à épuisement) puis pose l'étiquette lue par
-  `edit-tag` — `i` est **répétable**, tout un lot de la file (100) part en un appel, la borne ne
-  bouge pas, et « Annuler » repart exactement d'où l'on était (vérifié : 5 → 0 → 5 et 20 → 0 →
-  20). Limite qui reste, la même que sur le site : un article déjà plus ancien que
-  `firstitemmsec` (après un « tout comme lu » fait ailleurs) ne se rouvre pas.
-  Un dossier est marqué flux par flux par l'appelant ; un compte connecté par cookie porte un
-  jeton CSRF vide, et l'API l'accepte.
-- **L'étoile d'un article Inoreader est son « Read later »** : l'étiquette
-  `user/-/state/com.google/starred` — le flux qu'elle désigne s'intitule « Read later » (vérifié
-  en direct ; le flux `saved`, lui, est le « Reading List » des pages web enregistrées, autre
-  chose). `InoreaderProvider.markSaved` / `markUnsaved` la posent et la retirent par `edit-tag`,
-  et `readLater` / `readLaterIds` la redescendent comme `tag/global.saved` chez Feedly. Les quatre
-  boucles de pagination sont plafonnées (`LATER_MAX_PAGES`, 200) et suivent les continuations déjà
-  vues : une réponse cyclique ne bloque plus la synchronisation.
-  `providerUsesSaved` (pure, testée) dit quels services suivent ce chemin : `setStarred` et
-  `PressVM.starState` s'y réfèrent — ne pas remettre « feedly » en dur. Sur un flux suivi par
-  **deux services**, l'étoile agit sur le service qui porte **déjà** le marquage
-  (`laterActionTarget`, pure, testée), pas sur le propriétaire de la ligne `subscriptions` ; la
-  ligne de file porte alors l'identifiant du compte, reconnu par `accountFor`. Les favoris des flux
-  locaux restent locaux. Chez **FreshRSS**, la même étiquette `starred` est sa liste de
-  **favoris** (son site ne parle pas de « Read later ») : même chemin, jeu `later_fr` et libellé
-  « Favoris - FreshRSS » à part.
-  **Le service d'un tableau est rangé avec l'article** (`articles.laterProvider`, colonne ajoutée
-  par `MIGRATION_8_9`) : c'est ce qui sépare les filtres « À lire plus tard - Feedly » et
-  « - Inoreader » des Favoris, y compris pour les articles d'un flux **désabonné** — filtrer sur
-  `subscriptions` en laissait 15 sur 19 dans « tous seulement ». La provenance est posée à
-  l'étoile (`setStarred`) et à chaque import de tableau (`syncReadLater`), préservée par
-  `mergeIncomingArticle` ; l'empreinte du tableau (`savedHash`) porte le **service**, ce qui force
-  une réimportation unique après la migration 8→9 (sans elle, un tableau « inchangé » ne se
-  réattribuait jamais). L'effacement d'une replongée est **propre au service**
-  (`clearLaterOfService(service)`, qui s'appuie sur `laterProvider` et l'index des favoris) : sur
-  un flux partagé, l'autre service garde ses marques ; les
-  actions « save/unsave » encore en file sont relues **après** l'import, dans l'ordre.
-  **Supprimer le compte efface ce marquage** (`deleteAccount` → `clearLaterOrphans(providerBase(id))`) :
-  un article d'un flux encore abonné (autre compte du même service, flux local) **garde** son
-  marquage ; seuls les articles dont le flux n'est plus abonné le perdent. Les articles qui n'étaient là que pour ce
-  tableau s'en vont ensuite avec `deleteOrphanArticles`. L'étoile PressIA, elle, reste : c'est un
-  état local, sans compte. L'**empreinte** du compte supprimé part aussi : reconnecté avec le même
-  jeton (même identifiant), l'ancienne empreinte aurait fait sauter l'import de son tableau
-  « Read later » — liste vide jusqu'au moindre changement côté serveur.
-- **Feedly (31 jours) et Inoreader (30) marquent lu tout seul au-delà de leur fenêtre** : leur
-  état lu/non-lu ne dit plus ce que
-  l'utilisateur a lu passé ce délai. `autoReadAgeMs` rend `FEEDLY_AUTO_READ_AGE_MS` ou
-  `INOREADER_AUTO_READ_AGE_MS` (l'aide d'Inoreader le dit : « un article de plus de 30 jours reste
-  lu quoi qu'on fasse »), et
-  `autoReadCutoff` borne **deux** chemins : `storeArticles(..., keepReadBeforeMs = …)` préserve
-  l'état local des articles plus vieux déjà connus (`mergeIncomingArticle` → `beyondAutoRead`), et
-  `reconcileReadState` ne ferme que les non-lus de la fenêtre (`closableUnread`). Sans ces bornes,
-  chaque synchronisation refermait les vieux non-lus balayés par le service. Un article **inconnu**
-  garde l'état annoncé par le serveur : il n'y a rien de local à préserver.
-  La borne se coupe depuis Réglages (« Garder non lu au-delà des 31 jours », activée par défaut) :
-  `PressRepository.cutoffFor(providerId)` rend alors `null` pour **tous** les services qui balaient,
-  et l'état du service fait foi — les six appels à `autoReadCutoff` passent par lui, un nouveau doit
-  le faire aussi. FreshRSS n'a pas de balayage (`autoReadAgeMs` rend `null`), donc aucune borne. La
-  clé de préférence garde son nom d'origine (`feedly_keep_unread`) : la renommer casserait les
-  sauvegardes existantes. **L'option ne change rien chez le service** : Inoreader (comme Feedly)
-  tient ces articles pour lus, et un « non lu » poussé pour eux est accepté sans effet (côté
-  Google Reader, l'article est plus ancien que `firstitemmsec`). Elle ne décide que de ce que
-  PressIA affiche.
-- Bandeau de synchro : l'avancement par flux d'un compte (découverte, puis rattrapage) vient de
-  `provisionHistory(onFeed)`, relayé par `syncAccount(..., onFeed)` depuis `syncDown`. Le total est
-  celui de la phase en cours — les flux en retard ne sont connus qu'après la découverte : le
-  compteur est croissant et finit sur le vrai total, jamais sur le nombre d'abonnements.
-- **La tête ne demande que la fraîcheur** (`headNewerThan(lastSyncMs, cutoffMs)`, pur, testé) :
-  « depuis la dernière synchronisation moins un jour de marge », jamais plus vieux que la fenêtre
-  d'historique. Elle demandait auparavant un mois entier à chaque passe — 500 articles et leur
-  HTML retéléchargés pour rien. Le **rattrapage flux par flux** reste le filet : c'est lui qui
-  remonte l'historique manquant, avec sa propre borne (`historyNewerThan`). Le log dit la borne
-  retenue (`depuis=46h` ; `toujours` pour une première synchronisation ou une fenêtre sans
-  limite) — Inoreader et FreshRSS ignorent `newerThanMs`, le filtre reste alors côté client.
-- **Le provisionnement est parallèle borné** (`Semaphore(3)` dans `provisionHistory`) : la passe
-  était séquentielle et un flux lent retardait tous les suivants. Les compteurs de quota passent
-  dans une `ConcurrentHashMap` (`capByQuota` incrémente par `compute`, sans perdre d'incrément),
-  `added` et le compteur du bandeau sont mis à jour sous verrou. Le log donne la durée
-  (`provision <compte> : Nms (N abonnements, +A articles)`).
-- **La réconciliation accompagne le provisionnement** (`async` dans le `coroutineScope` de
-  `syncAccount`) au lieu de le précéder : elle n'écrit que des états lu/non-lu, le provisionnement
-  que des articles, et l'énumération des non-lus distants (mesurée : 0,5 à 20 s) ne s'ajoute plus
-  devant la partie longue. Son échec est avalé par `reconcileAccount`, l'attendre ne peut pas faire
-  échouer la synchro. Mesure : `reconcileReadState <compte> : Nms (N non-lus distants, N lus,
-  N rouverts)`.
-- **La réconciliation de Feedly passe par un delta, pas par l'énumération à chaque passe.**
-  `GET /v3/markers/reads?newerThan=<repère>` rend les entrées marquées lues depuis le repère, celles
-  gardées non lues, et les flux marqués lus avec leur date — un appel au lieu de 12 à 15 pages
-  (`streams/ids` plafonne à 250 par page, même si on demande 1000). Le repère vit dans
-  `Prefs.RECONCILE_MARKS` (JSON par compte), recule de 5 min à chaque écriture (les événements sont
-  idempotents) et avance avec l'heure locale quand le serveur n'annonce rien de neuf — sinon les
-  derniers événements seraient rejoués à chaque passe —, et n'est posé qu'après une passe
-  **réellement appliquée** (`applied`) : une énumération ratée le laisserait sauter des
-  événements. `FeedProvider.hasReadMarks` dit qui a un delta (Feedly seul) ; les autres gardent
-  l'énumération et le test « total inchangé ».
-  - **Le delta tourne à chaque passe** dès qu'un repère existe : le test « total inchangé » manquait
-    un lu ailleurs compensé par un nouvel article (total identique, état local faux — constaté en
-    direct). Il ne sert plus qu'à éviter l'énumération, coûteuse.
-  - **Un « garder non lu » sur une entrée n'apparaît pas dans `markers/reads`** (la liste `unread`
-    est restée vide en direct ; la doc la réserve aux exceptions d'un marqueur de flux). D'où un
-    **contrôle complet toutes les six heures** (`Prefs.RECONCILE_FULL_AT`, `fullReconcileDue`), qui
-    énumère les non-lus et corrige les états décalés. Le provisionnement rattrape souvent le cas
-    avant (un article réécrit depuis le flux reprend l'état du serveur). L'énumération prend les
-    **IDs seuls** (`stream/items/ids` chez Inoreader/FreshRSS, 200 par page ; `streams/ids` borné à
-    la fenêtre d'auto-lecture chez Feedly) : au-delà de 5 000, elle est **partielle** et rien n'est
-    passé en lu (le journal le signale) — seules les réouvertures restent possibles.
-  - **Un marqueur peut être accepté sans effet** (HTTP 200, aucun événement) : un `markAsRead`
-    d'entrée a été ignoré une fois puis appliqué au second essai, en direct. Ne pas conclure d'un
-    200 que l'état a changé — c'est aussi pourquoi le contrôle complet reste.
-  - **Un marqueur de flux** (`feeds`, « tout marquer lu » posé par le site ou une autre application)
-    ne donne pas la liste des entrées : il déclenche une passe complète, qui seule sait lesquelles
-    sont encore non lues.
-  - Les identifiants annoncés **deux fois** (lus et gardés non lus dans la même fenêtre) ne sont pas
-    touchés (`readMarksTargets`) : l'ordre des événements n'est pas dans la réponse.
-  - `unreadTotal` additionnait **tous** les postes de `markers/counts` (flux + dossiers +
-    `global.all`) : le repli comptait plusieurs fois les mêmes non-lus. Il prend `global.all`, à
-    défaut la somme des `feed/…` ; noter que le compteur d'un flux est plafonné à 1 000
-    (`capped`), donc la somme des flux sous-estime un compte très chargé.
-- **Un planificateur optionnel, en plus de l'application ouverte** ([`data/sync/BackgroundSync.kt`]) :
-  `BackgroundSyncWorker` (WorkManager) passe le même `syncPipeline()` toutes les X heures quand
-  « Synchronisation en arrière-plan » est réglée (1..24 h ; 0 par défaut = aucune passe
-  application fermée, la clé `background_sync_hours` étant exportée avec les autres réglages).
-  Le travail est replanifié au démarrage (`PressIAApp`), à chaque `save()` de l'écran Réglages
-  **et après un import de sauvegarde** (sinon un réglage restauré restait inopérant jusqu'au
-  prochain lancement), en `ExistingPeriodicWorkPolicy.UPDATE` ; « Wi-Fi uniquement » y devient une contrainte
-  (`UNMETERED` au lieu de `CONNECTED`), si bien qu'une passe hors Wi-Fi attend le réseau au lieu
-  d'échouer. La fraîcheur est revérifiée dans le worker (`isSyncFresh` avec `hours * 60`) avant
-  toute chose : l'application ouverte a souvent déjà fait le travail, et le verrou partagé est
-  pris **sans attendre** (`tryWithSyncLock`) pour ne pas doubler une synchro manuelle. Rien ne
-  s'affiche : ni bandeau ni message, personne n'étant à l'écran. WorkManager déclenche une
-  première passe à la planification, puis aux échéances suivantes ; Android décide du moment
-  exact (veille, économie de batterie). Ne pas remplacer ce worker par un service ou un
-  `AlarmManager` : WorkManager survit au redémarrage et joint les contraintes réseau.
-- **Le premier plan** : `MainActivity` appelle `vm.syncOnLaunch()` à **chaque `ON_RESUME`**, pas seulement à la création
-  de l'activité. Un déclenchement au seul `onCreate` laissait une application rouverte après des
-  heures d'arrière-plan (processus vivant) sans aucune synchro, « Dernière synchro » figé à la
-  veille malgré un réglage à dix minutes. C'est `syncOnLaunch` qui arbitre : option, sources et
-  fenêtre de fraîcheur (`isSyncFresh`, réglage « Fréquence de synchronisation », 0 = manuelle =
-  jamais frais), et il s'abstient si un travail est déjà en cours (le relancer l'annulerait).
-  La **minuterie de premier plan** (`PressVM.startSyncTicker`/`stopSyncTicker`, câblés sur
-  `ON_RESUME`/`ON_PAUSE`) prend le relais tant que l'écran reste visible : elle dort jusqu'à
-  l'échéance du même réglage, repasse par `syncOnLaunch`, puis attend la fin de la passe
-  (`syncJob?.join()` — la date n'est reculée qu'à la fin, sinon elle repartait aussitôt). Fréquence
-  « manuelle » (0) : la boucle veille toujours (une fois par minute), sans quoi repasser à une
-  fréquence depuis Réglages ne redémarrerait jamais la minuterie — aucun `ON_RESUME` sur cet écran.
-  L'attente est **bornée à une minute** même quand l'échéance est à douze heures : un changement de
-  fréquence s'applique donc sans attendre la fin de l'ancien délai. `attemptedAt` (mémoire) évite
-  de retenter chaque minute une synchro en échec, `LAST_SYNC_AT` n'avançant qu'en cas de succès.
-
-## Ajouter un agrégateur (fournisseur cloud)
-
-Un agrégateur se branche par son **service** (`"feedly"`, `"inoreader"`), jamais par son nom : une
-clé de compte vaut `"<service>#<empreinte du jeton>"` et `providerBase` la ramène au service.
-Liste complète des points à toucher — aucun n'est facultatif si le compte doit se comporter comme
-les autres (chaque point a coûté un bug quand il manquait).
-
-1. **API** (`data/remote/CloudApis.kt`) : les interfaces Retrofit du service et leurs modèles
-   `@Serializable` (`ignoreUnknownKeys = true`), plus un `companion.create()` si le service exige
-   des en-têtes propres (l'« authentification applicative » d'Inoreader). Une réponse en **texte**
-   (`OK`, jeton CSRF) se type `Unit` ou `ResponseBody`, **jamais** `String` : le convertisseur
-   JSON lève une `JsonDecodingException` et la ligne de file reste bloquée alors que le serveur a
-   agi (vécu sur `edit-tag`).
-2. **Fournisseur** (`data/remote/Providers.kt`) : une classe `FeedProvider`. Obligatoire : `id`,
-   `categories`, `subscriptions`, `stream`, `markRead`, `markUnread`, `markAllRead`. Tout le reste
-   a un défaut qu'il faut lever **délibérément** :
-   - `markAllReadGlobal` + `bulkMarkAllRead = true` : sans eux, « tout marquer lu » retombe à
-     l'unité ; un marquage de masse **accepté sans effet** (HTTP 200) rouvre tout à la synchro
-     suivante (Feedly `type:"feeds"`, Inoreader `mark-all-as-read` qui avance `firstitemmsec`) ;
-   - `markSaved` / `markUnsaved` + `readLater` / `readLaterIds` : sinon l'étoile reste locale ;
-  - `addSubscription` / `removeSubscription` : sinon « Ajouter un flux » et « Se désabonner »
-    restent locaux — le flux revient à la synchro suivante, ou n'existe que sur l'appareil ;
-  - `reorderCategories` : Feedly garde l'ordre des dossiers dans une préférence de compte ; sans
-    cette méthode, l'ordre reste local et son application web garde le sien ;
-   - `unreadIds`, `unreadTotal`, `unreadCountsByFeed` : réconciliation distante, rattrapage des
-     flux en retard, détection de changement ;
-   - `profile` + `userId` : libellé du compte et **anti-doublon** à la reconnexion (sans
-     `userId`, chaque reconnexion crée un second compte) ;
-   - `verifyWebSession` si la session se capture dans une WebView (cookie) ;
-   - `search` : facultatif et **inutile** — la recherche de l'app est locale, par choix.
-   Préférer l'énumération d'identifiants + un tag par lots (`i` répétable chez Inoreader) au
-   marqueur de masse du site : c'est ce qui rend « Annuler » réel.
-3. **Enregistrement** : `providerFor(service)` (`PressRepository`) pour l'instance et
-   `serviceLabel(service)` (`Accounts.kt`) pour le libellé — sans ça, « Compte » partout.
-4. **Règles pures du service** (`data/remote/FeedProvider.kt`, testées en JVM) : `autoReadAgeMs`
-   si le service marque lu de lui-même (Feedly, 31 j — consulté par `cutoffFor` à la synchro) et
-   `providerUsesSaved` si son étoile est son « à lire plus tard » — consulté par `setStarred` et
-   `starState`. Tester les deux.
-5. **Connexion** : un écran (page officielle intégrée, comme `FeedlySignInScreen` /
-   `InoreaderSignInScreen`), sa route dans `MainActivity` (et dans `UTILITY_ROUTES`, sinon le
-   retour remonte tout l'empilement), une entrée dans `LoginScreen`, `expiredReconnectRoute`
-   (`SessionExpired.kt`) pour le raccourci « Reconnecter », et
-   `PressVM.connectAccount(service, token, name, refreshToken)` →
-   `PressRepository.addAccount` (profil, `userId`, fusion du compte existant).
-   - **OAuth** : `OAuth.fooAuthUrl` / `fooToken` / `fooRefresh` (`data/remote/OAuth.kt`), retour
-     `pressia://oauth` (`MainActivity` + manifeste), `CloudAccount.refreshToken` pour la durée, et
-     le champ `renewToken` du fournisseur câblé par le dépôt (bloc `init` de `PressRepository`,
-     `renewInoreaderToken` sert de modèle : il garde l'identité du compte, donc dossiers et
-     articles). Le service visé par le retour est validé par `OAuth.oauthService` (pur, testé) :
-     seuls `feedly` et `inoreader` sont acceptés, un chemin forgé par une autre application est
-     refusé avant tout échange de code.
-6. **Clés du service** : `Prefs` (`INOREADER_APP_ID`…), `Prefs.ENTRIES` (export/import) et
-   `SECRET_PREFS` (`Backup.kt`) pour tout ce qui est secret ; étendre le test « entrées de
-   préférences ». Si l'API les exige à chaque appel, les publier dans un objet lu par
-   l'intercepteur Retrofit (`InoreaderAppAuth` + `PressRepository.refreshInoreaderAppAuth`) plutôt
-   que de relire DataStore à chaque requête.
-7. **Réglages propres au service** : clé dans `Prefs`, état + `save()` dans l'écran Réglages,
-   entrée dans `ENTRIES`, valeur par défaut lue au même endroit partout (`cutoffFor` pour
-   « Garder non lu au-delà des 31 jours »).
-8. **Favoris** : si le service a un tableau « à lire plus tard », sa provenance est écrite sur
-   l'article (`ArticleEntity.laterProvider`) à l'étoile (`setStarred`) et à l'import
-   (`syncReadLater`), avec un jeu `favScopeArg` + un libellé `favSetLabel` + une ligne dans
-   `FavorisScreen` conditionnée par `PressVM.hasAccount(service)`. Attention : un tableau
-   inchangé ne rejoue **pas** l'import (empreinte `savedHash`) — d'où le suffixe de service dans
-   cette empreinte, qui force la réimportation une fois et pose la provenance sur les lignes
-   existantes.
-9. **Textes** : `ABOUT_TOPICS` (« Comptes », « Favoris et Read later », « Ce qui reste non lu »…)
-   et `Changelog.kt`. Les règles annoncées doivent être **vérifiées en direct** : le site et l'API
-   ne se racontent pas pareil (`saved` renvoie le flux principal, `starred` est le « Read later »).
-10. **Vérification** : connexion réelle, synchro (dossiers, abonnements, articles, miniatures),
-    lu/non-lu poussé, réconciliation, marquage de masse **et son annulation**, tableau « à lire
-    plus tard » dans les deux sens, déconnexion (aucune trace restante), et session expirée
-    (bandeau + « Reconnecter »). Les tests unitaires ne couvrent que le pur, les instrumentés la
-    navigation et les gestes : le reste se voit à l'écran.
-
-### FreshRSS (implémenté, exemple complet)
-
-FreshRSS est **auto-hébergé** et expose l'**API Google Reader** sous
-`<serveur>/api/greader.php/` : mêmes endpoints qu'Inoreader, d'où un fournisseur qui **hérite**
-d'`InoreaderProvider` (`FreshRssProvider`, `data/remote/Providers.kt`) et ne remplace que trois
-choses :
-
-- **le serveur**, que porte le jeton du compte — `freshrss|<serveur>|<auth>`
-  (`data/remote/FreshRss.kt`, pur et testé : `freshRssBaseUrl`, `freshRssToken`, `freshrssAuth`) —
-  plutôt qu'une colonne de plus dans le registre des comptes ; un service Retrofit par serveur, en
-  cache (`InoreaderService.create(base, appAuth = false)` : pas d'`AppId`/`AppKey` hors Inoreader) ;
-- **l'authentification** : identifiant + mot de passe → `accounts/ClientLogin` rend `Auth=…`,
-  envoyé en `Authorization: GoogleLogin auth=…`. La connexion n'est retenue qu'après un vrai appel
-  `user-info`. C'est le seul agrégateur qui **saisit le mot de passe** : la page de connexion
-  intégrée n'existe pas, et le formulaire vit dans `LoginScreen` (adresse, identifiant, mot de
-  passe → `PressVM.connectFreshRss`). Le mot de passe n'est pas conservé, seul le jeton. Le schéma
-  est ajouté quand il manque (`https://` par défaut) : **un serveur en HTTP simple doit être saisi
-  avec `http://`**, sinon la poignée de main TLS échoue et la connexion est refusée ;
-- **le chemin du flux** : FreshRSS découpe le chemin sur les barres, l'identifiant d'un flux doit
-  donc y arriver **encodé** (`feed%2Fhttp%3A%2F%2F…`), ce que fait `streamPath` (Inoreader, lui,
-  accepte la forme brute — vérifié en direct, ne pas changer ce comportement).
-
-L'étoile PressIA est l'étiquette `starred` de FreshRSS, sa liste de **favoris** :
-`providerUsesSaved("freshrss")` est vrai, l'import du tableau pose `laterProvider = "freshrss"`, et
-l'écran Favoris a son propre jeu (`later_fr`, « Favoris - FreshRSS » — libellé propre, le site ne
-parle pas de « Read later »). Rien d'autre n'est propre au service : dossiers, abonnements,
-articles, lu/non-lu (marquage de masse réversible par `edit-tag`, jeton CSRF compris), compteurs,
-profil, `userId` et réconciliation viennent d'Inoreader. La session expirée renvoie vers Comptes
-(`expiredReconnectRoute`, cas par défaut), seul écran qui sait ressaisir le mot de passe.
-
-Vérifié sur un faux serveur Google Reader (`10.0.2.2:8898`, script jetable) : connexion, dossiers
-et abonnements, articles, lu poussé, étoile dans les deux sens, marquage de masse, session expirée
-(401 → mention sur le compte, levée dès un appel réussi), déconnexion sans trace (abonnements,
-articles et favoris du compte compris).
-
-## Pièges connus — données, cache et stockage
+### Room, migrations et cohérence
 
 - Pas de migration Room à écrire pour une simple requête DAO ou colonne déjà existante ;
   `exportSchema = false`, version DB actuelle : 12 (provenance du « Read later », `MIGRATION_8_9` ;
@@ -1314,6 +1417,9 @@ articles et favoris du compte compris).
   release il écrivait les URLs complètes, `streamId=user/<uid>/…`), et l'échange PKCE de Feedly
   ne journalise plus le corps d'une réponse sans jeton reconnu (c'était le jeton lui-même sur
   200 caractères).
+
+### Plafonds et fenêtres de curseur
+
 - **Un HTML d'article est plafonné à l'écriture** (`MAX_ARTICLE_HTML`, 300 000 caractères) :
   corps du flux dans `storeArticles`, extraction dans `ensureFull` (`capArticleHtml`). Android lit
   SQLite par fenêtre de curseur (~2 Mo) : une **seule** ligne plus grosse rend la requête
@@ -1357,6 +1463,9 @@ articles et favoris du compte compris).
   la page demandée — un appel tardif (avant que la page n'arrive) est ignoré, et une page
   incomplète veut dire « fin du périmètre ». `switchScope`, le filtre non-lus et le jeu de
   favoris remettent la pagination à zéro.
+
+### Readability
+
 - Readability : `content` porte **soit** la version du flux, **soit** l'extraction — `fullFetched`
   dit laquelle. La requête est neutre : navigateur mobile en `User-Agent`, `Accept` et
   `Accept-Language`, **pas de `Referer`** (un `https://www.google.com/` traînait depuis le
@@ -1414,20 +1523,33 @@ articles et favoris du compte compris).
 - Les sous-blocs de bruit **internes** au corps (commentaires, partage, encart) sont retirés
   avant le rendu : le `<article>` de p-nintendo englobe la section des commentaires, qui suivait
   l'article.
-- `articleBlocks` ne retient que `p, li, h1..h6, pre, blockquote, figcaption, img, video, iframe,
-  table` : certains flux livrent le corps en texte nu (`…texte…<br><img …>`, cas des Numériques).
-  Les nœuds texte de premier niveau sont enveloppés dans un `<p>` avant sélection, sinon
-  l'article s'affichait sans son texte.
-- Flux RSS locaux (`provider = "local"`, identifiant = l'URL) : leur état lu est **purement local**
-  (aucun serveur ne le renvoie). `syncDown` appelle donc `storeArticles(…, keepRead = true)` pour
-  eux : `upsertArticles` remplace la ligne entière, et sans ce drapeau chaque synchronisation
-  repassait tous les articles du flux en non lus. Les comptes cloud gardent l'inverse (l'état
-  distant fait foi) — voir `mergeIncomingArticle`, où `unread`/`readAt` ne sont repris que si
-  `keepRead`. Toute nouvelle écriture d'articles locaux doit passer par ce chemin.
+
+### États locaux et fusion
+
 - **`readAt` (date du passage en lu) survit à la resynchronisation** : les services ne le
   transportent pas, donc `mergeIncomingArticle` reprend celui de la base tant que l'article reste
   lu (`incoming.readAt ?: prev.readAt`), et le vide si l'article est rouvert. Sans cela chaque
   synchro effaçait ces dates et « passés en lu sans ouvrir » retombait à zéro.
+- Source d'un article : `articles.feedTitle` (migration 5→6) fige le titre du flux **au moment de
+  l'enregistrement**. Les listes lisaient la source dans `subscriptions` ; la ligne disparaissant
+  au désabonnement, les favoris d'un flux supprimé perdaient leur provenance. `storeArticles` le
+  remplit depuis l'abonnement, `Providers` depuis `origin.title` de l'entrée (couvre le tableau
+  « Read later » d'un flux non abonné), `mergeIncomingArticle` le conserve si l'entrée n'en porte
+  pas, `ArticleRow` et l'écran Doublons retombent dessus (et `FeedAvatar` sur l'initiale).
+  `setFeedTitle` (flux local qui annonce son nom) met aussi à jour les articles du flux.
+- **Un dossier vide n'affiche rien, et n'a pas de « tout le compte ».** Les requêtes de liste
+  prennent `catEmpty = 1` pour « aucun dossier demandé » : `PressRepository.catScope` ne le pose
+  que si `catId == null`, et rend une liste impossible (`listOf("\u0000")`, un identifiant qu'aucune
+  URL ni aucun compte ne peut porter) pour un dossier sans flux.
+  Avant, les deux cas se confondaient : un dossier vide affichait tous les articles de
+  l'application, et « tout marquer lu » y marquait tout le compte (`PressVM.markAllRead` sort
+  désormais sans rien faire).
+- Articles « collants » de la session (`PressVM.keepIds`) : bornés à `KEEP_MAX` (400, les plus
+  récents gardés). La requête les lie un par un (`id IN (:keepIds)`), une session en accumulait
+  des milliers.
+
+### Suppressions et VACUUM
+
 - `deleteLocalFeed` = articles **puis** abonnement (dans une transaction : une coupure laissait des
   articles sans flux), miniatures orphelines (`gcThumbs`) + images pleine taille du cache
   Coil (`articleHtmlSizesOfFeed` puis `mediaOfIds` par paquets → `htmlImageUrls` →
@@ -1436,6 +1558,15 @@ articles et favoris du compte compris).
   prochain lancement). Les **traces de lecture restent** (voir la note « statistiques » ci-dessous).
   `gcThumbs` ne couvre que `filesDir/thumbs` ; une image encore réclamée par un autre flux reste en
   cache, et le nettoyage du cache Coil se voit dans le log (`images purgées : n/m`).
+- Suppression de masse (compte, flux, remise à zéro des stats) ⇒ `vacuum()` : `VACUUM` puis
+  `PRAGMA wal_checkpoint(TRUNCATE)`. Sans le second, le `VACUUM` réécrit la base dans le WAL, le
+  fichier principal garde sa taille, le WAL gonfle et « Cache utilisé » **monte** après une
+  suppression (mesuré : 1,8 Mo → 120 Ko avec le point de contrôle, contre 1,8 Mo → 1,9 Mo sans).
+  « articles » dans le détail du cache = les fichiers `pressia.db*` (db + WAL + shm), c'est pourquoi
+  la taille ne redescend pas toute seule quand les articles partent.
+
+### Statistiques
+
 - Statistiques = registre conservé : les traces `reading_events`/`extract_events` **ne partent
   plus** avec un flux ni avec un compte (`deleteAccount`, désabonnement en synchro,
   `deleteLocalFeed`) — les effacer remettait les stats à zéro dès qu'on supprimait un compte. Leurs
@@ -1457,29 +1588,9 @@ articles et favoris du compte compris).
   `updateReading` écrit `MAX(durationSec, :secs)` (le total restauré pouvait être plus ancien que
   la ligne déjà écrite et la raccourcir). Vérifié à l'écran (15 s d'arrière-plan exclues, 15 s en
   Chrome exclues, une seule ligne mise à jour).
-- Suppression de masse (compte, flux, remise à zéro des stats) ⇒ `vacuum()` : `VACUUM` puis
-  `PRAGMA wal_checkpoint(TRUNCATE)`. Sans le second, le `VACUUM` réécrit la base dans le WAL, le
-  fichier principal garde sa taille, le WAL gonfle et « Cache utilisé » **monte** après une
-  suppression (mesuré : 1,8 Mo → 120 Ko avec le point de contrôle, contre 1,8 Mo → 1,9 Mo sans).
-  « articles » dans le détail du cache = les fichiers `pressia.db*` (db + WAL + shm), c'est pourquoi
-  la taille ne redescend pas toute seule quand les articles partent.
-- Source d'un article : `articles.feedTitle` (migration 5→6) fige le titre du flux **au moment de
-  l'enregistrement**. Les listes lisaient la source dans `subscriptions` ; la ligne disparaissant
-  au désabonnement, les favoris d'un flux supprimé perdaient leur provenance. `storeArticles` le
-  remplit depuis l'abonnement, `Providers` depuis `origin.title` de l'entrée (couvre le tableau
-  « Read later » d'un flux non abonné), `mergeIncomingArticle` le conserve si l'entrée n'en porte
-  pas, `ArticleRow` et l'écran Doublons retombent dessus (et `FeedAvatar` sur l'initiale).
-  `setFeedTitle` (flux local qui annonce son nom) met aussi à jour les articles du flux.
-- **Un dossier vide n'affiche rien, et n'a pas de « tout le compte ».** Les requêtes de liste
-  prennent `catEmpty = 1` pour « aucun dossier demandé » : `PressRepository.catScope` ne le pose
-  que si `catId == null`, et rend une liste impossible (`listOf("\u0000")`, un identifiant qu'aucune
-  URL ni aucun compte ne peut porter) pour un dossier sans flux.
-  Avant, les deux cas se confondaient : un dossier vide affichait tous les articles de
-  l'application, et « tout marquer lu » y marquait tout le compte (`PressVM.markAllRead` sort
-  désormais sans rien faire).
-- Articles « collants » de la session (`PressVM.keepIds`) : bornés à `KEEP_MAX` (400, les plus
-  récents gardés). La requête les lie un par un (`id IN (:keepIds)`), une session en accumulait
-  des milliers.
+
+### Sauvegarde et restauration
+
 - **Sauvegarde Google : les jetons partent, le contenu des articles non.** `allowBackup="true"`
   avec `dataExtractionRules` (`res/xml/backup_rules.xml`, Android 12+ et transfert
   téléphone-à-téléphone) et `fullBackupContent` (`res/xml/backup_content.xml`, Android 11-) :
@@ -1585,7 +1696,9 @@ articles et favoris du compte compris).
   noms de `ENTRIES` moins `SECRET_PREFS` et `EXPIRED_ACCOUNTS` : un jeton qui change ou une
   session expirée ne déclenchent rien.
 
-## Pièges connus — interface, navigation et gestes
+## Interface
+
+### Composants et gabarits
 
 - **`PressVM` : une propriété assignée depuis `init` doit être déclarée avant lui.** Ce qui est
   appelé dans le bloc s'exécute **pendant** la construction : `viewModelScope` est
@@ -1614,29 +1727,9 @@ articles et favoris du compte compris).
   ~0,5 dp d'espace par dp de barre). **Chaque nouvelle `TopAppBar` doit poser
   `expandedHeight = 54.dp`**, sinon elle reprend 64 dp et rouvre l'espace. La page article baisse
   aussi sa marge haute de 8 à 4 dp.
-- **Journal de synchronisation** (`data/SyncLog.kt`, onglet **« Synchronisation »** de la page
-  Journal — `ui/JournalScreen.kt`, `SyncJournalTab`) : les **48
-  dernières heures** en DataStore (`Prefs.SYNC_LOG`, jamais exporté), **300 lignes** au plus, plus
-  récentes d'abord. Quatre natures (`SyncLogKind`) : `ok` (passe réussie), `err` (compte ou flux
-  local en échec, avec la cause de `syncFailureCause`), `img` (image non récupérée, article,
-  cause et **adresse** — copiée d'un geste dans l'écran) et `queue` (ligne de la file refusée
-  **définitivement**, cause comprise). Écriture sous `syncLogMutex` et **jamais bloquante**
-  (`runCatching`) : un journal ne fait pas échouer une passe.
-  Hooks : fin de `syncPipeline` et d'`initialSync` (réussite globale ou une ligne par compte),
-  fin de la passe images (`ImagePass`, 50 images au plus par passe), `postpone` de `pushPage`
-  pour les refus permanents, et `LocalProvider.onError` (même motif que `onFeed`, suspend)
-  pour les flux locaux.
-  `appendSyncLog`, `encodeSyncLog`/`decodeSyncLog` et `feedSyncState` sont **purs** (testés dans
-  `SyncLogTest`) ; l'onglet groupe par jour (« Aujourd'hui », « Hier », puis `dd/MM/yyyy`) et porte
-  un **champ de recherche** (nature, compte, message, adresse, terme surligné), un
-  `SelectableArea` (même barre de sélection que l'article) et son **ascenseur** au gabarit commun.
-  **La page Journal** (`ChangelogScreen(vm)`, route `changelog`, titre « Journal », ouverte par le
-  numéro de version) a deux onglets : « Modifications » (l'ancien journal des changements,
-  `ChangelogTab`) et « Synchronisation ». Il n'y a **plus** de route `journal` ni d'entrée dans le
-  tiroir : ne pas les réintroduire, l'onglet est le seul accès.
-  Le menu `⋮` d'un flux porte « État de la synchronisation » : dernière réussite (globale) et
-  dernière erreur **qui le vise** — par identifiant de flux, ou par le libellé de son compte
-  quand l'échec porte sur la passe — avec son type et sa cause.
+
+### Barres et vues
+
 - **Actions de la barre du haut** : l'Accueil (`SubscriptionsScreen`) et « Tous les articles »
   (`StreamScaffold` sans périmètre) rangent « Actualiser », « Ajouter un flux » et « Nouveau
   dossier » dans un menu `⋮` (`IconButton` + `DropdownMenu`, `Icons.Filled.MoreVert`) ; la page d'un
@@ -1662,6 +1755,9 @@ articles et favoris du compte compris).
   Il ne vaut que pour la vue **magazine** : en liste, carte et compacte le bouton de raccourci
   reste au bord droit, même sur un article sans image (la place de l'image montre alors le
   favicon du flux — le déplacer à gauche retirait le bouton de droite).
+
+### Navigation et retour
+
 - Tiroir (`MainActivity`) : `gesturesEnabled = drawer.isOpen || when { current == "article" ->
   false; hierarchical -> current != "home"; else -> !(current == "stream" && !atHome) }`.
   Le balayage de bord est coupé là où le geste vers la droite a déjà un sens — article précédent
@@ -1705,6 +1801,15 @@ articles et favoris du compte compris).
   l'article **puis** la liste sous lui, et un `NavHost` vide ne dessine rien — écran noir
   persistant dont seul un redémarrage sortait. Filet dans `MainActivity` : si la pile se vide, la
   route de départ est rouverte (après une image, le temps que le `NavHost` pose son graphe).
+- Périmètre orphelin (`MainActivity`) : quand le flux ou le dossier courant vient d'être supprimé
+  depuis un autre écran (compte déconnecté, flux désabonné), un `LaunchedEffect` remet le périmètre
+  sur « Tous les articles » et `lastContent` sur l'accueil — sinon le retour arrière remontait sur
+  une liste vide, y compris après un détour par une autre page secondaire. La validation d'un
+  dossier doit interroger `vm.folders` **et** `vm.categories` : un dossier fusionné porte un
+  identifiant `merged:…` absent des catégories brutes (faux positif sinon).
+
+### Boutons de défilement
+
 - **Bouton « remonter en haut » : pas d'`animateScrollToItem(0)` sur une longue liste.** Il avance
   par étapes — il réestime la hauteur des lignes et relance l'animation à chaque fois — si bien
   que la course durait des dizaines de secondes et finissait article par article.
@@ -1738,6 +1843,11 @@ articles et favoris du compte compris).
     telle quelle, elle ne demandait plus rien (`loadMoreStream(shown)` sort si
     `shown < streamLimit`). Favoris et « Read later » (`stopAtUnread = false`) vont toujours
     directement en bas.
+- Listes : les boutons haut/bas flottent en bas au centre, les listes qui en ont laissent 72 dp de
+  `contentPadding` sous le dernier élément (articles, Accueil) pour qu'il reste lisible.
+
+### Balayage, page d'accueil, barres système
+
 - Balayage de retour : `rememberBackSwipeState()` + `Modifier.backSwipe(state, onSwipe)` et le
   repère `SwipeBackHint` (`StreamScreen.kt`) sont partagés par `StreamScaffold` et
   `SubscriptionsScreen`. Le détecteur est posé sur la boîte qui **enveloppe** la liste : les lignes
@@ -1787,6 +1897,9 @@ articles et favoris du compte compris).
   `adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton`
   (ou `…navbar.gestural`), puis `settings get secure navigation_mode` (0 = boutons, 2 = gestes) — la
   bascule est suivie à chaud par l'application.
+
+### Menus contextuels
+
 - **Menu d'appui long** (accueil, flux, article) : il porte « Recherche » (portée du dossier, du
   flux ou du flux de l'article) et, en tête, le **compte** du flux ou « Local » — seulement si la
   précision distingue (`showFeedAccount` : plusieurs comptes, ou un compte + des flux locaux).
@@ -1794,121 +1907,9 @@ articles et favoris du compte compris).
   et même couleur. Les écrans hôtes reçoivent `onSearch` et posent la portée via
   `PressVM.prepareSearch` avant de naviguer vers `search`. Le menu d'un article porte une icône par
   entrée (loupe pour Recherche, flèches haut/bas pour les marquages groupés).
-- Toute suppression est **confirmée** : corbeille d'un flux local (`LoginScreen`, dialogue
-  « Désabonner ce flux ? ») comme « Déconnecter » un compte. Les menus de flux des abonnements ne
-  suppriment pas (déplacer / monter / descendre) — une nouvelle action destructrice doit passer par
-  un dialogue.
-- Ajout d'un flux local : sa **première synchronisation est annoncée** (`lockSync()` + `syncMsg`
-  dans `PressVM.addLocalFeed`, appels appariés en `finally`), et `localFeedAdding` couvre
-  l'enregistrement **et** cette sync (bouton désactivé, `done` appelé dans tous les cas) — sans
-  quoi l'ajout restait muet pendant le premier téléchargement et un second appui relançait tout.
-  `SubscriptionsScreen` (ajout dans un dossier) ferme sa boîte de dialogue et signale par un toast.
-  Une URL **déjà abonnée** ne fait rien (`LocalFeedAdd.AlreadyExists` : ni déplacement de dossier,
-  ni resynchronisation) et le dit — toast dans Comptes, message sous le champ. La comparaison
-  passe par `feedUrlKey` (`LocalRssFetcher`) : schéma, `www.` de tête, barres finales et casse
-  ne distinguent pas deux flux (le port et les paramètres restent comparés, en minuscules).
-  Le rangement passe par `moveFeedsToFolder`, jamais par `dao.moveFeeds` direct : un dossier
-  **fusionné** s'appelle `merged:…` et n'existe pas dans `categories`, l'écrire tel quel violait
-  la clé étrangère et fermait l'application. `moveFeedsToFolder` ne déplace plus vers un
-  identifiant inconnu (dossier supprimé ailleurs, flux disparu) : il rend `false`, que l'écran
-  signale comme un refus au lieu d'annoncer un déplacement sans effet.
-- **Déplacer un flux part chez le compte** (`FeedProvider.moveSubscription`, appelé par
-  `moveFeedsToFolder`) : la synchronisation réécrit `subscriptions.categoryId` avec ce que dit le
-  service, donc un déplacement local seul revenait en arrière à la passe suivante. Feedly réécrit
-  l'abonnement (`POST /v3/subscriptions` : `categories` **remplace** l'ensemble, vide = sans
-  dossier ; le titre part avec, sinon Feedly le réinitialise au titre du flux) ; Inoreader et
-  FreshRSS passent par `subscription/edit`, où `ac` est l'**action** (`edit`), `a` ajoute le
-  dossier et `r` le retire, avec les identifiants du compte (honorés tels quels, l'alias
-  `user/-/label/…` marche aussi). Inverser `ac` et `a` répond « OK » en créant un dossier nommé
-  « edit » (constaté en direct) : ce sont les paramètres de l'API Google Reader. Un dossier d'un
-  autre compte, ou local, n'a pas d'équivalent chez le service : le flux reçoit alors un dossier
-  local homonyme, comme avant. Si le service refuse, le déplacement local n'est pas écrit et le
-  bandeau le dit (« Déplacement refusé par le compte »), au lieu de repartir en silence à la
-  synchronisation suivante.
-- **Un dossier qui n'existe que localement (ou chez un autre compte) est créé chez le compte du
-  flux** (`accountFolder` → `newFolderId`, `data/remote/FeedProvider.kt`, testé). Aucun agrégateur
-  n'a d'appel « créer un dossier » : il naît en y rangeant un flux, et le déplacement emprunte
-  donc le même chemin que `moveSubscription` — Feedly `POST /v3/subscriptions` avec un
-  `category` inconnu, Inoreader/FreshRSS `subscription/edit` `a=user/<uid>/label/<nom>`.
-  Deux particularités vérifiées en direct : **Feedly garde l'identifiant fourni** (d'où l'UUID
-  tiré par `newFolderId`, réutilisé tel quel en base — le dossier revient identique à la
-  synchronisation suivante) et **n'accepte aucun appel de création** (`POST /v3/categories/<id>`
-  répond `400 unknown category`, `POST /v3/categories` `400 missing id key`) : c'est le
-  déplacement qui le crée (voir la puce suivante pour un dossier vide). Un dossier du compte
-  portant déjà ce nom est réutilisé, sinon
-  chaque déplacement créerait un homonyme de plus. `DELETE /v3/categories/<id encodé>` supprime
-  un dossier chez Feedly (les barres doivent être en `%2F`), mais l'application n'a pas d'action
-  pour le faire : la gestion des dossiers du compte reste celle du service.
-- **Créer un dossier vide** (icône « nouveau dossier » de l'Accueil) demande **dans quel compte**
-  dès qu'il y a un choix (`folderOwners`, pur, testé : le seul compte connecté quand il n'y a pas
-  de flux local, sinon « Local » puis chaque compte, le premier coché). Le dossier est alors créé
-  chez le compte : `materializeFolder` y range **un flux du compte puis le remet à sa place** —
-  c'est le seul moyen, aucun agrégateur n'ayant d'appel « créer un dossier » (Feedly `POST
-  /v3/categories` répond `400 missing id key`, avec ou sans identifiant dans le corps). Feedly
-  garde le dossier vide ; **Inoreader supprime une étiquette dès qu'elle est vide** (vérifié en
-  direct), FreshRSS n'a pas été vérifié : pour eux le dossier est créé **localement** et rejoint
-  le compte au premier flux qu'on y range (`moveFeedsToFolder`), ce que le message final dit.
-- **Renommer un dossier** part chez le compte (`FeedProvider.renameCategory`) : Feedly
-  `POST /v3/categories/<id>` avec le nouveau libellé (200, **l'identifiant est conservé** —
-  vérifié en direct), Inoreader/FreshRSS par un `subscription/edit` **par flux** (`a` nouvelle
-  étiquette, `r` ancienne), faute de renommage d'étiquette dans l'API Google Reader. L'identifiant
-  d'un dossier Google Reader porte le nom (`user/<uid>/label/<nom>`) : `renamedFolderId` (pur,
-  testé) le recalcule à partir de l'**ancien libellé** (un nom contenant « / », « TV / Films »,
-  serait sinon rogné au dernier morceau) et le dossier local est recréé avec ses flux. Un refus du compte laisse le
-  nom en place et le dit (« Renommage refusé par le compte »). Un dossier fusionné n'est renommé
-  que dans ses parties locales : les comptes gardent leur nom.
-- **Supprimer un dossier** part aussi chez le compte (`deleteFolder` → `FeedProvider.deleteCategory`) :
-  Feedly `DELETE /v3/categories/<id>` (200 même sur un dossier plein, les flux repassent sans
-  dossier — vérifié en direct), Inoreader/FreshRSS en retirant l'étiquette de chaque flux
-  (`subscription/edit` `r=`), le service effaçant celle qui reste vide. Les flux restent abonnés
-  et repassent dans « Flux sans dossier » ; un refus laisse le dossier en place
-  (« Suppression refusée par le compte »). Un dossier fusionné de plusieurs comptes reste refusé
-  (une suppression par compte).
-- **La modale « Déplacer vers un dossier » affiche le compte sous chaque dossier** (petit, grisé)
-  dès que la précision distingue (`showFeedAccount`) : un dossier fusionné en montre plusieurs
-  (« Inoreader · Feedly »). Les lignes sont compactes (`MoveTargetRow`, pas des `ListItem` : à
-  deux lignes, ils laissaient un grand vide entre les dossiers).
-- **L'ajout d'un flux part chez le compte** (`FeedProvider.addSubscription` : Feedly
-  `POST /v3/subscriptions` sur `feed/<url>`, Inoreader/FreshRSS `subscription/quickadd` puis
-  `subscription/edit` avec le jeton CSRF). La fenêtre « Ajouter un flux » — barre de l'Accueil,
-  menu d'un dossier, écran Comptes, même icône `RssAddIcon` — demande l'URL puis la cible
-  (`FeedAdd`, `PressVM.addFeed(url, folderId, accountId)`), pousse chez le compte **avant**
-  d'écrire en local et n'écrit rien si le service refuse. Le dossier n'entre pas dans
-  l'abonnement : la ligne est écrite puis rangée par `moveFeedsToFolder`.
-- **Se désabonner retire le flux du compte** (`FeedProvider.removeSubscription`), sans quoi la
-  synchronisation suivante le ramenait. `PressVM.deleteFeed` passe par
-  `repo.deleteFeed(feedId, onStep)`, qui publie ses étapes dans le bandeau (« Retrait du flux chez
-  Feedly… », « Suppression des articles et des images… », puis le résultat) : `feedOp` empêche les
-  compteurs d'une synchro voisine de les écraser, et l'échec nomme le compte (`feedAccountLabel`).
-  La purge efface articles, miniatures et images du cache, jamais les traces de lecture.
-- **L'ordre affiché fait foi** : `movedFeedOrder` / `movedFolderOrder` (purs, testés) déplacent
-  l'élément d'une place dans la liste **de l'écran** — un dossier fusionné y apporte ses plusieurs
-  identifiants, et les flux masqués par « sans non-lus » sont sautés — puis toute la liste est
-  renumérotée. L'ancien échange de rangs sur la liste d'un seul compte laissait le flux bloqué ou
-  le faisait sauter par-dessus plusieurs lignes.
-  - **Chez Feedly, l'ordre des dossiers n'est pas dans `/v3/categories`** (aucun rang, et
-    `POST /v3/categories/<id>` ignore les champs d'ordre) : il vit dans la préférence de compte
-    `categoriesOrderingId`, un tableau JSON d'identifiants que lit son application web.
-    `FeedProvider.reorderCategories` la pousse par `POST /v3/preferences`, dont le corps est une
-    **table** `{"clé": valeur}` : la forme `{"name":…,"value":…}` répond 200 **sans rien écrire**
-    et crée deux préférences nommées « name » et « value » (constaté en direct, puis nettoyées).
-    Inoreader et FreshRSS n'ont pas d'ordre de dossiers : le défaut ne fait rien.
-- **Synchro des flux locaux** : `LocalProvider.onFeed` est appelé à chaque flux reçu (8 en
-  parallèle, compteur des flux terminés) et `syncDown` en fait « Réception des articles… (flux
-  locaux 2/3 : MiniMachines.net) ». `addLocalFeed` passe par `repo.withSyncLock` (le provider local
-  porte ses flux et ce rappel dans des champs partagés) et `syncDown` remet `onFeed` à `null` dans
-  un `finally` — sinon une passe en échec laissait le rappel écrire dans le bandeau suivant. Les
-  miniatures de `syncDown(withThumbs = true)` (ajout d'un
-  flux) publient leur compteur dans `syncStep` comme le pipeline — sans cela la première synchro
-  restait muette pendant le téléchargement des images.
-- Listes : les boutons haut/bas flottent en bas au centre, les listes qui en ont laissent 72 dp de
-  `contentPadding` sous le dernier élément (articles, Accueil) pour qu'il reste lisible.
-- Périmètre orphelin (`MainActivity`) : quand le flux ou le dossier courant vient d'être supprimé
-  depuis un autre écran (compte déconnecté, flux désabonné), un `LaunchedEffect` remet le périmètre
-  sur « Tous les articles » et `lastContent` sur l'accueil — sinon le retour arrière remontait sur
-  une liste vide, y compris après un détour par une autre page secondaire. La validation d'un
-  dossier doit interroger `vm.folders` **et** `vm.categories` : un dossier fusionné porte un
-  identifiant `merged:…` absent des catégories brutes (faux positif sinon).
+
+### Recherche
+
 - Recherche : **base locale uniquement** (`PressRepository.search`). La recherche du compte est
   partielle (Feedly ne renvoie que quelques entrées) : l'interroger masquait les articles déjà en
   base et le nombre de résultats affiché n'était pas celui de la bibliothèque. La requête du DAO
@@ -1942,6 +1943,9 @@ articles et favoris du compte compris).
   n'émet donc que des tokens nus ; c'est sans risque, `ftsTokens` les réduit aux lettres/chiffres
   en minuscules (un mot-clé FTS comme `OR` s'écrit en majuscules). La recherche titre garde son
   `OR author` (l'auteur compte comme un titre), d'où deux sous-requêtes.
+
+### Règles
+
 - **Règles de recherche** (`data/Rules.kt`, page `ui/RulesScreen.kt`, route `rules`) : une
   recherche enregistrée (mots-clés, portée `feedId`/`categoryId`, option texte) avec des actions
   automatiques (marquer lu, favori, surbrillance, notification) et un état actif/inactif. Elles
@@ -1966,6 +1970,9 @@ articles et favoris du compte compris).
   il survit à la navigation. « Créer » / « Modifier » ouvrent l'écran Recherche paramétré
   (`PressVM.beginNewRule` / `beginRuleEdit`, état `editingRule`) ; le bouton « Règle » y ouvre
   `RuleDialog` et enregistre avec les critères courants.
+
+### Choix de portée
+
 - Choix de portée (Recherche, Favoris) : `scopeEntries` / `ScopeChooser` (`ui/ScopeChooser.kt`)
   donnent **le même ordre que la page Accueil** — dossiers dans l'ordre de `vm.folders`, chacun
   suivi de ses flux triés par `sortOrder` (un dossier fusionné rassemble les flux de tous ses
@@ -1974,6 +1981,32 @@ articles et favoris du compte compris).
   à la main dans un nouvel écran : l'ordre et les repères divergeraient. Le défilement et la
   hauteur maximale restent à l'appelant (`heightIn(max = …)` **avant** `verticalScroll`, sinon la
   limite porte sur le contenu et le panneau déborde sans défiler).
+
+### Écrans secondaires et journal
+
+- **Journal de synchronisation** (`data/SyncLog.kt`, onglet **« Synchronisation »** de la page
+  Journal — `ui/JournalScreen.kt`, `SyncJournalTab`) : les **48
+  dernières heures** en DataStore (`Prefs.SYNC_LOG`, jamais exporté), **300 lignes** au plus, plus
+  récentes d'abord. Quatre natures (`SyncLogKind`) : `ok` (passe réussie), `err` (compte ou flux
+  local en échec, avec la cause de `syncFailureCause`), `img` (image non récupérée, article,
+  cause et **adresse** — copiée d'un geste dans l'écran) et `queue` (ligne de la file refusée
+  **définitivement**, cause comprise). Écriture sous `syncLogMutex` et **jamais bloquante**
+  (`runCatching`) : un journal ne fait pas échouer une passe.
+  Hooks : fin de `syncPipeline` et d'`initialSync` (réussite globale ou une ligne par compte),
+  fin de la passe images (`ImagePass`, 50 images au plus par passe), `postpone` de `pushPage`
+  pour les refus permanents, et `LocalProvider.onError` (même motif que `onFeed`, suspend)
+  pour les flux locaux.
+  `appendSyncLog`, `encodeSyncLog`/`decodeSyncLog` et `feedSyncState` sont **purs** (testés dans
+  `SyncLogTest`) ; l'onglet groupe par jour (« Aujourd'hui », « Hier », puis `dd/MM/yyyy`) et porte
+  un **champ de recherche** (nature, compte, message, adresse, terme surligné), un
+  `SelectableArea` (même barre de sélection que l'article) et son **ascenseur** au gabarit commun.
+  **La page Journal** (`ChangelogScreen(vm)`, route `changelog`, titre « Journal », ouverte par le
+  numéro de version) a deux onglets : « Modifications » (l'ancien journal des changements,
+  `ChangelogTab`) et « Synchronisation ». Il n'y a **plus** de route `journal` ni d'entrée dans le
+  tiroir : ne pas les réintroduire, l'onglet est le seul accès.
+  Le menu `⋮` d'un flux porte « État de la synchronisation » : dernière réussite (globale) et
+  dernière erreur **qui le vise** — par identifiant de flux, ou par le libellé de son compte
+  quand l'échec porte sur la passe — avec son type et sa cause.
 - Écran Doublons : la requête couvre **tous** les non lus (`dao.unreadDuplicates`, **sans**
   `LIMIT`) et le regroupement se fait en Kotlin (`groupDuplicates`, testé). Un `LIMIT 200` trié par
   date rendait invisibles les doublons anciens — l'écran annonçait alors « aucun doublon » alors
@@ -1984,36 +2017,176 @@ articles et favoris du compte compris).
   voyait pas pourquoi un sujet était là, le mot n'apparaissant parfois qu'au bout du paragraphe.
   Le surlignage prend `primaryContainer`, qui suit le thème et le fond choisi.
 
-## Commit automatique
+### Réglages et préférences
 
-`.opencode/plugins/autocommit.js` (API des plugins OpenCode 2.x) sait commit + push tout seul
-(`git add -A`, message `Auto-commit <date>`) à chaque `session.idle`, mais il est **désactivé**
-(`ENABLED = false` en tête du fichier ; le réactiver demande un redémarrage d'OpenCode). Un commit
-manuel avec un vrai message reste la règle quand l'utilisateur le demande.
+- Réglage ajouté, modifié ou supprimé = cycle complet obligatoire : clé dans `Prefs`, état +
+  `reloadFromPrefs`/`save()` dans l'écran Réglages, entrée dans `Prefs.ENTRIES` (sinon absent de
+  l'export/import — test `entrees de preferences` à étendre), valeur par défaut cohérente partout
+  où elle est lue.
+- Les sections sont posées par `SettingsSection(titre)` (`ExtraScreens.kt`, filet + titre coloré) —
+  un nouveau réglage rejoint la section de son usage.
+- **Chaque réglage est encadré** (`SettingBox`, fin liseré `outlineVariant`) avec son libellé, son
+  option et son explication : la page est une longue suite de lignes, sans bordure un interrupteur
+  se lisait avec le paragraphe voisin. Une note qui vaut pour toute la section (volume et
+  fréquence) reste **hors** encadré, juste sous le titre de section.
+- La page est en deux blocs cohérents : **Listes d'articles** (vue, bouton de raccourci,
+  glissements de ligne, favicon lu/non-lu) et **Dans un article** (ouverture, Readability,
+  double-tap, balayages, icônes d'action, vidéos). Un réglage qui agit sur l'écran article va dans
+  le second.
+- Les listes d'action (bouton de raccourci, glissements, double-tap, balayages) proposent
+  **Recherche** : l'action ouvre l'écran Recherche sur le flux de l'article. « Icônes d'action »
+  l'ajoute par défaut en tête (`ARTICLE_ACTIONS_DEFAULT`), et `migrateArticleActions` la donne aux
+  configurations restées à l'ancien défaut.
+- **Balayages haut et bas dans un article** (`Prefs.ARTICLE_SWIPE_UP` / `ARTICLE_SWIPE_DOWN`,
+  `detectArticleVerticalSwipe`) : le geste n'est pris **qu'au bord** de l'article — vers le haut
+  une fois le bas atteint (défaut : article plus ancien), vers le bas une fois le haut atteint
+  (défaut : article plus récent) ; ailleurs il fait défiler, et un doigt sur un lecteur lui
+  appartient (même exception que l'horizontale). Le détecteur est posé **après** `verticalScroll`
+  dans la chaîne de modificateurs : dans le passage montant, il voit l'évènement avant le
+  défilement et peut lui prendre la course au bord. Le contenu **suit le doigt** pendant le geste
+  (`offsetY` → `graphicsLayer`, comme `offsetX` pour l'horizontale), et seulement quand le
+  relâchement fera quelque chose (voisin dans ce sens, ou action configurée) : on voit le geste
+  aboutir avant de lâcher. Le seuil est `SWIPE_Y_PX` (300 px, dans les deux sens) contre
+  `SWIPE_PX` (120 px) pour l'horizontale.
+  **Un geste = un seul axe** : le balayage horizontal est posé lui aussi **après**
+  `verticalScroll` (il voit l'évènement avant le défilement et le consomme dès qu'il démarre,
+  donc la page ne monte/descend plus pendant un balayage) ; les deux détecteurs se bloquent
+  mutuellement (`blocked = { swipingY }` / `{ dragging }`) et le vertical abandonne si la course
+  horizontale domine. Un geste diagonal ne déclenche donc jamais les deux. L'**icône** de ce qui va se déclencher s'affiche
+  pendant le geste, dans les quatre sens — flèche du sens quand c'est la navigation, icône de
+  l'action sinon (`gestureActionIcon`) —, en `onSurface` (noir en thème clair) tant que la course
+  n'atteint pas le seuil, en `primary` dès que le relâchement agira (`swipeTint`). Sans voisin
+  dans ce sens, le geste s'annonce comme un **retour à la liste** (l'icône de liste du tiroir,
+  `AutoMirrored.List`, libellé « retour à la liste ») et le contenu suit le doigt de la même
+  façon : au relâchement, un message dit qu'il
+  n'y a pas d'article de plus et l'on **revient à la liste**, comme pour le balayage horizontal.
+  Comme les balayages
+  gauche/droite, chaque sens interdit la navigation inverse de l'autre (« newer » n'est pas
+  proposé en haut, « older » pas en bas).
 
-## Publication d'une release
+## Étendre
 
-**Chaque push qui livre du code s'accompagne d'une release GitHub** (`v<versionName>`) :
-`assembleRelease` (R8), puis `gh release create v1.30
-app/build/outputs/apk/release/PressIA-1.30-release-<date>.apk --title "PressIA 1.30"
---notes-file <notes>` avec un résumé en français des changements de la version. L'APK est signé
-avec la clé debug du projet : le dire dans les notes. Vérifier avant `git push` que
-`version.properties` est bien celui des sources poussées (un `assembleRelease` le réécrit sans
-changer le numéro). Un push de documentation seule (tests, README, ce fichier) ne change pas de
-version : pas de release à créer.
+### Ajouter un agrégateur (fournisseur cloud)
 
-## Licence
+Un agrégateur se branche par son **service** (`"feedly"`, `"inoreader"`), jamais par son nom : une
+clé de compte vaut `"<service>#<empreinte du jeton>"` et `providerBase` la ramène au service.
+Liste complète des points à toucher — aucun n'est facultatif si le compte doit se comporter comme
+les autres (chaque point a coûté un bug quand il manquait).
 
-- Le dépôt est distribué sous **GNU AGPL-3.0 « seulement »** (`AGPL-3.0-only`), avec une licence
-  commerciale sur demande (voir `LICENSING.md`). `LICENSE` est le texte officiel : ne jamais le
-  modifier.
-- Tout nouveau fichier source porte ses deux en-têtes SPDX en première ligne, avec la syntaxe du
-  langage : `SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>` puis
-  `SPDX-License-Identifier: AGPL-3.0-only`. Un XML les place juste après `<?xml … ?>`, un HTML
-  après `<!doctype html>`, un script après son éventuel shebang ; JSON, lockfiles, binaires et
-  fichiers générés n'en reçoivent pas. Les autres langages suivent leur syntaxe (`#`, `/* */`, `-- `).
-- Une dépendance ajoutée doit rester compatible (Apache-2.0, MIT, BSD) : une licence copyleft
-  incompatible (GPL-2.0-only, CC BY-NC…) rendrait la double licence impossible.
-- Une contribution extérieure exige la signature DCO (`git commit -s`, voir `CONTRIBUTING.md`) :
-  elle rend le code relicenciable sous l'une ou l'autre des deux licences.
-- Le code d'un tiers (fork, extrait, bibliothèque) n'est jamais relicencié.
+1. **API** (`data/remote/CloudApis.kt`) : les interfaces Retrofit du service et leurs modèles
+   `@Serializable` (`ignoreUnknownKeys = true`), plus un `companion.create()` si le service exige
+   des en-têtes propres (l'« authentification applicative » d'Inoreader). Une réponse en **texte**
+   (`OK`, jeton CSRF) se type `Unit` ou `ResponseBody`, **jamais** `String` : le convertisseur
+   JSON lève une `JsonDecodingException` et la ligne de file reste bloquée alors que le serveur a
+   agi (vécu sur `edit-tag`).
+2. **Fournisseur** (`data/remote/Providers.kt`) : une classe `FeedProvider`. Obligatoire : `id`,
+   `categories`, `subscriptions`, `stream`, `markRead`, `markUnread`, `markAllRead`. Tout le reste
+   a un défaut qu'il faut lever **délibérément** :
+   - `markAllReadGlobal` + `bulkMarkAllRead = true` : sans eux, « tout marquer lu » retombe à
+     l'unité ; un marquage de masse **accepté sans effet** (HTTP 200) rouvre tout à la synchro
+     suivante (Feedly `type:"feeds"`, Inoreader `mark-all-as-read` qui avance `firstitemmsec`) ;
+   - `markSaved` / `markUnsaved` + `readLater` / `readLaterIds` : sinon l'étoile reste locale ;
+  - `addSubscription` / `removeSubscription` : sinon « Ajouter un flux » et « Se désabonner »
+    restent locaux — le flux revient à la synchro suivante, ou n'existe que sur l'appareil ;
+  - `reorderCategories` : Feedly garde l'ordre des dossiers dans une préférence de compte ; sans
+    cette méthode, l'ordre reste local et son application web garde le sien ;
+   - `unreadIds`, `unreadTotal`, `unreadCountsByFeed` : réconciliation distante, rattrapage des
+     flux en retard, détection de changement ;
+   - `profile` + `userId` : libellé du compte et **anti-doublon** à la reconnexion (sans
+     `userId`, chaque reconnexion crée un second compte) ;
+   - `verifyWebSession` si la session se capture dans une WebView (cookie) ;
+   - `search` : facultatif et **inutile** — la recherche de l'app est locale, par choix.
+   Préférer l'énumération d'identifiants + un tag par lots (`i` répétable chez Inoreader) au
+   marqueur de masse du site : c'est ce qui rend « Annuler » réel.
+3. **Enregistrement** : `providerFor(service)` (`PressRepository`) pour l'instance et
+   `serviceLabel(service)` (`Accounts.kt`) pour le libellé — sans ça, « Compte » partout.
+4. **Règles pures du service** (`data/remote/FeedProvider.kt`, testées en JVM) : `autoReadAgeMs`
+   si le service marque lu de lui-même (Feedly, 31 j — consulté par `cutoffFor` à la synchro) et
+   `providerUsesSaved` si son étoile est son « à lire plus tard » — consulté par `setStarred` et
+   `starState`. Tester les deux.
+5. **Connexion** : un écran (page officielle intégrée, comme `FeedlySignInScreen` /
+   `InoreaderSignInScreen`), sa route dans `MainActivity` (et dans `UTILITY_ROUTES`, sinon le
+   retour remonte tout l'empilement), une entrée dans `LoginScreen`, `expiredReconnectRoute`
+   (`SessionExpired.kt`) pour le raccourci « Reconnecter », et
+   `PressVM.connectAccount(service, token, name, refreshToken)` →
+   `PressRepository.addAccount` (profil, `userId`, fusion du compte existant).
+   - **OAuth** : `OAuth.fooAuthUrl` / `fooToken` / `fooRefresh` (`data/remote/OAuth.kt`), retour
+     `pressia://oauth` (`MainActivity` + manifeste), `CloudAccount.refreshToken` pour la durée, et
+     le champ `renewToken` du fournisseur câblé par le dépôt (bloc `init` de `PressRepository`,
+     `renewInoreaderToken` sert de modèle : il garde l'identité du compte, donc dossiers et
+     articles). Le service visé par le retour est validé par `OAuth.oauthService` (pur, testé) :
+     seuls `feedly` et `inoreader` sont acceptés, un chemin forgé par une autre application est
+     refusé avant tout échange de code.
+6. **Clés du service** : `Prefs` (`INOREADER_APP_ID`…), `Prefs.ENTRIES` (export/import) et
+   `SECRET_PREFS` (`Backup.kt`) pour tout ce qui est secret ; étendre le test « entrées de
+   préférences ». Si l'API les exige à chaque appel, les publier dans un objet lu par
+   l'intercepteur Retrofit (`InoreaderAppAuth` + `PressRepository.refreshInoreaderAppAuth`) plutôt
+   que de relire DataStore à chaque requête.
+7. **Réglages propres au service** : clé dans `Prefs`, état + `save()` dans l'écran Réglages,
+   entrée dans `ENTRIES`, valeur par défaut lue au même endroit partout (`cutoffFor` pour
+   « Garder non lu au-delà des 31 jours »).
+8. **Favoris** : si le service a un tableau « à lire plus tard », sa provenance est écrite sur
+   l'article (`ArticleEntity.laterProvider`) à l'étoile (`setStarred`) et à l'import
+   (`syncReadLater`), avec un jeu `favScopeArg` + un libellé `favSetLabel` + une ligne dans
+   `FavorisScreen` conditionnée par `PressVM.hasAccount(service)`. Attention : un tableau
+   inchangé ne rejoue **pas** l'import (empreinte `savedHash`) — d'où le suffixe de service dans
+   cette empreinte, qui force la réimportation une fois et pose la provenance sur les lignes
+   existantes.
+9. **Textes** : `ABOUT_TOPICS` (« Comptes », « Favoris et Read later », « Ce qui reste non lu »…)
+   et `Changelog.kt`. Les règles annoncées doivent être **vérifiées en direct** : le site et l'API
+   ne se racontent pas pareil (`saved` renvoie le flux principal, `starred` est le « Read later »).
+10. **Vérification** : connexion réelle, synchro (dossiers, abonnements, articles, miniatures),
+    lu/non-lu poussé, réconciliation, marquage de masse **et son annulation**, tableau « à lire
+    plus tard » dans les deux sens, déconnexion (aucune trace restante), et session expirée
+    (bandeau + « Reconnecter »). Les tests unitaires ne couvrent que le pur, les instrumentés la
+    navigation et les gestes : le reste se voit à l'écran.
+
+#### FreshRSS (exemple complet)
+
+FreshRSS est **auto-hébergé** et expose l'**API Google Reader** sous
+`<serveur>/api/greader.php/` : mêmes endpoints qu'Inoreader, d'où un fournisseur qui **hérite**
+d'`InoreaderProvider` (`FreshRssProvider`, `data/remote/Providers.kt`) et ne remplace que trois
+choses :
+
+- **le serveur**, que porte le jeton du compte — `freshrss|<serveur>|<auth>`
+  (`data/remote/FreshRss.kt`, pur et testé : `freshRssBaseUrl`, `freshRssToken`, `freshrssAuth`) —
+  plutôt qu'une colonne de plus dans le registre des comptes ; un service Retrofit par serveur, en
+  cache (`InoreaderService.create(base, appAuth = false)` : pas d'`AppId`/`AppKey` hors Inoreader) ;
+- **l'authentification** : identifiant + mot de passe → `accounts/ClientLogin` rend `Auth=…`,
+  envoyé en `Authorization: GoogleLogin auth=…`. La connexion n'est retenue qu'après un vrai appel
+  `user-info`. C'est le seul agrégateur qui **saisit le mot de passe** : la page de connexion
+  intégrée n'existe pas, et le formulaire vit dans `LoginScreen` (adresse, identifiant, mot de
+  passe → `PressVM.connectFreshRss`). Le mot de passe n'est pas conservé, seul le jeton. Le schéma
+  est ajouté quand il manque (`https://` par défaut) : **un serveur en HTTP simple doit être saisi
+  avec `http://`**, sinon la poignée de main TLS échoue et la connexion est refusée ;
+- **le chemin du flux** : FreshRSS découpe le chemin sur les barres, l'identifiant d'un flux doit
+  donc y arriver **encodé** (`feed%2Fhttp%3A%2F%2F…`), ce que fait `streamPath` (Inoreader, lui,
+  accepte la forme brute — vérifié en direct, ne pas changer ce comportement).
+
+L'étoile PressIA est l'étiquette `starred` de FreshRSS, sa liste de **favoris** :
+`providerUsesSaved("freshrss")` est vrai, l'import du tableau pose `laterProvider = "freshrss"`, et
+l'écran Favoris a son propre jeu (`later_fr`, « Favoris - FreshRSS » — libellé propre, le site ne
+parle pas de « Read later »). Rien d'autre n'est propre au service : dossiers, abonnements,
+articles, lu/non-lu (marquage de masse réversible par `edit-tag`, jeton CSRF compris), compteurs,
+profil, `userId` et réconciliation viennent d'Inoreader. La session expirée renvoie vers Comptes
+(`expiredReconnectRoute`, cas par défaut), seul écran qui sait ressaisir le mot de passe.
+
+Vérifié sur un faux serveur Google Reader (`10.0.2.2:8898`, script jetable) : connexion, dossiers
+et abonnements, articles, lu poussé, étoile dans les deux sens, marquage de masse, session expirée
+(401 → mention sur le compte, levée dès un appel réussi), déconnexion sans trace (abonnements,
+articles et favoris du compte compris).
+
+## Limites assumées
+
+Les compromis connus portent un commentaire `shortcut:` dans le code (liste à jour :
+`grep -rn "shortcut:" app/src/main`) :
+
+| Où | Limite |
+|---|---|
+| `PressIAApp.kt` | menu de sélection du texte par un drapeau expérimental de Compose |
+| `PressRepository.kt` | une image du corps partagée est purgée puis retéléchargée |
+| `AutoBackup.kt` | la copie n'est pas réécrite juste après une restauration |
+| `ArticleSpeech.kt` | le TTS système n'offre ni pause ni progression |
+| `Components.kt` | la miniature d'une URL est figée après la synchro |
+| `XTimeline.kt` | une seule page de publications est lue |
+| `Avif.kt` | pas d'AVIF de plus de 4 000 px de large sur l'émulateur |
