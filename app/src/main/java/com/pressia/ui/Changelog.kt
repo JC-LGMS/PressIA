@@ -65,6 +65,20 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.54",
+        listOf(
+            ChangelogItem(
+                "2026-12-11",
+                "Journal : encodage de l'entrée 1.50 corrigé",
+                "Les accents de l'entrée 1.50 du journal (import de sauvegarde, images, œil, " +
+                    "règles, ascenseur) étaient remplacés par le caractère de remplacement " +
+                    "U+FFFD depuis son ajout : « fusionn? » au lieu de « fusionné ». Le texte " +
+                    "est réécrit avec ses accents, et « œil » est rétabli.",
+                time = "00:11"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.53",
         listOf(
             ChangelogItem(
@@ -137,31 +151,31 @@ fun changelog(): List<ChangelogEntry> = listOf(
         listOf(
             ChangelogItem(
                 "2026-12-10",
-                "Import de sauvegarde : comptes fusionn�s, flux sans propri�taire �cart�s",
-                "Corrections de l'audit du d�p�t.\n\n" +
+                "Import de sauvegarde : comptes fusionnés, flux sans propriétaire écartés",
+                "Corrections de l'audit du dépôt.\n\n" +
                     "- Import d'une sauvegarde avec jetons : le registre des comptes est " +
-                    "**fusionn�** avec celui de l'appareil au lieu d'�tre remplac�. Un compte " +
-                    "connect� depuis la sauvegarde n'est plus effac� (ses flux restaient sans " +
-                    "propri�taire : plus jamais synchronis�s, et impossibles � " +
-                    "� d�connecter �). Un flux de compte n'est import� que si son compte existe " +
+                    "**fusionné** avec celui de l'appareil au lieu d'être remplacé. Un compte " +
+                    "connecté depuis la sauvegarde n'est plus effacé (ses flux restaient sans " +
+                    "propriétaire : plus jamais synchronisés, et impossibles à " +
+                    "« déconnecter »). Un flux de compte n'est importé que si son compte existe " +
                     "sur l'appareil ; son identifiant de compte suit celui de l'appareil quand " +
-                    "le jeton a chang� (m�me utilisateur). Tests ajout�s.\n" +
-                    "- Passe images : le relev� des vignettes dont le fichier a disparu du disque " +
-                    "n'a plus lieu � chaque synchronisation (deux `exists()` par URL sur toute " +
-                    "la biblioth�que) mais une fois par lancement, ou apr�s un vidage de cache.\n" +
-                    "- Oil � non-lus seuls � : la pr�f�rence est �crite en une seule mise � jour " +
-                    "DataStore ; deux bascules rapproch�es sur deux flux ne perdent plus le " +
+                    "le jeton a changé (même utilisateur). Tests ajoutés.\n" +
+                    "- Passe images : le relevé des vignettes dont le fichier a disparu du disque " +
+                    "n'a plus lieu à chaque synchronisation (deux `exists()` par URL sur toute " +
+                    "la bibliothèque) mais une fois par lancement, ou après un vidage de cache.\n" +
+                    "- Œil « non-lus seuls » : la préférence est écrite en une seule mise à jour " +
+                    "DataStore ; deux bascules rapprochées sur deux flux ne perdent plus le " +
                     "choix de l'un.\n" +
-                    "- R�gles : l'effacement des surbrillances est sous le verrou des articles, " +
-                    "comme leur pose (enregistrer une r�gle pendant une synchronisation pouvait " +
-                    "reposer une marque effac�e). La passe est couverte par un test sur une " +
+                    "- Règles : l'effacement des surbrillances est sous le verrou des articles, " +
+                    "comme leur pose (enregistrer une règle pendant une synchronisation pouvait " +
+                    "reposer une marque effacée). La passe est couverte par un test sur une " +
                     "vraie base.\n" +
-                    "- Ascenseur : une seule impl�mentation (article, listes, journal) ; celui du " +
-                    "journal, rest� sur l'ancien calcul en nombre d'�l�ments, compte d�sormais " +
+                    "- Ascenseur : une seule implémentation (article, listes, journal) ; celui du " +
+                    "journal, resté sur l'ancien calcul en nombre d'éléments, compte désormais " +
                     "les pixels comme les autres.\n" +
-                    "- Lecture vocale : cinq accesseurs jamais appel�s retir�s. Ouverture d'un " +
-                    "article : une seule requ�te pour le nom du flux (deux avant). � Vider le " +
-                    "cache � ne vide plus le cache d'images deux fois.",
+                    "- Lecture vocale : cinq accesseurs jamais appelés retirés. Ouverture d'un " +
+                    "article : une seule requête pour le nom du flux (deux avant). « Vider le " +
+                    "cache » ne vide plus le cache d'images deux fois.",
                 time = "00:36"
             ),
             ChangelogItem(
