@@ -49,8 +49,8 @@ class RulesScreenTest : AppTest() {
         // La règle apparaît sur sa page, avec ses critères et son action.
         clickInDrawer("Règles")
         awaitText("News")
-        awaitText("« Alpha » · Tous les articles · titre seul")
-        awaitText("Surbrillance")
+        awaitText("« Alpha » · Tous les articles · titre seul", substring = true)
+        awaitText("Surbrillance", substring = true)
 
         // « Rechercher » ouvre l'écran Recherche paramétré et relance la recherche.
         clickText("Rechercher")

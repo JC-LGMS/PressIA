@@ -86,6 +86,19 @@ abstract class AppTest {
             p.set(Prefs.UNREAD_ONLY_BY_FEED, "")
             // Règles de recherche : elles survivent à la base et s'appliqueraient au test suivant.
             p.set(Prefs.RULES, "")
+            // Files de restauration (favoris et lus d'une sauvegarde) : un test de sauvegarde les
+            // laisse remplies avec des identifiants (« a1 ») qui existent aussi dans les jeux de
+            // test suivants - « Alpha news » se retrouvait marqué lu par une restauration d'un
+            // autre test, et disparaissait de la liste des non-lus.
+            p.set(Prefs.RESTORED_STARRED, "")
+            p.set(Prefs.RESTORED_READ, "")
+            // Registre des comptes et son miroir : un faux compte laissé par un test de
+            // sauvegarde faisait tenter une synchronisation réseau à **tous** les tests
+            // suivants, avec des lenteurs qui faisaient expirer leurs attentes.
+            p.set(Prefs.ACCOUNTS, "")
+            p.set(Prefs.PROVIDER, "local")
+            p.set(Prefs.TOKEN, "")
+            p.set(Prefs.EXPIRED_ACCOUNTS, "")
         }
     }
 

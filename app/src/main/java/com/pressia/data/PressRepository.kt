@@ -1826,8 +1826,10 @@ class PressRepository(
     suspend fun applyRules(): List<RuleNotice> = withContext(Dispatchers.IO) {
         val all = storedRules()
         // Effacé même sans règle : supprimer la dernière règle doit retirer ses surbrillances
-        // (la requête ne touche que les lignes marquées).
-        dao.clearHighlighted()
+        // (la requête ne touche que les lignes marquées). Sous le verrou des articles, comme
+        // leur pose : sans lui, un enregistrement de règle pendant une synchronisation pouvait
+        // reposer une marque effacée.
+        articlesMutex.withLock { dao.clearHighlighted() }
         if (all.isEmpty()) return@withContext emptyList()
         val active = all.filter { it.active }
         val now = System.currentTimeMillis()
@@ -2301,6 +2303,9 @@ class PressRepository(
     @Volatile var imagesInterrupted: Boolean = false
         private set
 
+    /** Relevé des vignettes manquantes déjà fait : il coûte une vérification disque par URL. */
+    @Volatile private var thumbsAudited = false
+
     /**
      * Mémorise un 429 (avec son `Retry-After`) sans avaler l'erreur : les échecs par compte
      * restent contenus, mais le message final dira que la synchro n'a pas pu avoir lieu.
@@ -2702,9 +2707,12 @@ class PressRepository(
         val rows = dao.articlesPendingImages()
         // Miniatures annoncées comme téléchargées dont le fichier a disparu (purge, cache vidé
         // à la main, synchronisation interrompue) : le drapeau seul ne suffit pas, sans ce
-        // contrôle la vignette ne revenait jamais. Relevées même sans article en attente,
-        // sinon la réparation attendait qu'un nouvel article arrive.
-        val lostThumbs = dao.cachedThumbUrls().filter { ThumbStore.cachedFile(ctx, it.imageUrl) == null }
+        // contrôle la vignette ne revenait jamais. Une fois par lancement : sur une grosse
+        // bibliothèque, ce relevé complet coûtait plus que tout le reste de la passe.
+        val lostThumbs = if (thumbsAudited) emptyList() else {
+            thumbsAudited = true
+            dao.cachedThumbUrls().filter { ThumbStore.cachedFile(ctx, it.imageUrl) == null }
+        }
         val lostThumbUrls = lostThumbs.map { it.imageUrl }
         if (rows.isEmpty() && lostThumbs.isEmpty()) return@withContext 0
         // URLs attendues, article par article (miniature déclarée puis corps) : relevées une
@@ -4100,6 +4108,12 @@ class PressRepository(
         //
         // Cela couvre aussi les articles des flux qu'on ne suit plus (le tableau en garde par
         // nature) : plus besoin de la seconde passe `clearLaterOrphans`, qui ne visait qu'eux.
+        //
+        // L'empreinte est vidée **avant** l'effacement : une coupure du processus entre les deux
+        // laissait les marques perdues et l'empreinte inchangée, donc jamais réimportées — la
+        // liste « Read later » restait vide. Vide, elle force la replongée suivante ; elle est
+        // reposée à la fin de l'import.
+        group.forEach { storeReadLaterHash(it.id, "") }
         dao.clearLaterOfService(provider.id)
         var added = 0
         for (account in group) {
@@ -4610,8 +4624,7 @@ class PressRepository(
         }
         return out
     }
-    /** Nom + icône d'origine d'un flux (affichés sous le titre article). */
-    suspend fun feedTitle(feedId: String): String? = dao.feedTitle(feedId)
+    /** Abonnement d'un flux : son titre sert de nom (affiché sous le titre article). */
     suspend fun subscription(feedId: String): SubscriptionEntity? = dao.subscription(feedId)
 
     /**
@@ -4669,6 +4682,8 @@ class PressRepository(
         // d'une nouvelle tentative (voir `faviconsDue`).
         prefs.set(Prefs.FAVICONS_AT, 0L)
         prefs.set(Prefs.FAVICONS_FEEDS, "")
+        // La prochaine passe images relèvera de nouveau les fichiers manquants.
+        thumbsAudited = false
     }
 
     /**

@@ -38,6 +38,9 @@ private const val FEEDLY_PAGE_MAX = 250
  */
 private const val LATER_MAX_PAGES = 200
 
+/** Première `<img>` d'un HTML d'entrée : motif compilé une fois (il l'était par article). */
+private val ENTRY_IMG_SRC = Regex("<img[^>]+src=[\"']([^\"']+)")
+
 /**
  * Plancher de `newerThan` chez Feedly : la doc interdit une borne plus vieille que 31 jours
  * (« cannot be older than 31 days ago »). La fenêtre d'historique peut être réglée au-delà
@@ -480,7 +483,7 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
     private fun FeedlyEntry.toEntity(): ArticleEntity {
         val link = alternate.firstOrNull()?.href ?: origin?.htmlUrl.orEmpty()
         val html = content?.content ?: summary?.content
-        val img = visual?.url ?: Regex("<img[^>]+src=[\"']([^\"']+)").find(html.orEmpty())?.groupValues?.getOrNull(1)
+        val img = visual?.url ?: ENTRY_IMG_SRC.find(html.orEmpty())?.groupValues?.getOrNull(1)
         val t = cleanTitle(title).ifBlank { "(sans titre)" }
         return ArticleEntity(id = id, feedId = origin?.streamId.orEmpty(), title = t,
             author = author, url = link, summary = summary?.content, content = html, imageUrl = img,
@@ -904,7 +907,7 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
     private fun InoreaderItem.toEntity(): ArticleEntity {
         val link = (canonical + alternate).firstOrNull()?.href.orEmpty()
         val html = content?.content ?: summary?.content
-        val img = Regex("<img[^>]+src=[\"']([^\"']+)").find(html.orEmpty())?.groupValues?.getOrNull(1)
+        val img = ENTRY_IMG_SRC.find(html.orEmpty())?.groupValues?.getOrNull(1)
         val tt = cleanTitle(title).ifBlank { "(sans titre)" }
         return ArticleEntity(id = id, feedId = origin?.streamId.orEmpty(), title = tt,
             author = author, url = link, summary = summary?.content, content = html, imageUrl = img,

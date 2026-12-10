@@ -127,6 +127,11 @@ object LocalRssFetcher {
      */
     private const val MAX_FEED_BYTES = 5 * 1024 * 1024
 
+    /** Motifs compilés une fois : ils servaient par entrée (un flux de 500 articles = 500 compilations). */
+    private val IMG_SRC = Regex("<img[^>]+src=[\"']([^\"']+)")
+    private val IMG_EXT = Regex("\\.(jpe?g|png|gif|webp|bmp|avif)(\\?|$)", RegexOption.IGNORE_CASE)
+    private val XML_ENCODING = Regex("""encoding\s*=\s*["']([A-Za-z0-9._-]+)["']""")
+
     /**
      * [retryX404] : deux nouvelles tentatives sur un compte X qui répond 404. Réservé à l'ajout
      * d'un flux — le relais y répond parfois à tort ; les passes suivantes gardent une tentative
@@ -326,7 +331,7 @@ object LocalRssFetcher {
         }
         headerCharset?.let { return String(bytes, it) }
         val head = String(bytes, 0, minOf(bytes.size, 256), Charsets.ISO_8859_1)
-        Regex("""encoding\s*=\s*["']([A-Za-z0-9._-]+)["']""")
+        XML_ENCODING
             .find(head)?.groupValues?.getOrNull(1)?.let { name ->
                 runCatching { java.nio.charset.Charset.forName(name) }.getOrNull()
                     ?.let { return String(bytes, it) }
@@ -335,26 +340,40 @@ object LocalRssFetcher {
     }
 
     fun parseFeed(xml: String, feedId: String): ParsedFeed {
-        val articles = parse(xml, feedId)
-        val title = try {
-            val doc = Jsoup.parse(xml, "", Parser.xmlParser())
-            val root = doc.allElements.firstOrNull {
-                it.tagName().equals("feed", ignoreCase = true) || it.tagName().equals("rss", ignoreCase = true)
-            }
-            val holder = root?.children()?.firstOrNull { it.tagName().equals("channel", ignoreCase = true) } ?: root
-            holder?.children()
-                ?.firstOrNull { it.tagName().equals("title", ignoreCase = true) }
-                ?.text()?.trim()?.takeIf { it.isNotBlank() }
-        } catch (_: Exception) { null }
-        return ParsedFeed(articles, title?.let { cleanTitle(it) })
+        val doc = try { Jsoup.parse(xml, "", Parser.xmlParser()) } catch (_: Exception) { null }
+            ?: return ParsedFeed(emptyList(), null)
+        // Un seul document pour les articles et le titre : les analyser deux fois coûtait le
+        // double du travail sur un gros flux (des mégaoctets de XML à chaque synchronisation).
+        return ParsedFeed(parse(doc, feedId), feedTitle(doc))
     }
 
-    fun parse(xml: String, feedId: String): List<ArticleEntity> {
+    /** Articles d'un flux, sans le titre : décode et analyse le document une fois. */
+    fun parse(xml: String, feedId: String): List<ArticleEntity> =
+        try { parse(Jsoup.parse(xml, "", Parser.xmlParser()), feedId) } catch (_: Exception) { emptyList() }
+
+    /**
+     * Titre de la racine (`<feed>` en Atom, `<channel>` en RSS) — pas celui d'une entrée : c'est
+     * le nom de la chaîne (YouTube) ou du site, ce qui doit être affiché à la place de l'URL.
+     * Nettoyé ; null s'il manque ou si le document est illisible.
+     */
+    private fun feedTitle(doc: org.jsoup.nodes.Document): String? = try {
+        val root = doc.allElements.firstOrNull {
+            it.tagName().equals("feed", ignoreCase = true) || it.tagName().equals("rss", ignoreCase = true)
+        }
+        val holder = root?.children()?.firstOrNull { it.tagName().equals("channel", ignoreCase = true) } ?: root
+        holder?.children()
+            ?.firstOrNull { it.tagName().equals("title", ignoreCase = true) }
+            ?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { cleanTitle(it) }
+    } catch (_: Exception) { null }
+
+    private fun parse(doc: org.jsoup.nodes.Document, feedId: String): List<ArticleEntity> {
         return try {
-            val doc = Jsoup.parse(xml, "", Parser.xmlParser())
             val items = doc.allElements.filter {
                 it.tagName().equals("item", ignoreCase = true) || it.tagName().equals("entry", ignoreCase = true)
             }
+            // Identifiants déjà attribués dans ce document (voir plus bas, collision de hashCode).
+            val used = HashMap<String, String>()
             items.mapNotNull { el ->
                 // Une seule entrée malformée ne doit pas jeter tout le flux : elle est ignorée,
                 // les autres passent.
@@ -418,12 +437,27 @@ object LocalRssFetcher {
                 // Corps : le contenu complet quand il existe, sinon l'extrait du flux.
                 val body = full.ifBlank { desc }
                 val image = img
-                    ?: Regex("<img[^>]+src=[\"']([^\"']+)").find(body)?.groupValues?.getOrNull(1)
-                    ?: Regex("<img[^>]+src=[\"']([^\"']+)").find(el.html())?.groupValues?.getOrNull(1)
+                    ?: IMG_SRC.find(body)?.groupValues?.getOrNull(1)
+                    ?: IMG_SRC.find(el.html())?.groupValues?.getOrNull(1)
                 // Les titres RSS arrivent avec des entités HTML (« &nbsp; », « &amp; », …).
                 val clean = cleanTitle(title).ifBlank { "(sans titre)" }
+                // Identifiant = empreinte du couple (titre, lien). Deux entrées **différentes**
+                // peuvent tomber sur le même `hashCode` (« Aa » / « BB ») : la seconde écrasait la
+                // première à l'enregistrement. On suffixe alors la collision ; une entrée
+                // réellement répétée (même titre, même lien) garde le même identifiant et
+                // s'écrase comme avant.
+                val base = "$feedId:${(title + link).hashCode()}"
+                val key = title + "\u0001" + link
+                val id = if (used[base] == null || used[base] == key) {
+                    used[base] = key
+                    base
+                } else {
+                    var n = 2
+                    while (used["$base#$n"] != null) n++
+                    "$base#$n".also { used[it] = key }
+                }
                 ArticleEntity(
-                    id = "$feedId:${(title + link).hashCode()}",
+                    id = id,
                     feedId = feedId,
                     title = clean,
                     author = author.ifBlank { null },
@@ -446,7 +480,7 @@ object LocalRssFetcher {
     private fun looksLikeImage(type: String, url: String): Boolean {
         if (type.startsWith("image", ignoreCase = true)) return true
         if (type.isNotBlank()) return false
-        return Regex("\\.(jpe?g|png|gif|webp|bmp|avif)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)
+        return IMG_EXT.containsMatchIn(url)
     }
 
     private fun parseDate(s: String): Long? {

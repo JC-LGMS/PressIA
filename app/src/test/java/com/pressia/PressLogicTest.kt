@@ -9,7 +9,6 @@ import com.pressia.data.readCapped
 import com.pressia.data.chunkByHtmlSize
 import com.pressia.data.toSubscriptionList
 import com.pressia.ui.imageExtension
-import com.pressia.ui.scrollBarFraction
 import com.pressia.ui.scrollBarFractionPx
 import com.pressia.ui.scrollBarProgress
 import com.pressia.ui.scopeEntries
@@ -1808,6 +1807,48 @@ class PressLogicTest {
         assertEquals("", com.pressia.data.AccountStore.parse("""[{"provider":"feedly","token":"t1"}]""")[0].userId)
     }
 
+    @Test fun `restauration - le registre des comptes est fusionne, jamais ecrase`() {
+        fun acc(id: String, service: String, userId: String = "") =
+            com.pressia.data.CloudAccount(id, service, "t-$id", "n", userId)
+        // L'appareil suit Feedly (u1) et Inoreader (u2) ; le fichier date d'avant Inoreader et
+        // porte un jeton Feedly plus ancien (autre empreinte) pour le meme utilisateur.
+        val local = listOf(acc("feedly#nouveau", "feedly", "u1"), acc("inoreader#b", "inoreader", "u2"))
+        val file = listOf(acc("feedly#vieux", "feedly", "u1"), acc("freshrss#c", "freshrss", "u3"))
+        val merged = com.pressia.data.mergeAccounts(local, file)
+        // Inoreader n'est pas perdu, Freshrss (absent de l'appareil) est ajoute, et le compte
+        // de l'appareil garde son jeton (le plus recent).
+        assertEquals(3, merged.size)
+        assertEquals("t-feedly#nouveau", merged.first { it.id == "feedly#nouveau" }.token)
+        assertTrue(merged.any { it.id == "inoreader#b" })
+        assertTrue(merged.any { it.id == "freshrss#c" })
+        // Un flux importe du fichier reste chez le compte de l'appareil (meme utilisateur).
+        val remap = com.pressia.data.accountRemap(file, merged)
+        assertEquals("feedly#nouveau", remap["feedly#vieux"])
+        assertEquals("freshrss#c", remap["freshrss#c"])
+    }
+
+    @Test fun `restauration - un flux de compte absent n est pas importe`() {
+        fun sub(id: String, provider: String) =
+            com.pressia.data.local.SubscriptionEntity(id = id, title = "t", provider = provider)
+        val file = listOf(
+            sub("https://site/feed", "local"),
+            sub("feed/https://a", "feedly#vieux"),
+            sub("feed/https://b", "feedly#absent")
+        )
+        val kept = com.pressia.data.importedSubscriptions(
+            file,
+            knownAccounts = setOf("feedly#nouveau"),
+            remap = mapOf("feedly#vieux" to "feedly#nouveau")
+        )
+        // Le flux local et celui du compte connecte restent (avec l'identifiant de l'appareil) ;
+        // celui dont le compte n'existe pas est ecarte : il ne se synchroniserait jamais.
+        assertEquals(listOf("https://site/feed", "feed/https://a"), kept.map { it.id })
+        assertEquals(
+            setOf("local", "feedly#nouveau"),
+            kept.map { it.provider }.toSet()
+        )
+    }
+
     @Test fun `partage autour d une ancre exclut l ancre`() {
         val ids = listOf("n2", "n1", "x", "o1", "o2")
         val (newer, older) = com.pressia.ui.splitAround(ids, "x")
@@ -1902,11 +1943,17 @@ class PressLogicTest {
         )
         assertEquals(setOf("a"), pend.markRead)
         assertTrue(pend.markUnread.isEmpty())
-        // « Tout marquer lu » en attente : aucun passage en lu distant en attendant la pousse.
+        // « Tout marquer lu » en attente : aucun passage en lu distant en attendant la pousse —
+        // et aucune réouverture non plus, le serveur annonçant non lus les articles que ce
+        // marquage couvre (les rouvrir annulerait le geste de l'utilisateur).
         val mall = com.pressia.data.remote.computeReadReconciliation(
             localUnread, remoteUnread, emptySet(), emptySet(), true, true
         )
         assertTrue(mall.markRead.isEmpty())
+        val mallUnread = com.pressia.data.remote.computeReadReconciliation(
+            localUnread, remoteUnread, setOf("b", "c"), emptySet(), true, true
+        )
+        assertTrue(mallUnread.markUnread.isEmpty())
     }
 
     @Test fun `newerThan seulement pour 1 mois`() {
@@ -2673,10 +2720,6 @@ class PressLogicTest {
     }
 
     @Test fun `curseur de defilement - part visible et avancement`() {
-        // Rien à dessiner pour une liste vide ; une liste qui tient à l'écran est pleine.
-        assertEquals(0f, scrollBarFraction(0, 0), 1e-6f)
-        assertEquals(1f, scrollBarFraction(5, 5), 1e-6f)
-        assertEquals(0.5f, scrollBarFraction(10, 5), 1e-6f)
         // En haut : 0 ; en bas (premier visible = dernier départ possible) : 1.
         assertEquals(0f, scrollBarProgress(0, 0, 100, 100, 10), 1e-6f)
         assertEquals(0f, scrollBarProgress(0, 0, 100, 5, 5), 1e-6f)

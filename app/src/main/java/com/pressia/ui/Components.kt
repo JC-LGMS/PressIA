@@ -1011,22 +1011,23 @@ internal val ScrollBarInset = 1.5.dp
  * défilement est lu en phase de dessin, donc un défilement ne recompose pas la page.
  */
 @Composable
-fun ColumnPositionIndicator(state: ScrollState, modifier: Modifier = Modifier) {
+fun ColumnPositionIndicator(
+    state: ScrollState,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    track: Color? = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+) {
     BoxWithConstraints(modifier.width(ScrollBarWidth).padding(vertical = 8.dp)) {
         val viewportPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
         ScrollBar(
             fraction = { viewportPx / (viewportPx + state.maxValue.coerceAtLeast(0)) },
             progress = { if (state.maxValue <= 0) 0f else state.value.toFloat() / state.maxValue },
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.primary,
-            track = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+            color = color,
+            track = track
         )
     }
 }
-
-/** Part visible d'une liste, pour la longueur du curseur (0..1 ; rien à dessiner à 0). */
-internal fun scrollBarFraction(totalItems: Int, visibleItems: Int): Float =
-    if (totalItems <= 0) 0f else (visibleItems.toFloat() / totalItems).coerceIn(0f, 1f)
 
 /**
  * Part visible d'une liste **en pixels** : compter les éléments visibles ne voit pas le dernier
@@ -1051,7 +1052,12 @@ internal fun scrollBarProgress(
 
 /** Curseur de position pour une [LazyColumn] : part visible et avancement du premier élément. */
 @Composable
-fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifier) {
+fun LazyListPositionIndicator(
+    state: LazyListState,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    track: Color? = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+) {
     ScrollBar(
         fraction = {
             state.layoutInfo.let {
@@ -1071,8 +1077,8 @@ fun LazyListPositionIndicator(state: LazyListState, modifier: Modifier = Modifie
             }
         },
         modifier = modifier.width(ScrollBarWidth).padding(vertical = 8.dp),
-        color = MaterialTheme.colorScheme.primary,
-        track = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+        color = color,
+        track = track
     )
 }
 

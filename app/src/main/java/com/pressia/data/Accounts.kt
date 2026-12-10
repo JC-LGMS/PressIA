@@ -179,6 +179,38 @@ fun parseExpired(raw: String?): Set<String> =
     raw.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
 /**
+ * Deux comptes désignent-ils le même utilisateur ? Par identifiant, ou par couple service +
+ * identifiant distant (un jeton neuf change l'empreinte du compte, pas son propriétaire).
+ */
+private fun sameRegistryAccount(a: CloudAccount, b: CloudAccount): Boolean =
+    a.id == b.id ||
+        (a.service == b.service && a.userId.isNotBlank() && a.userId == b.userId)
+
+/**
+ * Fusionne le registre d'une sauvegarde dans celui de l'appareil : les comptes de l'appareil
+ * sont conservés tels quels (leur jeton est le plus récent), ceux du fichier qu'il ne connaît
+ * pas sont ajoutés. Remplacer le registre effaçait un compte connecté **depuis** la sauvegarde :
+ * ses flux restaient en base sans propriétaire, donc plus jamais synchronisés ni déconnectables.
+ * Pure et testée.
+ */
+fun mergeAccounts(local: List<CloudAccount>, file: List<CloudAccount>): List<CloudAccount> {
+    val out = local.toMutableList()
+    file.forEach { f -> if (out.none { sameRegistryAccount(it, f) }) out += f }
+    return out
+}
+
+/**
+ * Identifiant **d'appareil** de chaque compte du fichier : le même utilisateur garde l'identifiant
+ * local (les abonnements importés doivent le désigner). Un compte absent du résultat n'existe pas
+ * sur cet appareil. Pure et testée.
+ */
+fun accountRemap(file: List<CloudAccount>, local: List<CloudAccount>): Map<String, String> {
+    val out = HashMap<String, String>()
+    file.forEach { f -> local.firstOrNull { sameRegistryAccount(it, f) }?.let { out[f.id] = it.id } }
+    return out
+}
+
+/**
  * Lecture / écriture du registre de comptes. Volontairement sans dépendance Android : le format
  * est couvert par les tests unitaires.
  */

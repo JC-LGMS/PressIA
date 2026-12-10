@@ -69,6 +69,18 @@ class XTimelineTest {
         assertEquals("https://pbs.twimg.com/media/b.jpg", second.imageUrl)
     }
 
+    @Test fun `la ponctuation qui suit une url reste dans le texte`() {
+        val json = """{"code":200,"results":[
+          {"type":"status","url":"https://x.com/a/status/1","id":"1",
+           "text":"(voir https://exemple.fr/page).",
+           "author":{"screen_name":"a","name":"A"},"created_timestamp":1}
+        ]}"""
+        val body = xTimeline(json, "f", 5).articles.single().summary.orEmpty()
+        // L'URL est rognée du « ). » mais le texte le garde : il disparaissait avant.
+        assertTrue(body.contains("href=\"https://exemple.fr/page\""))
+        assertTrue(body.contains("</a>)."))
+    }
+
     @Test fun `un compte inconnu ou vide rend une erreur`() {
         val unknown = xTimeline("""{"code":404,"message":"User not found","results":[]}""", "f", 5)
         assertNull(unknown.title)

@@ -59,15 +59,9 @@ class ArticleSpeech(private val ctx: Context) {
     var speed by mutableFloatStateOf(1f)
         private set
 
-    /** Vitesse en pourcentage (100 = 1×), pour la mémoriser dans les préférences. */
-    val speedPercent: Int get() = (speed * 100).roundToInt()
-
     /** Hauteur de la voix (1 = normale). */
     var pitch by mutableFloatStateOf(1f)
         private set
-
-    /** Hauteur en pourcentage (100 = 1), pour la mémoriser dans les préférences. */
-    val pitchPercent: Int get() = (pitch * 100).roundToInt()
 
     // Nom de la voix choisie dans les Réglages ; vide = voix par défaut du moteur.
     private var voiceName = ""
@@ -208,15 +202,6 @@ class ArticleSpeech(private val ctx: Context) {
         stop()
         engine?.shutdown()
         engine = null
-    }
-
-    fun cyclePitch() {
-        pitch = PITCHES[(PITCHES.indexOf(pitch) + 1) % PITCHES.size]
-        engine?.setPitch(pitch)
-        if (speaking) {
-            stopEngine()
-            play()
-        }
     }
 
     private fun ensureEngine() {

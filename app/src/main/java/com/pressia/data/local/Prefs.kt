@@ -376,8 +376,7 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Str("inoreader_app_id", INOREADER_APP_ID), PrefEntry.Str("inoreader_app_key", INOREADER_APP_KEY),
             PrefEntry.Str("feedly_client_id", FEEDLY_CLIENT_ID), PrefEntry.Str("feedly_client_secret", FEEDLY_CLIENT_SECRET),
             PrefEntry.Str("instapaper_user", INSTAPAPER_USER), PrefEntry.Str("instapaper_pass", INSTAPAPER_PASS),
-            PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE),
-            PrefEntry.Str("expired_accounts", EXPIRED_ACCOUNTS)
+            PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE)
         )
     }
 

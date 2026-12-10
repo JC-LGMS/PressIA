@@ -160,6 +160,9 @@ private fun linkify(raw: String): String {
         sb.append(escapeHtml(raw.substring(last, m.range.first)))
         val u = m.value.trimEnd('.', ',', ')', ';')
         sb.append("<a href=\"").append(escapeHtml(u)).append("\">").append(escapeHtml(u)).append("</a>")
+        // Ponctuation rognée de l'URL (« …/a). ») : elle reste dans le texte. Sans cela, elle
+        // disparaissait — la position de reprise sautait tout le motif trouvé.
+        sb.append(escapeHtml(m.value.substring(u.length)))
         last = m.range.last + 1
     }
     sb.append(escapeHtml(raw.substring(last)))

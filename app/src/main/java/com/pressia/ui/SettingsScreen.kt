@@ -184,8 +184,8 @@ fun SettingsScreen(vm: PressVM) {
         if (!vm.refreshingFavicons) refreshCacheInfo()
     }
     suspend fun clearCache() {
+        // `clearCache` du dépôt vide déjà les miniatures, le cache disque de Coil et les extraits.
         vm.repo.clearCache()
-        coil.Coil.imageLoader(ctx).diskCache?.clear()
         refreshCacheInfo()
         vm.refresh()
     }

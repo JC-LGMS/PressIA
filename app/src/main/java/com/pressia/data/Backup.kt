@@ -397,16 +397,32 @@ suspend fun PressRepository.restaurationJson(
     checkBackupFormat(root)
     val hasTokens = root.optBoolean("tokens", false)
     var report = ImportReport()
+    // Registre des comptes porté par le fichier (section « options », seulement avec les jetons).
+    val filePrefs = root.optJSONObject(Sections.PREFS)
+    val fileAccounts = AccountStore.parse(filePrefs?.optString(Prefs.ACCOUNTS.name))
+    // Comptes de l'appareil : relus avant, puis après la fusion qui suit.
+    var accountsNow = AccountStore.parse(prefs.data.first()[Prefs.ACCOUNTS])
 
     if (Sections.PREFS in sections) {
         // La décision (clés de l'appareil, secrets, types inexploitables) est pure et testée ;
         // ici on ne fait plus qu'appliquer.
         // `stats_since` borne les statistiques **de l'appareil** : l'importer sans les
         // statistiques (section non cochée) masquait les lectures locales sans rien remplacer.
-        val values = restorablePrefs(root.optJSONObject(Sections.PREFS), hasTokens)
+        // Le registre des comptes est retiré : il est **fusionné** plus bas, jamais écrasé.
+        val values = restorablePrefs(filePrefs, hasTokens)
             .filterKeys { it != Prefs.STATS_SINCE.name || Sections.STATS in sections }
+            .minus(Prefs.ACCOUNTS.name)
         // Une seule écriture DataStore : `setAll` applique toutes les clés d'un coup.
         report = report.copy(prefs = prefs.setAll(values))
+        if (filePrefs?.has(Prefs.ACCOUNTS.name) == true) {
+            // Un compte connecté depuis la sauvegarde reste connecté (voir [mergeAccounts]) :
+            // l'écraser laissait ses flux sans propriétaire, donc définitivement hors synchro.
+            accountsNow = mergeAccounts(accountsNow, fileAccounts)
+            prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accountsNow))
+            // Miroir historique : le premier compte du registre fusionné, jamais celui du fichier.
+            prefs.set(Prefs.PROVIDER, accountsNow.firstOrNull()?.provider ?: LOCAL_PROVIDER)
+            prefs.set(Prefs.TOKEN, accountsNow.firstOrNull()?.token.orEmpty())
+        }
     }
 
     root.optJSONObject(Sections.ACCOUNTS)?.let { o ->
@@ -415,7 +431,14 @@ suspend fun PressRepository.restaurationJson(
             // seule la synchro gère ces dossiers (voir `backupCategories`).
             val cats = o.optJSONArray("categories")?.toCategoryList().orEmpty()
                 .filter { isLocalProvider(it.provider) }
-            val subs = o.optJSONArray("subscriptions")?.toSubscriptionList().orEmpty()
+            // Un flux de compte n'est importé que si son compte est là (voir
+            // [importedSubscriptions]) : sans registre (fichier sans jetons), il n'aurait aucun
+            // propriétaire et resterait vide pour toujours.
+            val subs = importedSubscriptions(
+                o.optJSONArray("subscriptions")?.toSubscriptionList().orEmpty(),
+                accountsNow.mapTo(HashSet()) { it.id },
+                accountRemap(fileAccounts, accountsNow)
+            )
             // Une seule transaction : les dossiers et les flux restaurés arrivent ensemble (un
             // arrêt entre les deux laissait des flux détachés ou des dossiers vides).
             db.withTransaction {
@@ -436,10 +459,13 @@ suspend fun PressRepository.restaurationJson(
             // restauré : écrire « feedly » ou « local » depuis le fichier laissait le miroir
             // désigner un service absent — l'observateur du modèle, croyant être passé en local,
             // vidait la file montante (voir `PressRepository.purgeQueue`).
-            if (hasTokens) {
+            // Un registre dans le fichier a déjà été fusionné (section « options ») : ses deux
+            // champs historiques ne servent qu'aux sauvegardes d'avant le multi-compte.
+            val legacyMirror = filePrefs?.has(Prefs.ACCOUNTS.name) != true
+            if (hasTokens && legacyMirror) {
                 o.optString("provider").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.PROVIDER, it) }
             }
-            if (hasTokens) o.optString("token").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.TOKEN, it) }
+            if (hasTokens && legacyMirror) o.optString("token").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.TOKEN, it) }
             report = report.copy(accounts = cats.size + subs.size)
         }
     }
@@ -608,6 +634,21 @@ fun backupSubscriptionsFor(
     localFeedsOnly: Boolean = false
 ): List<SubscriptionEntity> =
     backupSubscriptions(if (localFeedsOnly) subs.filter { isLocalProvider(it.provider) } else subs, keptCatIds)
+
+/**
+ * Abonnements d'un fichier qui peuvent être écrits sur cet appareil. Un flux local toujours ;
+ * celui d'un compte **seulement si ce compte est connecté** — sinon il resterait sans
+ * propriétaire : jamais synchronisé, et l'écran Comptes ne peut pas le « déconnecter » puisqu'il
+ * ne connaît pas ce compte. L'identifiant de compte du fichier est remplacé par celui de
+ * l'appareil quand c'est le même utilisateur (voir [accountRemap]). Pure et testée.
+ */
+fun importedSubscriptions(
+    subs: List<SubscriptionEntity>,
+    knownAccounts: Set<String>,
+    remap: Map<String, String> = emptyMap()
+): List<SubscriptionEntity> = subs
+    .map { s -> remap[s.provider]?.let { s.copy(provider = it) } ?: s }
+    .filter { isLocalProvider(it.provider) || it.provider in knownAccounts }
 
 // ----- Conversions JSON -----
 

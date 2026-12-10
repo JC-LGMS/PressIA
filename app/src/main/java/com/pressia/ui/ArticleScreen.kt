@@ -212,10 +212,6 @@ fun ArticleScreen(
     // Le défilement repart du haut à chaque article : sans clé, le voisin ouvert par balayage
     // s'affichait à la position de l'article quitté.
     val scrollState = remember(articleId) { ScrollState(0) }
-    // Hauteur visible de l'article, en pixels : la barre de défilement en déduit la longueur du
-    // curseur (part visible du contenu). Mesurée après la marge, donc c'est bien la fenêtre de
-    // défilement. Zéro tant que la mise en page n'a pas eu lieu : aucune barre dessinée.
-    var viewportPx by remember { mutableIntStateOf(0) }
 
     // Découpage jsoup hors du fil principal, partagé par l'affichage et la lecture vocale : un
     // article complet fait jusqu'à 300 000 caractères, et l'analyse bloquait l'ouverture.
@@ -340,8 +336,11 @@ fun ArticleScreen(
         fullMode = extracted != null
         // Le message d'échec vaut pour l'article où il a été produit : changer d'article l'efface.
         fullIssue = null
-        feedName = vm.repo.feedTitle(a.feedId)
-        feedSub = vm.repo.subscription(a.feedId)
+        // Un seul SELECT : le titre est sur la même ligne que l'abonnement (deux requêtes pour
+        // un libellé, à chaque ouverture d'article).
+        val sub = vm.repo.subscription(a.feedId)
+        feedSub = sub
+        feedName = sub?.title
         // Mode épinglé par l'icône Readability : chaque article ouvert passe en complet.
         if (vm.readabilityOn) loadFull(quiet = true)
     }
@@ -544,10 +543,6 @@ fun ArticleScreen(
         SelectionContainer(state = selectionState, modifier = selectionAnchor(textToolbar)) {
         Column(
             Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
-                // Taille de la fenêtre de défilement, relevée là où la colonne est mesurée
-                // (après la marge de page, avant `verticalScroll` qui, lui, voit le contenu
-                // entier) : c'est l'échelle de la barre de défilement.
-                .onSizeChanged { viewportPx = it.height }
                 .verticalScroll(scrollState)
                 // Balayage gauche/droite, posé **après** `verticalScroll` : il voit l'évènement
                 // avant le défilement (passage montant) et le consomme dès qu'il démarre — le
@@ -792,13 +787,13 @@ fun ArticleScreen(
         // défilement lui-même (elle le résume). Pendant un balayage, l'icône du geste occupe ce
         // bord : la barre s'efface pour ne pas se superposer à elle.
         if (!dragging) {
-            ArticleScrollBar(
+            ColumnPositionIndicator(
                 scrollState,
-                viewportPx = viewportPx,
                 modifier = Modifier.align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .padding(top = 16.dp, bottom = 16.dp, end = ScrollBarInset)
-                    .width(ScrollBarWidth)
+                    .padding(top = 16.dp, bottom = 16.dp, end = ScrollBarInset),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
         }
         // Icône du geste pendant le balayage : flèche si le sens est la navigation (voisin
@@ -1213,33 +1208,6 @@ private fun selectionText(ctx: android.content.Context, copy: (() -> Unit)?): St
     val cm = ctx.getSystemService(android.content.ClipboardManager::class.java) ?: return null
     return cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()
         ?.takeIf { it.isNotEmpty() }
-}
-
-/**
- * Barre de défilement verticale de l'écran article (une `Column` n'en dessine pas).
- *
- * Tout est calculé dans la phase de dessin : un défilement ne redessine que la barre, la page
- * n'est pas recomposée (`ScrollState.value` est lu dans `Canvas`).
- *
- * - `viewportPx` est la hauteur visible de l'article, `state.maxValue` le débordement. Le contenu
- *   complet vaut donc `viewport + max`, ce qui donne la longueur du curseur (part visible) et sa
- *   position (avancement). Rien ne dépasse l'écran : aucune barre.
- * - Curseur de 36 dp minimum : sur un très long article, la proportion seule le réduirait à un
- *   trait invisible. Même gabarit que la barre du journal (`ChangelogScrollBar`), en plus fin
- *   (3 dp) pour ne pas peser sur la lecture : le texte garde sa marge de 8 dp.
- */
-@Composable
-private fun ArticleScrollBar(state: ScrollState, viewportPx: Int, modifier: Modifier = Modifier) {
-    ScrollBar(
-        fraction = {
-            val max = state.maxValue
-            if (max <= 0 || viewportPx <= 0) 0f else viewportPx.toFloat() / (viewportPx + max)
-        },
-        progress = { if (state.maxValue > 0) state.value.toFloat() / state.maxValue else 0f },
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-        track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    )
 }
 
 /**

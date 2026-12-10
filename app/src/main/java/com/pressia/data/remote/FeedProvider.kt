@@ -480,7 +480,10 @@ fun computeReadReconciliation(
     val markRead =
         if (remoteComplete && !hasPendingMarkAll) (localUnread - remoteUnread - pendingIds)
         else emptySet()
-    val markUnread = localReadAmongRemote - pendingIds
+    // Même garde pour la réouverture : un « tout marquer lu » encore en file n'a pas été vu du
+    // serveur, qui annonce donc ces articles non lus. Les rouvrir annulait le marquage de
+    // l'utilisateur, puis le laissait annulé si l'envoi échouait (429, coupure, 5xx).
+    val markUnread = if (hasPendingMarkAll) emptySet() else localReadAmongRemote - pendingIds
     return ReadReconciliation(markRead, markUnread)
 }
 

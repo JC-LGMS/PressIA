@@ -388,8 +388,6 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Hauteur de la voix en pourcentage (100 = normale), mémorisée. */
     val speechPitch: StateFlow<Int> = prefs.flow(Prefs.SPEECH_PITCH, 100).stateIn(viewModelScope, SharingStarted.Eagerly, 100)
 
-    fun setSpeechVoice(name: String) = viewModelScope.launch { prefs.set(Prefs.SPEECH_VOICE, name) }
-    fun setSpeechPitch(percent: Int) = viewModelScope.launch { prefs.set(Prefs.SPEECH_PITCH, percent) }
     /** Enchaînement automatique sur l'article suivant (plus ancien), décoché par défaut. */
     val speechAutoNext: StateFlow<Boolean> = prefs.flow(Prefs.SPEECH_AUTO_NEXT, false).stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val fontSize: StateFlow<Int> = prefs.flow(Prefs.FONT_SIZE, 16).stateIn(viewModelScope, SharingStarted.Eagerly, 16)
@@ -698,10 +696,14 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         if (next) clearKept()
         resetStreamPages()
         val key = unreadScopeKey(scope)
-        val raw = prefs.data.first()[Prefs.UNREAD_ONLY_BY_FEED].orEmpty()
-        val o = runCatching { org.json.JSONObject(raw) }.getOrDefault(org.json.JSONObject())
-        o.put(key, next)
-        prefs.set(Prefs.UNREAD_ONLY_BY_FEED, o.toString())
+        // Une seule mise à jour DataStore : lire puis réécrire la table hors verrou perdait le
+        // choix d'un autre périmètre basculé entre-temps (le fichier est lu puis réécrit entier).
+        prefs.edit { m ->
+            val o = runCatching { org.json.JSONObject(m[Prefs.UNREAD_ONLY_BY_FEED].orEmpty()) }
+                .getOrDefault(org.json.JSONObject())
+            o.put(key, next)
+            m[Prefs.UNREAD_ONLY_BY_FEED] = o.toString()
+        }
         unreadOnly = next
         refreshNow()
     }

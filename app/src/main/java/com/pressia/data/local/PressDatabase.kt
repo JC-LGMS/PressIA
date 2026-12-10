@@ -304,8 +304,6 @@ interface PressDao {
     suspend fun articleCount(feedId: String): Int
     @Query("SELECT feedId AS feedId, COUNT(*) AS c FROM articles WHERE unread = 1 GROUP BY feedId")
     suspend fun unreadByFeed(): List<FeedUnread>
-    @Query("SELECT title FROM subscriptions WHERE id = :feedId LIMIT 1")
-    suspend fun feedTitle(feedId: String): String?
     @Query("SELECT * FROM subscriptions WHERE id = :feedId LIMIT 1")
     suspend fun subscription(feedId: String): SubscriptionEntity?
     /** Vide les articles d'un flux désabonné. */

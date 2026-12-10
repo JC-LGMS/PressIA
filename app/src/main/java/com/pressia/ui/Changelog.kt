@@ -65,6 +65,70 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.50",
+        listOf(
+            ChangelogItem(
+                "2026-12-10",
+                "Import de sauvegarde : comptes fusionn�s, flux sans propri�taire �cart�s",
+                "Corrections de l'audit du d�p�t.\n\n" +
+                    "- Import d'une sauvegarde avec jetons : le registre des comptes est " +
+                    "**fusionn�** avec celui de l'appareil au lieu d'�tre remplac�. Un compte " +
+                    "connect� depuis la sauvegarde n'est plus effac� (ses flux restaient sans " +
+                    "propri�taire : plus jamais synchronis�s, et impossibles � " +
+                    "� d�connecter �). Un flux de compte n'est import� que si son compte existe " +
+                    "sur l'appareil ; son identifiant de compte suit celui de l'appareil quand " +
+                    "le jeton a chang� (m�me utilisateur). Tests ajout�s.\n" +
+                    "- Passe images : le relev� des vignettes dont le fichier a disparu du disque " +
+                    "n'a plus lieu � chaque synchronisation (deux `exists()` par URL sur toute " +
+                    "la biblioth�que) mais une fois par lancement, ou apr�s un vidage de cache.\n" +
+                    "- Oil � non-lus seuls � : la pr�f�rence est �crite en une seule mise � jour " +
+                    "DataStore ; deux bascules rapproch�es sur deux flux ne perdent plus le " +
+                    "choix de l'un.\n" +
+                    "- R�gles : l'effacement des surbrillances est sous le verrou des articles, " +
+                    "comme leur pose (enregistrer une r�gle pendant une synchronisation pouvait " +
+                    "reposer une marque effac�e). La passe est couverte par un test sur une " +
+                    "vraie base.\n" +
+                    "- Ascenseur : une seule impl�mentation (article, listes, journal) ; celui du " +
+                    "journal, rest� sur l'ancien calcul en nombre d'�l�ments, compte d�sormais " +
+                    "les pixels comme les autres.\n" +
+                    "- Lecture vocale : cinq accesseurs jamais appel�s retir�s. Ouverture d'un " +
+                    "article : une seule requ�te pour le nom du flux (deux avant). � Vider le " +
+                    "cache � ne vide plus le cache d'images deux fois.",
+                time = "00:36"
+            ),
+            ChangelogItem(
+                "2026-12-09",
+                "Read later : plus de marques perdues, « Tout marquer lu » plus annulé, flux locaux allégés",
+                "Vérification des points de l'audit, puis corrections de ceux qui tenaient.\n\n" +
+                    "- « Read later » : l'empreinte du tableau est vidée **avant** l'effacement des " +
+                    "marques locales. Une coupure du processus entre les deux laissait les articles " +
+                    "démarqués et l'empreinte inchangée, donc jamais réimportés — la liste restait " +
+                    "vide jusqu'au moindre changement côté serveur.\n" +
+                    "- Réconciliation : un « tout marquer lu » encore en file n'ouvre plus la " +
+                    "réouverture des articles qu'il couvre. Le serveur ne l'a pas encore vu et les " +
+                    "annonce non lus : les rouvrir annulait le geste de l'utilisateur quand l'envoi " +
+                    "échouait (429, coupure, 5xx). Test étendu.\n" +
+                    "- Flux locaux : le document XML n'est plus analysé deux fois (articles puis " +
+                    "titre), et les motifs réguliers (image d'entrée, extension d'image, charset, " +
+                    "première image d'une entrée de compte) sont compilés une fois au lieu d'une " +
+                    "fois par article.\n" +
+                    "- Flux locaux : deux entrées différentes qui tombent sur le même `hashCode` " +
+                    "ne s'écrasent plus à l'enregistrement (la seconde est suffixée) ; une entrée " +
+                    "réellement répétée garde le même identifiant.\n" +
+                    "- Comptes X : la ponctuation qui suit une URL (« …/page). ») reste dans le " +
+                    "texte au lieu de disparaître. Test ajouté.\n" +
+                    "- Sauvegarde : `expired_accounts` retirée des options — elle était toujours " +
+                    "filtrée à l'export comme à l'import, donc jamais écrite.\n\n" +
+                    "Non retenu après vérification : la duplication de l'encodeur d'URL entre " +
+                    "OAuth et Instapaper (l'un encode l'espace en `%20`, l'autre en `+`, pour un " +
+                    "corps de formulaire), et l'absence de consommation du « unread » dans " +
+                    "`undoneReadRows` (la file est vidée entre deux pages, l'état final reste " +
+                    "juste).",
+                time = "23:48"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.49",
         listOf(
             ChangelogItem(
@@ -2762,42 +2826,19 @@ private fun ChangelogTab() {
             // Barre de défilement : posée au bord droit, sur la marge de fin (10 dp) du contenu.
             // 3 dp de large, comme celle de l'écran article : un repère de position, pas un
             // élément de décor.
-            ChangelogScrollBar(
+            // Même indicateur que les listes d'articles (une seule implémentation) : il porte
+            // la part visible calculée en pixels, pas en nombre d'éléments.
+            LazyListPositionIndicator(
                 listState,
                 Modifier.align(Alignment.TopEnd)
                     .fillMaxHeight()
-                    .padding(top = 14.dp, bottom = 32.dp, end = ScrollBarInset)
-                    .width(ScrollBarWidth)
+                    .padding(top = 14.dp, bottom = 32.dp, end = ScrollBarInset),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
         }
     }
     }
-}
-
-/**
- * Barre de défilement verticale du journal (un LazyColumn n'en dessine pas).
- *
- * Le dessin lit l'état de la liste dans la phase de dessin : un défilement ne redessine que la
- * barre, la page n'est pas recomposée. La barre n'apparaît que si la liste dépasse l'écran, et
- * la longueur du curseur reflète la part visible du contenu.
- */
-@Composable
-private fun ChangelogScrollBar(state: LazyListState, modifier: Modifier = Modifier) {
-    ScrollBar(
-        fraction = { state.layoutInfo.let { scrollBarFraction(it.totalItemsCount, it.visibleItemsInfo.size) } },
-        progress = {
-            state.layoutInfo.let { info ->
-                val first = info.visibleItemsInfo.firstOrNull()
-                if (first == null) 0f else scrollBarProgress(
-                    first.index, state.firstVisibleItemScrollOffset,
-                    first.size, info.totalItemsCount, info.visibleItemsInfo.size
-                )
-            }
-        },
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-        track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    )
 }
 
 /** Un changement du journal : titre puis détail du commit. La date et l'heure sont portées par
