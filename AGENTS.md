@@ -30,9 +30,10 @@ seul coût du découpage ; ne pas regrouper « pour aller plus vite ».
   kotlin.sourceSets DSL … is not allowed with built-in Kotlin » avec la version imposée par
   AGP 9.5, 2.2.10-2.0.2). Room 2.8.5 est le premier Room qui va avec.
 - tests unitaires en JVM dans `app/src/test/java/com/pressia/` (`PressLogicTest.kt`,
-  `FeedlyAutoReadTest.kt`, `ReconnectShortcutTest.kt`, `LocalFeedDateTest.kt`) et **tests
-  instrumentés** dans `app/src/androidTest/java/com/pressia/` (navigation, retour, tiroir,
-  sélection, gestes, visionneuse — voir « Tests instrumentés »)
+  `FeedlyAutoReadTest.kt`, `ReconnectShortcutTest.kt`, `LocalFeedDateTest.kt`, `RulesTest.kt`,
+  `SyncLogTest.kt`, `BackupAuditTest.kt`, `ChangelogMarkdownTest.kt`, `XTimelineTest.kt`) et
+  **tests instrumentés** dans `app/src/androidTest/java/com/pressia/` (navigation, retour, tiroir,
+  sélection, gestes, visionneuse, concurrence — voir « Tests instrumentés »)
 
 ## Chaîne d'outils (machine-specific)
 
@@ -132,6 +133,13 @@ le cache se complète, puis on revient au hors-ligne.
   détecteur (`detectDoubleTapInitial`, passes `Initial`) et n'ouvre pas le menu de sélection. Deux
   tests le couvrent : le texte (l'action réglée part, aucun menu `Copier`) et l'image (l'action
   part, la visionneuse ne s'ouvre pas — laisser passer le délai avant de vérifier).
+- **Verrou des articles** (`SyncConcurrencyTest`) : une boucle de gestes (étoile, puis lecture)
+  tourne pendant deux synchronisations d'un faux Feedly (`MAX_ITEMS` relevé à 5 000 pour que rien
+  ne soit élagué ; le titre du flux, que seule la fusion remplit, prouve que la fusion a eu lieu).
+  Sans `articlesMutex` la moitié des gestes est perdue — `upsertArticles` réécrit la ligne
+  entière : 15 étoiles sur 121 et 14 lectures sur 122, mesuré. Les échecs remontent par
+  `invokeOnCompletion` : un `runCatching` trop large rendrait le test vert alors que le geste a
+  été écrasé.
 
 APK produits (nommage personnalisé dans `build.gradle.kts`) :
 - `app/build/outputs/apk/debug/PressIA-<version>-debug-<date>.apk`
@@ -633,8 +641,9 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   `PressIAApp` (client de Coil) et `ThumbStore` posent donc `Dispatcher(maxRequests = 32,
   maxRequestsPerHost = 8)`. Par défaut OkHttp n'exécute que **cinq** requêtes par hôte et met les
   autres en file : une image lente d'un même CDN retardait toutes les suivantes.
-- Suivi : `ArticleEntity.imageCached` = « toutes les images de cet article sont là ». `syncImages()`
-  (`PressRepository`, sous `imagesMutex`) prend les articles à `imageCached = 0` (lus + non lus, 6
+- Suivi : `ArticleEntity.imageCached` = « toutes les images de cet article sont là ». La passe
+  (`ImagePass`, `data/ImagePass.kt`, sous son propre verrou `mutex` ; `syncImagesSafely` du dépôt
+  n'en est que la délégation) prend les articles à `imageCached = 0` (lus + non lus, 6
   en parallèle, inactif si « Images hors-ligne » coupé ou « Wi-Fi uniquement » hors Wi-Fi), liste
   leurs images (`articleImageUrls` : miniature déclarée puis `<img>` de `content`/`summary`,
   dédoublonnées), met la miniature dans `ThumbStore` et les autres via Coil, puis marque
@@ -654,19 +663,20 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   les réussites, il se figeait sur « 42/78 » pendant que le reste épuisait son délai (10 à 20 s
   par image, six à la fois) — la synchronisation semblait bloquée alors qu'elle avançait (constaté
   sur téléphone ; sur l'émulateur : compteur arrêté à 31/65 au lieu de 65/65, 34 images en échec).
-- **Un échec d'image ne fait pas échouer la synchronisation.** `syncImages` relève les images
-  qu'un article garde manquantes (timeout, 404…) dans `imageFailures`, une entrée par URL
-  (`FailedImage` : flux, titre d'article, adresse) ; le pipeline et l'ajout d'un flux passent par
-  `syncImagesSafely` (erreur inattendue journalisée, `imagesInterrupted`). `LAST_SYNC_AT` avance dès
-  que les articles et le reste sont passés, et `imageFailureNote` ajoute au message final
-  « Images non récupérées : 3 images » (le **nombre** seulement) ; le bandeau propose alors
-  « Voir le détail », qui ouvre `ImageFailuresDialog` (flux, article, cause et URL de chaque
-  image — la liste défile avec son indicateur, une adresse touchée est copiée et la modale le
-  confirme sur place, étant une fenêtre à part où le toast de l'application ne se verrait pas) ; le
-  bandeau reste alors 5 s à l'écran (12 s pour une session expirée, 4 s sinon). Un
-  téléchargement interrompu, lui, n'a pas de détail : « Images non récupérées (téléchargement
-  interrompu) ». La projection `articlesPendingImages` porte `feedId`/`feedTitle`/`title` pour
-  nommer chaque image.
+- **Un échec d'image ne fait pas échouer la synchronisation.** `ImagePass.sync` relève les images
+  qu'un article garde manquantes (timeout, 404…) dans `failures`, une entrée par URL
+  (`FailedImage` : flux, titre d'article, adresse), exposé par `PressRepository.imageFailures` ;
+  le pipeline et l'ajout d'un flux passent par `syncImagesSafely`, qui rend la même chose
+  (erreur inattendue journalisée, `ImagePass.interrupted` / `PressRepository.imagesInterrupted`).
+  `LAST_SYNC_AT` avance dès que les articles et le reste sont passés, et `imageFailureNote` ajoute
+  au message final « Images non récupérées : 3 images » (le **nombre** seulement) ; le bandeau
+  propose alors « Voir le détail », qui ouvre `ImageFailuresDialog` (flux, article, cause et URL
+  de chaque image — la liste défile avec son indicateur, une adresse touchée est copiée et la
+  modale le confirme sur place, étant une fenêtre à part où le toast de l'application ne se
+  verrait pas) ; le bandeau reste alors 5 s à l'écran (12 s pour une session expirée, 4 s sinon).
+  Un téléchargement interrompu, lui, n'a pas de détail : « Images non récupérées
+  (téléchargement interrompu) ». La projection `articlesPendingImages` porte
+  `feedId`/`feedTitle`/`title` pour nommer chaque image.
   **Délai réseau des images : connexion et lecture 5 s, durée totale 20 s** dans `ThumbStore`
   comme dans le client OkHttp posé sur Coil (`PressIAApp`) : une image qui ne répond pas est
   coupée vite, une image qui répond mais descend lentement (5 Mo à six de front) a 20 s en tout,
@@ -696,7 +706,7 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   déjà affichée, et la vignette disparaissait de la liste à chaque synchronisation.
   `mergeIncomingArticle` conserve donc l'`imageUrl` connu quand l'article entrant n'en porte pas
   (`ArticleFlags.imageUrl` le relit — `flagsOf` le ramène dans la requête).
-  - Corollaire : `imageCached` ne vaut pas preuve que le fichier existe. `syncImages` compare donc
+  - Corollaire : `imageCached` ne vaut pas preuve que le fichier existe. La passe compare donc
     les fichiers au disque (`cachedThumbUrls`) et **retélécharge** les vignettes disparues (purge,
     cache vidé à la main, synchro interrompue) — sans cela la vignette ne revenait jamais, l'article
     étant « déjà téléchargé ».
@@ -1613,8 +1623,9 @@ articles et favoris du compte compris).
   **définitivement**, cause comprise). Écriture sous `syncLogMutex` et **jamais bloquante**
   (`runCatching`) : un journal ne fait pas échouer une passe.
   Hooks : fin de `syncPipeline` et d'`initialSync` (réussite globale ou une ligne par compte),
-  fin de `syncImages` (50 images au plus par passe), `postpone` de `pushPage` pour les refus
-  permanents, et `LocalProvider.onError` (même motif que `onFeed`, suspend) pour les flux locaux.
+  fin de la passe images (`ImagePass`, 50 images au plus par passe), `postpone` de `pushPage`
+  pour les refus permanents, et `LocalProvider.onError` (même motif que `onFeed`, suspend)
+  pour les flux locaux.
   `appendSyncLog`, `encodeSyncLog`/`decodeSyncLog` et `feedSyncState` sont **purs** (testés dans
   `SyncLogTest`) ; l'onglet groupe par jour (« Aujourd'hui », « Hier », puis `dd/MM/yyyy`) et porte
   un **champ de recherche** (nature, compte, message, adresse, terme surligné), un
