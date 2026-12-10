@@ -1280,14 +1280,15 @@ elle-même vit dans `ImagePass`.)*
   et de `backfill` : **toute** sync
   (bouton, lancement, worker, connexion de compte) récupère les images.
   **Le compteur « n/total » compte les images terminées, échecs compris** : en ne comptant que
-  les réussites, il se figeait sur « 42/78 » pendant que le reste épuisait son délai (10 à 20 s
-  par image, six à la fois) — la synchronisation semblait bloquée alors qu'elle avançait (constaté
-  sur téléphone ; sur l'émulateur : compteur arrêté à 31/65 au lieu de 65/65, 34 images en échec).
+  les réussites, il se figeait sur « 42/78 » pendant que le reste épuisait son délai — la
+  synchronisation semblait bloquée alors qu'elle avançait (constaté sur téléphone ; sur
+  l'émulateur : compteur arrêté à 31/65 au lieu de 65/65, 34 images en échec).
 - **Un échec d'image ne fait pas échouer la synchronisation.** `ImagePass.sync` relève les images
   qu'un article garde manquantes (timeout, 404…) dans `failures`, une entrée par URL
   (`FailedImage` : flux, titre d'article, adresse), exposé par `PressRepository.imageFailures` ;
-  le pipeline et l'ajout d'un flux passent par `syncImagesSafely`, qui rend la même chose
-  (erreur inattendue journalisée, `ImagePass.interrupted` / `PressRepository.imagesInterrupted`).
+  le pipeline, l'ajout d'un flux et `initialSync` passent par `syncImagesSafely`, qui rend la même
+  chose (erreur inattendue journalisée, `ImagePass.interrupted` / `PressRepository.imagesInterrupted`)
+  — une erreur de la passe images ne doit jamais faire échouer la connexion du compte.
   `LAST_SYNC_AT` avance dès que les articles et le reste sont passés, et `imageFailureNote` ajoute
   au message final « Images non récupérées : 3 images » (le **nombre** seulement) ; le bandeau
   propose alors « Voir le détail », qui ouvre `ImageFailuresDialog` (flux, article, cause et URL
@@ -1297,20 +1298,23 @@ elle-même vit dans `ImagePass`.)*
   Un téléchargement interrompu, lui, n'a pas de détail : « Images non récupérées
   (téléchargement interrompu) ». La projection `articlesPendingImages` porte
   `feedId`/`feedTitle`/`title` pour nommer chaque image.
-  **Délai réseau des images : connexion et lecture 5 s, durée totale 20 s** dans `ThumbStore`
+
+- **Délai réseau des images : connexion et lecture 5 s, durée totale 20 s** dans `ThumbStore`
   comme dans le client OkHttp posé sur Coil (`PressIAApp`) : une image qui ne répond pas est
   coupée vite, une image qui répond mais descend lentement (5 Mo à six de front) a 20 s en tout,
   et aucun des deux ne retient la passe. **Plafond de taille : 10 Mo** (`MAX_SOURCE_BYTES`) sur les deux chemins —
   `CappedInputStream` pour les miniatures, `imageCapInterceptor` pour Coil (le `Content-Length` manque
   souvent, il compte les octets lus) : les CDN servent des originales de 30 Mo, qui allaient
   jusqu'au délai et s'annonçaient « délai dépassé » au lieu de « image trop lourde ».
-  **Une miniature n'est jamais lue en entier en mémoire** : `ThumbStore.fetch` lit le corps en flux,
+
+- **Une miniature n'est jamais lue en entier en mémoire** : `ThumbStore.fetch` lit le corps en flux,
   mesure l'image sur son en-tête (`mark`/`reset` sur un `BufferedInputStream`, fenêtre de 1 Mo), puis
   la décode **sous-échantillonnée** (`BitmapFactory.decodeStream` + `inSampleSize`). L'ancienne
   version chargeait jusqu'à 10 Mo d'octets avant de décoder — six à la fois, plus le bitmap de
   chacun. Si `BitmapFactory` avale l'exception d'E/S (il rend alors `null`), le drapeau du flux
   plafonné rétablit le vrai motif (« image trop lourde »).
-  **Les SVG sont pris en charge** (logos de flux, illustrations) : `coil-svg` + `AndroidSVG`
+
+- **Les SVG sont pris en charge** (logos de flux, illustrations) : `coil-svg` + `AndroidSVG`
   (dépendances), `SvgDecoder` enregistré dans le `ImageLoader` de `PressIAApp` pour le corps et
   les favicons, et `ThumbStore` rasterise lui-même (`isSvgImage` détecte « <svg » dans les
   premiers octets, `decodeSvg` rend le gabarit via `renderToCanvas`). Sans cela `BitmapFactory`
@@ -1318,8 +1322,6 @@ elle-même vit dans `ImagePass`.)*
 - **Ne jamais** relancer une passe depuis `syncReadLater` : le pipeline en lance déjà une en
   parallèle (`supervisorScope`), et deux passes simultanées lisaient la même liste d'articles et
   téléchargeaient deux fois les mêmes images (constaté : 26 images sur 32 demandées deux fois).
-- La première synchronisation (`initialSync`) passe par `syncImagesSafely`, comme le pipeline : une
-  erreur inattendue de la passe images ne doit pas faire échouer la connexion du compte.
 - **La vignette ne se perd pas au retour du serveur.** `upsertArticles` remplace la ligne entière :
   l'`imageUrl` de l'article entrant **écrase** celui qui était en base. Or Feedly ne renvoie son
   champ « visual » que sur les entrées **récentes** : une entrée rejouée sans image effaçait celle
