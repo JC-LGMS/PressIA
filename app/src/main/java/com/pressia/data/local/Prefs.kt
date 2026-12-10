@@ -144,6 +144,9 @@ class Prefs(private val ctx: Context) {
          */
         val UNREAD_ONLY_BY_FEED = stringPreferencesKey("unread_only_by_feed")
 
+        /** Œil de l'écran Recherche, mémorisé comme celui des listes (défaut : tous les résultats). */
+        val SEARCH_UNREAD_ONLY = booleanPreferencesKey("search_unread_only")
+
         /** Synchronisation automatique au lancement de l'application. */
         val SYNC_ON_LAUNCH = booleanPreferencesKey("sync_on_launch")
         /**
@@ -356,6 +359,7 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Str("favicon_source", FAVICON_SOURCE),
             PrefEntry.IntPref("sync_interval_min", SYNC_INTERVAL_MIN),
             PrefEntry.Str("unread_only_by_feed", UNREAD_ONLY_BY_FEED),
+            PrefEntry.Bool("search_unread_only", SEARCH_UNREAD_ONLY),
             PrefEntry.Bool("sync_on_launch", SYNC_ON_LAUNCH),
             PrefEntry.IntPref("background_sync_hours", BACKGROUND_SYNC_HOURS),
             PrefEntry.Bool("feedly_keep_unread", FEEDLY_KEEP_UNREAD),

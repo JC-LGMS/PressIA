@@ -65,6 +65,20 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.52",
+        listOf(
+            ChangelogItem(
+                "2026-12-10",
+                "Recherche : l'œil « non-lus » est mémorisé",
+                "Le filtre de l'écran Recherche était perdu à chaque fermeture (il repartait sur " +
+                    "« tous les résultats »). Il vit désormais dans la préférence " +
+                    "`search_unread_only`, comme l'œil des listes : il survit au redémarrage et " +
+                    "suit une sauvegarde.",
+                "21:39"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.51",
         listOf(
             ChangelogItem(

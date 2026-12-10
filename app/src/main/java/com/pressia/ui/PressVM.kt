@@ -176,7 +176,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Nombre total de résultats de la recherche en cours (les pages, elles, arrivent par 200). */
     var searchTotal by mutableStateOf(0)
         private set
-    /** Filtre d'affichage des résultats : « seulement les non-lus » (œil de l'écran Recherche). */
+    /**
+     * Filtre d'affichage des résultats : « seulement les non-lus » (œil de l'écran Recherche).
+     * Mémorisé dans [Prefs.SEARCH_UNREAD_ONLY] comme l'œil des listes, et suivi en direct.
+     */
     var searchUnreadOnly by mutableStateOf(false)
         private set
     /** Vrai dès qu'une recherche a été lancée : distingue « 0 résultat » de « pas encore cherché ». */
@@ -505,6 +508,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         viewModelScope.launch { migrateArticleActions() }
         // Règles de recherche : la page Règles et l'écran Recherche suivent DataStore.
         viewModelScope.launch { repo.rulesFlow.collect { rules = it } }
+        // Œil de l'écran Recherche, mémorisé comme celui des listes.
+        viewModelScope.launch { prefs.flow(Prefs.SEARCH_UNREAD_ONLY, false).collect { searchUnreadOnly = it } }
         // Identifiants d'application Inoreader (`AppId` / `AppKey`) : l'API les exige sur
         // chaque appel, en plus de l'authentification utilisateur. Ils sont publiés au
         // démarrage (l'utilisateur peut les redéfinir dans les Réglages) — sans eux,
@@ -1650,6 +1655,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun showOnlyUnread(on: Boolean) {
         if (searchUnreadOnly == on) return
         searchUnreadOnly = on
+        viewModelScope.launch { prefs.set(Prefs.SEARCH_UNREAD_ONLY, on) }
         // Même recherche, autre filtre : l'annulation d'un marquage sur ces résultats reste
         // visible (les articles marqués lus sortent de la liste, c'est elle qui les ramène).
         if (searchRan) launchSearch { mine -> runSearchNow(mine, bumpEpoch = true) }

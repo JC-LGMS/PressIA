@@ -1626,6 +1626,8 @@ class PressLogicTest {
         assertTrue("favicon_source doit figurer dans ENTRIES", "favicon_source" in names)
         // Filtre œil mémorisé par flux : ses choix posés doivent survivre à une restauration.
         assertTrue("unread_only_by_feed doit figurer dans ENTRIES", "unread_only_by_feed" in names)
+        // Œil de l'écran Recherche : mémorisé lui aussi, il doit survivre à une restauration.
+        assertTrue("search_unread_only doit figurer dans ENTRIES", "search_unread_only" in names)
         // Métadonnée exportée : la date de dernière sauvegarde survit à une restauration.
         assertTrue("last_backup_at doit figurer dans ENTRIES", "last_backup_at" in names)
         assertTrue(Prefs.ENTRIES.any { it is PrefEntry.LongPref && it.name == "last_backup_at" })
