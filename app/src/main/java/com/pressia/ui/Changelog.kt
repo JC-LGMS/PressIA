@@ -65,6 +65,31 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.53",
+        listOf(
+            ChangelogItem(
+                "2026-12-11",
+                "Découpage interne : la passe images sort du dépôt",
+                "Suite du découpage de la 1.51. `PressRepository` passe d'environ 4 020 à 3 780 " +
+                    "lignes ; le verrou des images change de propriétaire.\n\n" +
+                    "- `ImagePass` possède la passe images et son verrou : miniatures déclarées, " +
+                    "images du corps, préchargement Coil, relevé des fichiers de vignettes " +
+                    "manquants, échecs et compte rendu. Le dépôt garde `syncImagesSafely` en " +
+                    "délégation et les propriétés `imageFailures` / `imagesInterrupted` lues par " +
+                    "l'écran.\n" +
+                    "- Le marquage « images de cet article présentes » touche la même ligne que " +
+                    "`storeArticles` : il reste sous le verrou des articles, fourni par un callback " +
+                    "(`markCached`). Le composant ne reçoit jamais `articlesMutex`.\n" +
+                    "- Le journal de synchronisation et la permission réseau (« Images hors-ligne », " +
+                    "« Wi-Fi uniquement ») sont injectés ; « Vider le cache » remet le relevé à zéro " +
+                    "par `resetAudit()`.\n" +
+                    "- Vérifié : 234 tests unitaires, 41 tests instrumentés (dont les deux tests de " +
+                    "concurrence), APK debug et release.",
+                time = "00:00"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.52",
         listOf(
             ChangelogItem(

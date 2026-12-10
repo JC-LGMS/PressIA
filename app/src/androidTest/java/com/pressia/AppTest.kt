@@ -77,6 +77,9 @@ abstract class AppTest {
             p.setByName("open_mode", "internal")
             // Pas de rétention : les articles Amorçés ne doivent pas être purgés.
             p.setByName("history_months", 0)
+            // Quota par flux remis au défaut : un test qui l'élargit (concurrence) le laisserait
+            // sinon aux suivants, qui ne verraient plus la purge par quota.
+            p.setByName("max_items", 1000)
             p.setByName("images_offline", false)
             // Synchro récente et rappel de sauvegarde écarté : ni bandeau ni modale au démarrage.
             p.set(Prefs.LAST_SYNC_AT, System.currentTimeMillis())

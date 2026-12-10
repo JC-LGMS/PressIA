@@ -62,7 +62,8 @@ images conservés sur l'appareil.
 - `data` : `PressRepository` (synchro descendante et montante, images, rétention),
   registre des comptes (`Accounts.kt`), dossiers (`FolderService.kt`), recherche
   (`SearchService.kt`), statistiques (`StatsService.kt`), cache et `VACUUM`
-  (`DbMaintenance.kt`), favicons (`FaviconService.kt`), règles pures de synchro
+  (`DbMaintenance.kt`), favicons (`FaviconService.kt`), passe images (`ImagePass.kt`),
+  règles pures de synchro
   (`PressPlanning.kt`, `PressText.kt`) et de base (`Database.kt`),
   sauvegarde (`Backup.kt`, `AutoBackup.kt`, `Opml.kt`), lectures plafonnées (`Bytes.kt`).
 - `data/sync` : passe de fond périodique (`BackgroundSync.kt`, WorkManager).
