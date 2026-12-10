@@ -1987,19 +1987,20 @@ articles et favoris du compte compris).
 ## Commit automatique
 
 `.opencode/plugins/autocommit.js` (API des plugins OpenCode 2.x) sait commit + push tout seul
-(`git add -A`, message `Auto-commit <date>`) à chaque `session.idle`, mais il est **désactivé** :
-`ENABLED = false` en tête du fichier, et `setup()` rend la main sans rien écouter. Repasser la
-constante à `true` (puis redémarrer OpenCode) pour le réactiver. Un commit manuel avec un vrai
-message reste préférable quand l'utilisateur le demande.
+(`git add -A`, message `Auto-commit <date>`) à chaque `session.idle`, mais il est **désactivé**
+(`ENABLED = false` en tête du fichier ; le réactiver demande un redémarrage d'OpenCode). Un commit
+manuel avec un vrai message reste la règle quand l'utilisateur le demande.
 
 ## Publication d'une release
 
-**Chaque push s'accompagne d'une release GitHub** (`v<versionName>`) : `assembleRelease` (R8),
-puis `gh release create v1.30 app/build/outputs/apk/release/PressIA-1.30-release-<date>.apk
---title "PressIA 1.30" --notes-file <notes>` avec un résumé en français des changements de la
-version. L'APK est signé avec la clé debug du projet : le dire dans les notes. Vérifier avant
-`git push` que `version.properties` est bien celui des sources poussées (un `assembleRelease`
-le réécrit sans changer le numéro).
+**Chaque push qui livre du code s'accompagne d'une release GitHub** (`v<versionName>`) :
+`assembleRelease` (R8), puis `gh release create v1.30
+app/build/outputs/apk/release/PressIA-1.30-release-<date>.apk --title "PressIA 1.30"
+--notes-file <notes>` avec un résumé en français des changements de la version. L'APK est signé
+avec la clé debug du projet : le dire dans les notes. Vérifier avant `git push` que
+`version.properties` est bien celui des sources poussées (un `assembleRelease` le réécrit sans
+changer le numéro). Un push de documentation seule (tests, README, ce fichier) ne change pas de
+version : pas de release à créer.
 
 ## Licence
 
