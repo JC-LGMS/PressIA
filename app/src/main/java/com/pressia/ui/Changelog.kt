@@ -65,6 +65,35 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.51",
+        listOf(
+            ChangelogItem(
+                "2026-12-10",
+                "Découpage interne : dossiers, recherche, stats, cache et favicons sortis du dépôt",
+                "Refactorisation sans changement de comportement : `PressRepository` passe d'environ " +
+                    "5 600 à 4 190 lignes, et les verrous restent chez lui.\n\n" +
+                    "- Règles pures de synchro sorties dans `PressPlanning.kt` (fenêtres d'historique, " +
+                    "file montante, dossiers, quotas) et `PressText.kt` (formats, stats, FTS) ; " +
+                    "`buildDatabase` dans `Database.kt`. Aucun déplacement de verrou.\n" +
+                    "- `FolderService` : dossiers (création chez le compte, renommage, suppression, " +
+                    "déplacement, ordre) et lecture des abonnements. Reçoit le registre des comptes " +
+                    "et la fabrique de fournisseur, pas leurs verrous.\n" +
+                    "- `SearchService` (index FTS4 et SQL brut), `StatsService` (statistiques et remise " +
+                    "à zéro), `DbMaintenance` (mesure du cache, `VACUUM`) et `FaviconService` (passe " +
+                    "mensuelle, préchargement) : aucune prise de verrou de synchronisation.\n" +
+                    "- Les méthodes publiques du dépôt sont conservées en délégations d'une ligne : " +
+                    "l'interface et les tests instrumentés ne changent pas. `applyRules`, les articles " +
+                    "(`articlesMutex`), la synchro et le registre des comptes restent dans le dépôt.\n" +
+                    "- Vérifié : 234 tests unitaires, 39 tests instrumentés sur l'émulateur dédié, " +
+                    "APK debug et release.\n\n" +
+                    "Non retenu : découper la file montante et la passe images, qui possèdent les " +
+                    "verrous `pushMutex` et `imagesMutex` ; ce sera une étape séparée, avec un test " +
+                    "de concurrence.",
+                time = "09:33"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.50",
         listOf(
             ChangelogItem(
