@@ -381,23 +381,43 @@ interface PressDao {
     /** Retire le marquage « Read later » (retrait optimiste, rattrapage de file). */
     @Query("UPDATE articles SET laterSaved = 0 WHERE id IN (:ids)")
     suspend fun unmarkLaterSaved(ids: List<String>)
-    @Query("UPDATE articles SET unread = 0, readAt = :now WHERE feedId IN (:feedIds)")
-    suspend fun markFeedsRead(feedIds: List<String>, now: Long)
-    @Query("UPDATE articles SET unread = 0, readAt = :now")
-    suspend fun markAllRead(now: Long)
     /**
-     * Non-lus à ne JAMAIS passer en lu en masse : étoiles PressIA + tableau « Read later ».
-     * Deux variantes car `IN ()` est invalide.
+     * Marque lu le périmètre : **seuls les non-lus** sont touchés, et leur `readAt` reçoit le
+     * repère de l'opération. C'est ce repère qui permet d'annuler un gros marquage sans garder
+     * des dizaines de milliers d'identifiants en mémoire (`idsReadAt`), et de ne pas réécrire la
+     * date de lecture d'articles déjà lus (statistiques « passés en lu sans ouvrir »).
      */
-    @Query("SELECT id FROM articles WHERE unread = 1 AND (starred = 1 OR laterSaved = 1)")
-    suspend fun allUnreadExcludedIds(): List<String>
-    @Query("SELECT id FROM articles WHERE unread = 1 AND (starred = 1 OR laterSaved = 1) AND feedId IN (:feedIds)")
-    suspend fun feedsUnreadExcludedIds(feedIds: List<String>): List<String>
+    @Query("UPDATE articles SET unread = 0, readAt = :now WHERE unread = 1 AND feedId IN (:feedIds)")
+    suspend fun markFeedsRead(feedIds: List<String>, now: Long): Int
+    @Query("UPDATE articles SET unread = 0, readAt = :now WHERE unread = 1")
+    suspend fun markAllRead(now: Long): Int
+    /** Articles marqués lus par un marquage de masse (repère `readAt`), pour l'annulation. */
+    @Query("SELECT id FROM articles WHERE readAt = :at")
+    suspend fun idsReadAt(at: Long): List<String>
+    @Query("SELECT id FROM articles WHERE readAt = :at AND feedId IN (:feedIds)")
+    suspend fun idsReadAtInFeeds(at: Long, feedIds: List<String>): List<String>
+    /** Plus grande date de lecture connue : le repère d'un marquage de masse reste unique. */
+    @Query("SELECT IFNULL(MAX(readAt), 0) FROM articles")
+    suspend fun maxReadAt(): Long
+    /**
+     * Un non-lu à ne **jamais** passer en lu en masse (étoile PressIA ou « Read later ») ?
+     * `EXISTS` et non la liste : l'appelant ne teste que la vacuité, et matérialiser tous les
+     * favoris d'un compte chargé coûtait une liste de dizaines de milliers d'identifiants.
+     */
+    @Query("SELECT EXISTS(SELECT 1 FROM articles WHERE unread = 1 AND (starred = 1 OR laterSaved = 1))")
+    suspend fun hasExcludedUnread(): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM articles WHERE unread = 1 AND (starred = 1 OR laterSaved = 1) AND feedId IN (:feedIds))")
+    suspend fun hasExcludedUnreadInFeeds(feedIds: List<String>): Boolean
     /** Non-lus marquables en masse (hors favoris/read later), mêmes variantes. */
     @Query("SELECT id FROM articles WHERE unread = 1 AND starred = 0 AND laterSaved = 0")
     suspend fun allMarkableIds(): List<String>
     @Query("SELECT id FROM articles WHERE unread = 1 AND starred = 0 AND laterSaved = 0 AND feedId IN (:feedIds)")
     suspend fun feedsMarkableIds(feedIds: List<String>): List<String>
+    /** Compte seul, pour décider sans matérialiser une liste de dizaines de milliers d'ids. */
+    @Query("SELECT COUNT(*) FROM articles WHERE unread = 1 AND starred = 0 AND laterSaved = 0")
+    suspend fun allMarkableCount(): Int
+    @Query("SELECT COUNT(*) FROM articles WHERE unread = 1 AND starred = 0 AND laterSaved = 0 AND feedId IN (:feedIds)")
+    suspend fun feedsMarkableCount(feedIds: List<String>): Int
     /** Flux de chaque article (file de sync à l'unité, comme `setRead`). */
     @Query("SELECT id, feedId FROM articles WHERE id IN (:ids)")
     suspend fun feedOfIds(ids: List<String>): List<ArticleFeed>
@@ -468,17 +488,35 @@ interface PressDao {
     suspend fun revertFullContent(id: String, html: String)
     /**
      * Articles dont les images restent à récupérer — miniature déclarée **et** images du corps :
-     * les plus récents d'abord (ordre d'affichage), sans borne, la première synchronisation
-     * télécharge tout le stock et les suivantes ne récupèrent que les nouveautés. Les colonnes
-     * lourdes (`summary`, `content`) sont lues ici exprès : c'est de là que sortent les images
-     * du corps, que l'index couvrant ne contient pas.
+     * les plus récents d'abord (ordre d'affichage), **par pages** ([limit]) pour que la passe ne
+     * charge jamais toute la bibliothèque en mémoire. Les colonnes lourdes (`summary`, `content`)
+     * sont lues à part, par paquets bornés (voir `mediaOfIds`).
      */
     @Query(
-        "SELECT id, feedId, feedTitle, title, imageUrl, url, " +
+        "SELECT id, feedId, feedTitle, title, imageUrl, url, published, " +
             "LENGTH(COALESCE(content, '')) + LENGTH(COALESCE(summary, '')) AS htmlSize " +
-            "FROM articles WHERE imageCached = 0 ORDER BY published DESC"
+            "FROM articles WHERE imageCached = 0 ORDER BY published DESC, id DESC LIMIT :limit"
     )
-    suspend fun articlesPendingImages(): List<PendingArticleImages>
+    suspend fun articlesPendingImages(limit: Int): List<PendingArticleImages>
+    /**
+     * Page suivante (curseur `(published, id)`, même ordre) : une page traitée ne revient pas,
+     * même si une de ses images a échoué, ce qui évite de retomber sans fin sur la même ligne.
+     */
+    @Query(
+        "SELECT id, feedId, feedTitle, title, imageUrl, url, published, " +
+            "LENGTH(COALESCE(content, '')) + LENGTH(COALESCE(summary, '')) AS htmlSize " +
+            "FROM articles WHERE imageCached = 0 AND (published < :afterPublished OR " +
+            "(published = :afterPublished AND id < :afterId)) " +
+            "ORDER BY published DESC, id DESC LIMIT :limit"
+    )
+    suspend fun articlesPendingImagesAfter(
+        afterPublished: Long,
+        afterId: String,
+        limit: Int
+    ): List<PendingArticleImages>
+    /** Nombre d'articles dont les images restent à récupérer (avancement de la passe). */
+    @Query("SELECT COUNT(*) FROM articles WHERE imageCached = 0")
+    suspend fun pendingImageCount(): Int
     /**
      * HTML des articles d'un paquet (voir [articlesPendingImages]) : la passe miniatures les lit
      * par paquets de 200 au lieu de charger **tous** les corps en mémoire d'un coup.
@@ -755,6 +793,16 @@ interface PressDao {
     suspend fun readingKeys(): List<ReadingKey>
     @Query("SELECT articleId, createdAt FROM extract_events")
     suspend fun extractKeys(): List<ExtractKey>
+    @Query("SELECT COUNT(*) AS c, IFNULL(SUM(LENGTH(id)),0) AS lenSum, IFNULL(MAX(IFNULL(readAt,0)),0) AS maxAt FROM articles WHERE starred = 1")
+    suspend fun starredSignature(): BackupSignature
+    @Query(
+        "SELECT COUNT(*) AS c, IFNULL(SUM(LENGTH(a.id)),0) AS lenSum, " +
+            "IFNULL(MAX(IFNULL(a.readAt,0)),0) AS maxAt FROM articles a " +
+            "JOIN subscriptions s ON s.id = a.feedId WHERE s.provider = 'local' AND a.unread = 0"
+    )
+    suspend fun localReadSignature(): BackupSignature
+    /** Empreinte bon marché de la copie automatique (voir `AutoBackup`). */
+    data class BackupSignature(val c: Long, val lenSum: Long, val maxAt: Long)
     /**
      * Sauvegarde des favoris.
      *
@@ -801,7 +849,8 @@ data class DuplicateRow(
     val unread: Boolean,
     val titleHash: String
 )
-/** Article dont les images restent à récupérer (voir [PressDao.articlesPendingImages]). */data class PendingArticleImages(
+/** Article dont les images restent à récupérer (voir [PressDao.articlesPendingImages]). */
+data class PendingArticleImages(
     val id: String,
     val feedId: String = "",
     /** Titre du flux figé à l'enregistrement : sert à nommer le flux d'une image en échec. */
@@ -810,6 +859,8 @@ data class DuplicateRow(
     val title: String = "",
     val imageUrl: String?,
     val url: String,
+    /** Date de publication : curseur de pagination (la passe lit du plus récent au plus ancien). */
+    val published: Long = 0L,
     /** Taille du HTML de la ligne, en caractères : borne la lecture des colonnes lourdes. */
     val htmlSize: Int = 0
 )

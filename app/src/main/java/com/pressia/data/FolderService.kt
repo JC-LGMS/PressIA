@@ -210,16 +210,19 @@ class FolderService(
         // « refusé » contredit par l'état local.
         var ok = true
         val pushes = ArrayList<Triple<CategoryEntity, List<String>, String?>>()
-        targets.forEach { cat ->
+        for (cat in targets) {
             if (!isLocalProvider(cat.provider)) {
                 val account = accounts().firstOrNull { it.id == cat.provider }
                 if (account != null) {
                     val feeds = dao.subscriptionsForCategory(cat.id).map { it.id }
-                    if (!pushRename(account, cat, feeds, name)) { ok = false; return@forEach }
+                    // Refus : on s'arrête là. Continuer renommerait les autres comptes sans
+                    // rien écrire en local, et la synchronisation suivante séparerait le
+                    // dossier fusionné que l'utilisateur voyait encore en un.
+                    if (!pushRename(account, cat, feeds, name)) { ok = false; break }
                     // L'API Google Reader tire l'identifiant du nom : le dossier en change.
                     val newId = renamedFolderId(account.provider, cat.id, cat.label, name)
                     pushes += Triple(cat, feeds, if (newId != cat.id) newId else null)
-                    return@forEach
+                    continue
                 }
             }
             pushes += Triple(cat, emptyList(), null)

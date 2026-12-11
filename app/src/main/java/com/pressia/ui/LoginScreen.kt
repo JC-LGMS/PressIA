@@ -601,12 +601,12 @@ fun LoginScreen(
                     val accepted = when {
                         acc == null -> true
                         newToken != null -> runCatching {
-                            vm.repo.replaceAccountToken(acc.id, newToken)
+                            vm.repo.accountService.replaceToken(acc.id, newToken)
                         }.getOrNull() != null
                         // Session déjà marquée morte : un profil échouerait pour elle, pas pour
                         // les clés. On enregistre sans prétendre les avoir validées.
                         acc.id in vm.expiredAccounts.value -> true
-                        else -> vm.repo.probeAccount(acc.id)
+                        else -> vm.repo.accountService.probe(acc.id)
                     }
                     if (!accepted) {
                         // Rien n'est conservé : ni le jeton (s'il était nouveau), ni les

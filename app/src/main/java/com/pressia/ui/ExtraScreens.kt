@@ -217,7 +217,9 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                 // identifiants sont des résultats affichés (menu d'appui long) : un marquage fait
                 // ailleurs ne se confond pas avec celui-ci, même avec l'œil « non-lus » actif.
                 val shown = remember(vm.searchResults) { vm.searchResults.mapTo(HashSet()) { it.id } }
-                val offer = vm.undoOffer?.takeIf { o -> o.origin == "search" || o.ids.all { it in shown } }
+                val offer = vm.undoOffer?.takeIf { o ->
+                    o.origin == "search" || (o.ids.isNotEmpty() && o.ids.all { it in shown })
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     // Nombre **total** de résultats (COUNT sur le même prédicat), alors que la liste
                     // continue de se charger par pages de 200 au défilement : le compteur ne bouge

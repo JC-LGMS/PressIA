@@ -61,44 +61,82 @@ internal fun autoBackupReadSince(nowMs: Long, months: Int): Long =
  * Écriture par fichier temporaire : une copie tronquée (arrêt en pleine écriture) ne doit pas
  * remplacer la précédente, seule source des flux locaux.
  */
+/**
+ * Empreinte bon marché de ce que la copie emporterait, **avant** de le sérialiser.
+ *
+ * Les favoris et les lus locaux sont des milliers de lignes : les compter et lire leur `readAt`
+ * maximal suffit à voir passer une lecture, un décochage ou une restauration.
+ * `shortcut: deux états de même nombre et même longueur d'identifiants, au même `readAt` max,
+ * ne sont pas distingués — la copie est réécrite au changement suivant.`
+ * Les abonnements et dossiers locaux, eux, sont peu nombreux et hachés en entier : un
+ * déplacement de dossier ou un renommage est donc vu.
+ */
+internal fun autoBackupSignature(
+    provider: String,
+    rules: String,
+    starred: com.pressia.data.local.PressDao.BackupSignature,
+    reads: com.pressia.data.local.PressDao.BackupSignature,
+    subscriptions: List<com.pressia.data.local.SubscriptionEntity>,
+    categories: List<com.pressia.data.local.CategoryEntity>
+): String {
+    val text = buildString {
+        append(provider).append('\n').append(rules).append('\n')
+        append(starred.c).append(':').append(starred.lenSum).append(':').append(starred.maxAt).append('\n')
+        append(reads.c).append(':').append(reads.lenSum).append(':').append(reads.maxAt).append('\n')
+        subscriptions.sortedBy { it.id }.forEach { s ->
+            append(s.id).append('|').append(s.title).append('|').append(s.categoryId)
+                .append('|').append(s.sortOrder).append('\n')
+        }
+        categories.sortedBy { it.id }.forEach { c ->
+            append(c.id).append('|').append(c.label).append('|').append(c.sortOrder).append('\n')
+        }
+    }
+    return java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+}
+
 suspend fun PressRepository.writeAutoBackup() = withContext(Dispatchers.IO) {
     autoBackupWrite.withLock {
+        val dao = db.dao()
         // Base vide et copie jamais écrite sur cet appareil : c'est une restauration Google en
         // cours de reprise. Écrire maintenant la copie vide (et le marqueur `.ecrit`) ferait
         // refuser `restoreAutoBackupIfEmpty`, qui perdrait alors les flux locaux et les favoris.
-        if (autoBackupWorthRestoring(db.dao().subscriptions().size, db.dao().starredCount(), autoBackupMarkFile().exists())) {
+        if (autoBackupWorthRestoring(dao.subscriptions().size, dao.starredCount(), autoBackupMarkFile().exists())) {
             return@withLock
         }
         runCatching {
+            val target = autoBackupFile()
+            val hashFile = autoBackupHashFile()
+            // Empreinte **avant** la sérialisation : le passage en arrière-plan réécrivait sinon
+            // tout l'export (favoris et lus, des milliers de lignes) pour un contenu identique.
+            val data = prefs.data.first()
+            val signature = autoBackupSignature(
+                provider = data[Prefs.PROVIDER].orEmpty(),
+                rules = data[Prefs.RULES].orEmpty(),
+                starred = dao.starredSignature(),
+                reads = dao.localReadSignature(),
+                subscriptions = dao.subscriptions().filter { isLocalProvider(it.provider) },
+                categories = dao.categories().filter { isLocalProvider(it.provider) }
+            )
+            // Contenu identique à la dernière écriture : rien à refaire.
+            if (target.exists() && hashFile.exists() && hashFile.readText() == signature) {
+                autoBackupMarkFile().createNewFile()
+                return@runCatching
+            }
             // Flux locaux seulement : la base exclue de la sauvegarde Google ne contient de toute
-            // façon que les leurs (dossiers locaux), et y mêler ceux des comptes les détacherait de
-            // leurs dossiers au premier réimport.
+            // façon que les leurs (dossiers locaux), et y mêler ceux des comptes les détacherait
+            // de leurs dossiers au premier réimport.
             // Les lus ne sont gardés que dans la fenêtre « Durée d'historique hors favoris »
             // (les favoris, eux, restent sans limite) : sans cette borne la copie grossissait avec
             // tous les articles lus, et un dépassement du quota de 25 Mo ferait sauter la
             // sauvegarde Google entière.
-            val months = prefs.data.first()[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT
+            val months = data[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT
             // « Sans limite » (0) ne doit pas désarmer la borne de la copie : 12 mois.
             val readSince = autoBackupReadSince(System.currentTimeMillis(), months)
             val json = exportJson(
                 AUTO_SECTIONS, localFeedsOnly = true, readSinceMs = readSince, pretty = false
             )
-            val target = autoBackupFile()
-            val hashFile = autoBackupHashFile()
-            // Empreinte des **sections utiles** seulement : `generatedAt` change à chaque export,
-            // et hacher le fichier entier aurait réécrit la copie à chaque passage.
-            val root = org.json.JSONObject(json)
-            val signature = (root.optJSONObject(Sections.ACCOUNTS)?.toString().orEmpty() +
-                root.optJSONArray(Sections.READ)?.toString().orEmpty() +
-                root.optJSONArray(Sections.RULES)?.toString().orEmpty())
-            val hash = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(signature.toByteArray())
-                .joinToString("") { "%02x".format(it) }
-            // Contenu identique à la dernière écriture : rien à refaire.
-            if (target.exists() && hashFile.exists() && hashFile.readText() == hash) {
-                autoBackupMarkFile().createNewFile()
-                return@runCatching
-            }
             val tmp = File(target.parentFile, target.name + ".tmp")
             tmp.writeText(json)
             // Remplacement atomique : une copie tronquée (arrêt en pleine écriture) ne doit pas
@@ -121,7 +159,7 @@ suspend fun PressRepository.writeAutoBackup() = withContext(Dispatchers.IO) {
             // volontaire, pas une restauration Google (voir `autoBackupMarkFile`).
             autoBackupMarkFile().createNewFile()
             // Empreinte de ce qui vient d'être écrit : le prochain passage identique sautera.
-            hashFile.writeText(hash)
+            hashFile.writeText(signature)
         }.onFailure {
             // La copie automatique est la seule sauvegarde des flux locaux : un échec répété
             // laisserait une version périmée sans que personne ne le sache. Un simple log,
@@ -178,14 +216,12 @@ suspend fun PressRepository.restoreAutoBackupIfEmpty(): Boolean = withContext(Di
     // du tableau alors que la base ne le contient plus. Remis à zéro **même si l'import a
     // échoué** : sinon `LAST_SYNC_AT` revenu de Google fige l'application vide, sans synchro.
     prefs.set(Prefs.LAST_SYNC_AT, 0L)
-    prefs.set(Prefs.RECONCILE_TOTALS, "")
-    prefs.set(Prefs.RECONCILE_MARKS, "")
-    prefs.set(Prefs.RECONCILE_FULL_AT, "")
-    prefs.set(Prefs.READLATER_HASHES, "")
+    clearReconcileCaches()
+    clearReadLaterHashes()
     // Journal de synchronisation : le DataStore revenu de Google porte les 48 dernières heures de
     // **l'autre** appareil, et l'import ne le touche pas (clé propre à l'appareil). Le vider ici
     // est le seul endroit où un journal étranger arrive réellement.
-    prefs.set(Prefs.SYNC_LOG, "")
+    clearSyncLog()
     // La copie a été vue par une écriture sur cet appareil : une base vide désormais est un
     // vidage volontaire. Sans ce marqueur, supprimer tous les flux avant la prochaine passe de
     // fond laissait `writeAutoBackup` refuser d'écrire, et l'ancienne copie ressuscitait la

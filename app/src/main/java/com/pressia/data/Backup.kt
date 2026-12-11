@@ -418,10 +418,8 @@ suspend fun PressRepository.restaurationJson(
             // Un compte connecté depuis la sauvegarde reste connecté (voir [mergeAccounts]) :
             // l'écraser laissait ses flux sans propriétaire, donc définitivement hors synchro.
             accountsNow = mergeAccounts(accountsNow, fileAccounts)
-            prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accountsNow))
             // Miroir historique : le premier compte du registre fusionné, jamais celui du fichier.
-            prefs.set(Prefs.PROVIDER, accountsNow.firstOrNull()?.provider ?: LOCAL_PROVIDER)
-            prefs.set(Prefs.TOKEN, accountsNow.firstOrNull()?.token.orEmpty())
+            accountService.replaceAll(accountsNow)
         }
     }
 
@@ -463,9 +461,11 @@ suspend fun PressRepository.restaurationJson(
             // champs historiques ne servent qu'aux sauvegardes d'avant le multi-compte.
             val legacyMirror = filePrefs?.has(Prefs.ACCOUNTS.name) != true
             if (hasTokens && legacyMirror) {
-                o.optString("provider").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.PROVIDER, it) }
+                accountService.replaceMirror(
+                    o.optString("provider").takeIf { it.isNotBlank() },
+                    o.optString("token").takeIf { it.isNotBlank() }
+                )
             }
-            if (hasTokens && legacyMirror) o.optString("token").takeIf { it.isNotBlank() }?.let { prefs.set(Prefs.TOKEN, it) }
             report = report.copy(accounts = cats.size + subs.size)
         }
     }

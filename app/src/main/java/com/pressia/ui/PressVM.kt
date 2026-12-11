@@ -140,6 +140,13 @@ fun parseArticleActions(raw: String): List<String> =
  */
 const val KEEP_MAX = 400
 
+/**
+ * Taille maximale de l'annulation proposée. Au-delà, `undoOffer` garderait des dizaines de
+ * milliers d'identifiants en mémoire (ViewModel) pour toute la page ; le marquage, lui, est
+ * complet — seule l'annulation est omise (voir `offerUndo`).
+ */
+const val UNDO_MAX = 5_000
+
 /** [current] plus [ids], borné à [max] : les derniers ajoutés restent (voir [KEEP_MAX]). */
 fun keptIds(current: Set<String>, ids: Collection<String>, max: Int = KEEP_MAX): Set<String> =
     (current + ids).toList().takeLast(max).toSet()
@@ -567,7 +574,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             // fichier venu d'un appareil sans compte vidait la file montante (lectures hors-ligne
             // jamais poussées, articles rouverts par la réconciliation).
             provider.drop(1).collect { p ->
-                if (isLocalProvider(p) && repo.cloudAccounts().isEmpty()) repo.purgeQueue()
+                if (isLocalProvider(p) && repo.accountService.all().isEmpty()) repo.purgeQueue()
             }
         }
         // Filtre du périmètre de démarrage : sans cela l'œil partirait du défaut global.
@@ -815,12 +822,12 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     private suspend fun refreshNow() {
         try {
         // Un compte connecté avant la version multi-comptes doit être repris avant d'être listé.
-        repo.migrateLegacyAccount()
+        repo.accountService.migrateLegacy()
         categories = repo.categories()
         folders = repo.folders(mergeFolders.value)
         subs = repo.subscriptions()
         unreads = repo.unreadByFeed()
-        folderUnreads = repo.unreadByFolder()
+        folderUnreads = repo.unreadByFolder(unreads)
         // Borné à KEEP_MAX : la requête rend les identifiants légers (pas le HTML), et le
         // balayage de l'écran article ne demande la suite qu'en approchant du bout
         // (`moreScanIds`). La liste, elle, en affiche jusqu'à STREAM_MAX.
@@ -830,7 +837,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             scope.feedId, scope.categoryId, unreadOnly, limit = KEEP_MAX,
             keepIds = keepIds.value.toList()
         )
-        accounts = repo.cloudAccounts()
+        accounts = repo.accountService.all()
         localFeeds = repo.localFeeds()
         } finally {
             loaded = true
@@ -840,7 +847,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /** Compteurs de non-lus seuls (lecture d'un article) : deux requêtes, pas le rafraîchissement complet. */
     private suspend fun refreshUnreadCounts() {
         unreads = repo.unreadByFeed()
-        folderUnreads = repo.unreadByFolder()
+        folderUnreads = repo.unreadByFolder(unreads)
     }
 
     /** Bascule « masquer les flux sans dossier », pour l'écran Accueil. */
@@ -1172,9 +1179,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         expired.filterTo(HashSet()) { id -> accounts.any { it.id == id } }
 
     private suspend fun hasExpiredCloudAccount(): Boolean {
-        val expired = repo.expiredAccounts()
+        val expired = repo.accountService.expired()
         if (expired.isEmpty()) return false
-        val cloudIds = repo.cloudAccounts().mapTo(HashSet()) { it.id }
+        val cloudIds = repo.accountService.all().mapTo(HashSet()) { it.id }
         return expired.any { it in cloudIds }
     }
 
@@ -1203,7 +1210,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
         // Les échecs sont indexés par identifiant de compte : on les nomme avec la précision
         // utile (« Feedly · travail ») au lieu du seul service, qui confondait deux comptes.
-        val accountsNow = repo.cloudAccounts()
+        val accountsNow = repo.accountService.all()
         val accountLabels = accountsNow.associate { it.id to com.pressia.data.feedAccountLabel(it.id, accountsNow) }
         fun failureName(id: String) = accountLabels[id] ?: id
         val base = when {
@@ -1476,14 +1483,19 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
         // Un dossier sans flux n'a aucun article : liste vide n'y vaut pas « tout le compte ».
         if (folder != null && ids.isEmpty()) return@launch
-        // IDs avant marquage (exactement ceux qui vont passer en lus, favoris/read later
-        // exclus) : l'annulation sait quoi rouvrir.
-        val marked = if (ids.isEmpty()) repo.allMarkableIds() else repo.feedsMarkableIds(ids)
-        // Annulation proposée AVANT l'écriture et la poussée au compte : le bouton de la barre
-        // bascule en flèche d'annulation dès l'appui, sans attendre la file montante ni le réseau
-        // (plusieurs secondes sur « tout le compte »).
-        offerUndo(marked)
-        repo.markAllRead(ids)
+        val total = repo.countMarkable(ids)
+        if (total in 1..UNDO_MAX) {
+            // IDs de l'annulation (favoris/read later exclus) retenus en mémoire : petite
+            // opération, et la pastille apparaît dès l'appui (avant la poussée réseau).
+            val marked = if (ids.isEmpty()) repo.allMarkableIds() else repo.feedsMarkableIds(ids)
+            offerUndo(marked)
+            repo.markAllRead(ids)
+        } else {
+            // Gros marquage : l'annulation passe par le **repère** `readAt` rendu par le dépôt,
+            // sans garder la liste (voir `offerBulkUndo`). Elle apparaît après l'écriture.
+            val at = repo.markAllRead(ids)
+            if (at != null) offerBulkUndo(at, ids, total)
+        }
         // Tout est lu : rien à garder « collant », sinon la liste « non-lus seuls » restait pleine.
         keepIds.value = emptySet()
         refresh()
@@ -1492,15 +1504,20 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     /**
      * « Tout marquer lu » sur un périmètre choisi ailleurs que dans la liste courante : l'appui
      * long sur un flux ou un dossier de l'accueil (voir `SubscriptionsScreen`). Même mécanique que
-     * [markAllRead] — annulation proposée avant l'écriture, rien de « collant » ensuite — mais le
-     * périmètre est celui de la ligne touchée, pas celui de l'écran ouvert. Une liste vide ne
-     * déclenche rien : il n'y a pas de « tout le compte » implicite ici.
+     * [markAllRead] — annulation proposée, rien de « collant » ensuite — mais le périmètre est
+     * celui de la ligne touchée, pas celui de l'écran ouvert. Une liste vide ne déclenche rien :
+     * il n'y a pas de « tout le compte » implicite ici.
      */
     fun markAllReadFor(feedIds: List<String>) = viewModelScope.launch {
         if (feedIds.isEmpty()) return@launch
-        val marked = repo.feedsMarkableIds(feedIds)
-        offerUndo(marked)
-        repo.markAllRead(feedIds)
+        val total = repo.countMarkable(feedIds)
+        if (total in 1..UNDO_MAX) {
+            offerUndo(repo.feedsMarkableIds(feedIds))
+            repo.markAllRead(feedIds)
+        } else {
+            val at = repo.markAllRead(feedIds)
+            if (at != null) offerBulkUndo(at, feedIds, total)
+        }
         refresh()
     }
     /**
@@ -1787,8 +1804,22 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         refresh()
         reloadSearch()
     }
-    /** Proposition d'annulation d'un marquage groupé (« tout marquer lu », menu appui long). */
-    data class UndoOffer(val ids: List<String>, val label: String, val origin: String = "")
+    /**
+     * Proposition d'annulation d'un marquage groupé (« tout marquer lu », menu appui long).
+     *
+     * Les identifiants sont soit portés en clair ([ids], petite opération ou liste déjà en
+     * mémoire — recherche, doublons), soit **relus** au moment de l'annulation par le repère
+     * [markedAt] posé sur `readAt` ([feedIds] en est le périmètre). Le second cas ne garde donc
+     * aucune liste en mémoire pendant toute la session.
+     */
+    data class UndoOffer(
+        val ids: List<String>,
+        val label: String,
+        val origin: String = "",
+        val count: Int = ids.size,
+        val markedAt: Long? = null,
+        val feedIds: List<String> = emptyList()
+    )
     var undoOffer by mutableStateOf<UndoOffer?>(null)
         private set
     /**
@@ -1800,12 +1831,26 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         private set
     /** Propose l'annulation : vide = rien à annuler, pas de bouton. */
     fun offerUndo(ids: List<String>, origin: String = "") {
-        undoOffer = if (ids.isEmpty()) null else UndoOffer(
+        // Les listes explicites au-delà de UNDO_MAX ne sont pas retenues : elles sont déjà en
+        // mémoire pour l'opération, pas pour toute la session. Les marquages de masse passent par
+        // `offerBulkUndo` (repère `readAt`), sans liste.
+        undoOffer = if (ids.isEmpty() || ids.size > UNDO_MAX) null else UndoOffer(
             ids,
             if (ids.size == 1) "1 article marqué lu" else "${ids.size} articles marqués lus",
             origin
         )
         undoPillVisible = undoOffer != null
+    }
+    /** Annulation d'un marquage de masse : [markedAt] identifie les articles par leur `readAt`. */
+    private fun offerBulkUndo(markedAt: Long, feedIds: List<String>, count: Int) {
+        undoOffer = UndoOffer(
+            ids = emptyList(),
+            label = if (count == 1) "1 article marqué lu" else "$count articles marqués lus",
+            count = count,
+            markedAt = markedAt,
+            feedIds = feedIds
+        )
+        undoPillVisible = true
     }
     /** Efface la pastille (délai écoulé) sans abandonner l'annulation (voir `undoOffer`). */
     fun dismissUndoPill() {
@@ -1820,8 +1865,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun undoMarkRead() = viewModelScope.launch {
         val o = undoOffer ?: return@launch
         dismissUndo()
-        repo.markArticlesUnread(o.ids)
-        keepIds.value = keepIds.value - o.ids.toSet()
+        val ids = o.markedAt?.let { repo.idsMarkedRead(it, o.feedIds) } ?: o.ids
+        if (ids.isEmpty()) return@launch
+        repo.markArticlesUnread(ids)
+        keepIds.value = keepIds.value - ids.toSet()
         refresh()
         // Écran Doublons : les groupes rouverts doivent réapparaître dans la liste affichée.
         if (dupScanned) dups = repo.duplicateGroups()
@@ -1854,8 +1901,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         dupScanned = true
     }
     fun loadAccount() = viewModelScope.launch {
-        repo.migrateLegacyAccount()
-        accounts = repo.cloudAccounts()
+        repo.accountService.migrateLegacy()
+        accounts = repo.accountService.all()
         localFeeds = repo.localFeeds()
     }
 
@@ -1930,7 +1977,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             com.pressia.data.remote.Instapaper.AuthResult.Ok -> {
                 prefs.set(Prefs.INSTAPAPER_USER, u)
                 prefs.set(Prefs.INSTAPAPER_PASS, pass)
-                repo.clearAccountExpired("instapaper")
+                repo.accountService.clearExpired("instapaper")
                 done("Compte Instapaper connecté")
                 // Session web en arrière-plan : silencieuse, le drapeau sert au mode « choose ».
                 try {
@@ -1948,8 +1995,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun disconnectInstapaper() = viewModelScope.launch {
         prefs.set(Prefs.INSTAPAPER_USER, "")
         prefs.set(Prefs.INSTAPAPER_PASS, "")
-        repo.clearAccountExpired("instapaper")
-        repo.clearAccountExpired("instapaper_web")
+        repo.accountService.clearExpired("instapaper")
+        repo.accountService.clearExpired("instapaper_web")
         try {
             com.pressia.data.remote.InstapaperWeb.logout()
         } catch (_: Exception) { /* cookies déjà partis */ }
@@ -1974,8 +2021,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         val title = com.pressia.data.remote.cleanTitle(article.title).ifBlank { "(sans titre)" }
         val res = com.pressia.data.remote.Instapaper.add(user, pass, url, title)
         // Mot de passe refusé = session expirée : l'écran Comptes le signale avec réinvite.
-        if (res == com.pressia.data.remote.Instapaper.AddResult.InvalidCredentials) repo.markAccountExpired("instapaper")
-        else if (res == com.pressia.data.remote.Instapaper.AddResult.Ok) repo.clearAccountExpired("instapaper")
+        if (res == com.pressia.data.remote.Instapaper.AddResult.InvalidCredentials) repo.accountService.markExpired("instapaper")
+        else if (res == com.pressia.data.remote.Instapaper.AddResult.Ok) repo.accountService.clearExpired("instapaper")
         done(
             when (res) {
                 com.pressia.data.remote.Instapaper.AddResult.Ok -> "Envoyé vers Instapaper"
@@ -2013,8 +2060,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     suspend fun withWebSession(): Boolean {
         if (com.pressia.data.remote.InstapaperWeb.session() != null) {
-            repo.clearAccountExpired("instapaper")
-            repo.clearAccountExpired("instapaper_web")
+            repo.accountService.clearExpired("instapaper")
+            repo.accountService.clearExpired("instapaper_web")
             return true
         }
         val user = prefs.data.first()[Prefs.INSTAPAPER_USER].orEmpty()
@@ -2029,10 +2076,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Refus net avec les identifiants mémorisés : c'est le mot de passe stocké qui est
         // mauvais, donc l'alerte visible du compte (« instapaper ») est levée.
         if (ok) {
-            repo.clearAccountExpired("instapaper")
-            repo.clearAccountExpired("instapaper_web")
+            repo.accountService.clearExpired("instapaper")
+            repo.accountService.clearExpired("instapaper_web")
         } else {
-            repo.markAccountExpired("instapaper")
+            repo.accountService.markExpired("instapaper")
         }
         return ok
     }
@@ -2191,8 +2238,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         backfillJob = viewModelScope.launch {
             // Identité des comptes déjà connus, relevée AVANT l'enregistrement : une
             // reconnexion conserve l'identifiant du compte, un compte neuf en reçoit un autre.
-            val known = repo.cloudAccounts().mapTo(HashSet()) { it.id }
-            val connected = repo.addAccount(service, token, name, refreshToken)
+            val known = repo.accountService.all().mapTo(HashSet()) { it.id }
+            val connected = repo.accountService.add(service, token, name, refreshToken)
             val reconnected = connected.id in known
             refreshNow()
             // La passe en cours a été lancée avec l'ancien jeton : elle est condamnée.

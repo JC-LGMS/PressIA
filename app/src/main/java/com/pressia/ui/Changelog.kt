@@ -65,6 +65,42 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.55",
+        listOf(
+            ChangelogItem(
+                "2026-12-11",
+                "Audit : comptes et « Read later » extraits, quinze corrections",
+                "Audit complet du dépôt, puis corrections.\n\n" +
+                    "Découpage :\n" +
+                    "- `AccountService` : registre des comptes, jetons, renouvellement Inoreader et " +
+                    "sessions expirées ; ses trois verrous y vivent désormais.\n" +
+                    "- `ReadLaterService` : tableau « Read later » des comptes, son empreinte et son " +
+                    "verrou.\n" +
+                    "- `PressRepository` ne touche plus directement aux comptes, aux sessions " +
+                    "expirées ni aux empreintes « Read later » ; l'import de sauvegarde et la copie " +
+                    "automatique passent par les services.\n\n" +
+                    "Corrections :\n" +
+                    "- Passe images lue par pages (curseur `published, id`) : la bibliothèque et " +
+                    "toutes ses URL ne sont plus tenues en mémoire.\n" +
+                    "- « Tout marquer lu » décide des favoris sous le verrou des articles ; " +
+                    "l'annulation passe par le repère `readAt`, sans garder la liste, et les mises " +
+                    "à jour ne touchent plus les articles déjà lus.\n" +
+                    "- Renommage d'un dossier fusionné : arrêt au premier refus du compte.\n" +
+                    "- Suppression d'un compte hors ligne : plus d'appels réseau en série sous le " +
+                    "verrou de synchronisation.\n" +
+                    "- Import OPML groupé : plus de balayages de table entière par flux.\n" +
+                    "- Empreinte de la copie automatique calculée avant l'export.\n" +
+                    "- Fin de synchronisation commune à la synchro normale et à la première " +
+                    "connexion.\n" +
+                    "- Compteur de nouveautés sans doublons, formateurs de date réutilisés par fil, " +
+                    "code mort retiré.\n" +
+                    "- Tests instrumentés : cycle de vie d'un compte (flux partagé, suppression, " +
+                    "repli « Read later ») et annulation d'un marquage de masse.",
+                time = "01:41"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.54",
         listOf(
             ChangelogItem(

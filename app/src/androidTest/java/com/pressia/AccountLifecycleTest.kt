@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.pressia
+
+import com.pressia.data.AccountStore
+import com.pressia.data.CloudAccount
+import com.pressia.data.PressRepository
+import com.pressia.data.buildDatabase
+import com.pressia.data.local.ArticleEntity
+import com.pressia.data.local.CategoryEntity
+import com.pressia.data.local.Prefs
+import com.pressia.data.local.SubscriptionEntity
+import com.pressia.data.local.SyncActionEntity
+import com.pressia.data.remote.FeedProvider
+import com.pressia.data.remote.IdSet
+import com.pressia.data.remote.StreamPage
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Chemins destructeurs du dépôt, sans interface : suppression d'un compte qui partage un flux, et
+ * replongée du tableau « Read later » avec une étoile encore en file.
+ *
+ * Aucun réseau : les fournisseurs sont des faux (même motif que `SyncConcurrencyTest`). La base
+ * et préférences sont celles de l'application, remises à zéro par `AppTest.resetApp`.
+ */
+class AccountLifecycleTest : AppTest() {
+
+    private val feedId = "feed/https://shared.invalid/rss"
+    private val feedAccount = CloudAccount("feedly#aa", "feedly", "t1", "Compte A", "u1")
+    private val otherAccount = CloudAccount("inoreader#bb", "inoreader", "t2", "Compte B", "u2")
+
+    /** Feedly : ne répond que pour le tableau « Read later » du test. */
+    private class FakeFeedly(
+        private val ids: Set<String> = emptySet(),
+        private val items: List<ArticleEntity> = emptyList()
+    ) : FeedProvider {
+        override val id = "feedly"
+        override suspend fun categories(token: String?): List<CategoryEntity> = emptyList()
+        override suspend fun subscriptions(token: String?): List<SubscriptionEntity> = emptyList()
+        override suspend fun stream(
+            token: String?, feedId: String?, categoryId: String?, max: Int,
+            continuation: String?, newerThanMs: Long?
+        ): StreamPage = StreamPage(emptyList())
+        override suspend fun markRead(token: String?, articleIds: List<String>) {}
+        override suspend fun markUnread(token: String?, articleIds: List<String>) {}
+        override suspend fun markAllRead(token: String?, feedIds: List<String>) {}
+        override suspend fun readLaterIds(token: String?, max: Int): IdSet = IdSet(ids, complete = true)
+        override suspend fun readLater(token: String?, max: Int): List<ArticleEntity> = items
+    }
+
+    /** Inoreader : dit s'il suit encore le flux partagé. */
+    private class FakeInoreader(private val followed: Boolean) : com.pressia.data.remote.InoreaderProvider() {
+        override val id = "inoreader"
+        override suspend fun subscriptions(token: String?): List<SubscriptionEntity> =
+            if (followed) listOf(
+                SubscriptionEntity(
+                    id = "feed/https://shared.invalid/rss",
+                    title = "Partagé",
+                    provider = "inoreader"
+                )
+            ) else emptyList()
+    }
+
+    private suspend fun prepare(prefs: Prefs, starred: Boolean = true) {
+        prefs.set(Prefs.MAX_ITEMS, 5000)
+        prefs.set(Prefs.HISTORY_MONTHS, 0)
+        prefs.set(Prefs.ACCOUNTS, AccountStore.encode(listOf(feedAccount, otherAccount)))
+        prefs.set(Prefs.PROVIDER, feedAccount.provider)
+        prefs.set(Prefs.TOKEN, feedAccount.token)
+        val db = buildDatabase(ctx)
+        try {
+            val dao = db.dao()
+            dao.upsertSubscriptions(
+                listOf(
+                    SubscriptionEntity(
+                        id = feedId, title = "Partagé", url = "https://shared.invalid/rss",
+                        provider = feedAccount.id
+                    )
+                )
+            )
+            dao.upsertArticles(
+                listOf(
+                    ArticleEntity(
+                        id = "a1", feedId = feedId, title = "Un", url = "https://shared.invalid/1",
+                        published = 1_000L, starred = starred
+                    ),
+                    ArticleEntity(
+                        id = "a2", feedId = feedId, title = "Deux", url = "https://shared.invalid/2",
+                        published = 2_000L
+                    )
+                )
+            )
+        } finally {
+            db.close()
+        }
+    }
+
+    /**
+     * Supprimer un compte ne doit pas emporter les articles d'un flux qu'un compte d'un **autre
+     * service** suit encore : la ligne est confiée au survivant, sans quoi ses étoiles locales
+     * disparaîtraient avec le compte.
+     */
+    @Test
+    fun suppression_de_compte_garde_le_flux_suivi_ailleurs() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prepare(prefs)
+            val db = buildDatabase(ctx)
+            try {
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(),
+                    inoreader = FakeInoreader(followed = true)
+                )
+                repo.withSyncLock { repo.deleteAccount(feedAccount.id) }
+
+                assertEquals(
+                    "le compte supprimé ne doit plus être au registre",
+                    listOf(otherAccount.id),
+                    repo.accountService.all().map { it.id }
+                )
+                val dao = db.dao()
+                assertEquals(
+                    "la ligne est confiée au compte survivant",
+                    otherAccount.id,
+                    dao.subscription(feedId)?.provider
+                )
+                assertEquals("les articles restent", 2, dao.articleCount(feedId))
+                assertEquals("l'étoile locale survit", true, dao.article("a1")?.starred)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /** Et si personne ne le suit, la ligne part (les favoris, eux, restent des orphelins). */
+    @Test
+    fun suppression_de_compte_retire_un_flux_que_personne_ne_suit() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prepare(prefs)
+            val db = buildDatabase(ctx)
+            try {
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(),
+                    inoreader = FakeInoreader(followed = false)
+                )
+                repo.withSyncLock { repo.deleteAccount(feedAccount.id) }
+
+                val dao = db.dao()
+                assertNull("le flux n'est plus suivi", dao.subscription(feedId))
+                // L'article non marqué part avec le flux ; l'étoilé reste (état local conservé).
+                assertNull("un article sans marque part", dao.article("a2"))
+                assertTrue("l'étoile reste un orphelin visible", dao.article("a1")?.starred == true)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /**
+     * Le tableau « Read later » est réimporté et son service écrit sur les articles ; une étoile
+     * retirée pendant/avant la replongée, encore en file, est rejouée **après** l'import — sinon
+     * la remise en tableau l'écraserait jusqu'à la passe suivante.
+     */
+    @Test
+    fun read_later_importe_puis_rejoue_la_file() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prefs.set(Prefs.ACCOUNTS, AccountStore.encode(listOf(feedAccount)))
+            prefs.set(Prefs.READLATER_HASHES, "")
+            val items = listOf(
+                ArticleEntity(
+                    id = "a1", feedId = feedId, title = "Un", url = "https://shared.invalid/1",
+                    published = 1_000L, laterSaved = true, feedTitle = "Partagé"
+                ),
+                ArticleEntity(
+                    id = "a2", feedId = feedId, title = "Deux", url = "https://shared.invalid/2",
+                    published = 2_000L, laterSaved = true, feedTitle = "Partagé"
+                )
+            )
+            val db = buildDatabase(ctx)
+            try {
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(ids = setOf("a1", "a2"), items = items)
+                )
+                val dao = db.dao()
+                dao.upsertSubscriptions(
+                    listOf(SubscriptionEntity(id = feedId, title = "Partagé", provider = feedAccount.id))
+                )
+                // Une étoile retirée sur a1 attend d'être poussée : la replongée ne doit pas la
+                // remettre en place.
+                dao.enqueue(SyncActionEntity(articleId = "a1", feedId = feedAccount.id, kind = "unsave"))
+
+                repo.syncReadLater()
+
+                assertEquals(
+                    "a2 est rangé dans le tableau du compte, avec sa provenance",
+                    "feedly",
+                    dao.article("a2")?.laterProvider
+                )
+                assertTrue("a2 est marqué", dao.article("a2")?.laterSaved == true)
+                assertFalse(
+                    "le retrait encore en file est rejoué après l'import",
+                    dao.article("a1")?.laterSaved == true
+                )
+            } finally {
+                db.close()
+            }
+        }
+    }
+}

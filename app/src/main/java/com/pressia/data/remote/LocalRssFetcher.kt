@@ -486,18 +486,36 @@ object LocalRssFetcher {
     private fun parseDate(s: String): Long? {
         if (s.isBlank()) return null
         try { return java.time.Instant.parse(s).toEpochMilli() } catch (_: Exception) {}
-        // RFC-822 / RSS pubDate, avec ou sans jour de semaine
+        // RFC-822 / RSS pubDate, avec ou sans jour de semaine. Les formateurs sont réutilisés
+        // **par fil** (SimpleDateFormat n'est pas thread-safe) : un flux de 500 entrées en
+        // créait 1 500 à chaque synchronisation.
         val core = s.substringAfter(", ", s).trim()
-        for (fmt in listOf("dd MMM yyyy HH:mm:ss Z", "dd MMM yyyy HH:mm:ss z", "yyyy-MM-dd")) {
+        for (f in DATE_FORMATS.get() ?: return null) {
             try {
-                return SimpleDateFormat(fmt, Locale.US).apply {
+                return f.format.parse(if (f.dateOnly) s else core)?.time
+            } catch (_: Exception) { }
+        }
+        return null
+    }
+
+    /** Un formateur et sa façon de lire la chaîne (date seule, ou date-heure déjà émondée). */
+    private class DateFormat(val format: SimpleDateFormat, val dateOnly: Boolean)
+
+    private val DATE_FORMATS = object : ThreadLocal<List<DateFormat>>() {
+        override fun initialValue(): List<DateFormat> = listOf(
+            "dd MMM yyyy HH:mm:ss Z" to false,
+            "dd MMM yyyy HH:mm:ss z" to false,
+            "yyyy-MM-dd" to true
+        ).map { (pattern, dateOnly) ->
+            DateFormat(
+                SimpleDateFormat(pattern, Locale.US).apply {
                     timeZone = TimeZone.getTimeZone("GMT")
                     // Sans stricte, « 2026-13-01 » devient janvier 2027 et « 32 Jun » le
                     // 2 juillet : une date inventée trie, retient et purge au mauvais moment.
                     isLenient = false
-                }.parse(if (fmt.startsWith("yyyy")) s else core)?.time
-            } catch (_: Exception) { }
+                },
+                dateOnly
+            )
         }
-        return null
     }
 }

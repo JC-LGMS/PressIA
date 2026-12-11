@@ -3,10 +3,14 @@
 package com.pressia
 
 import com.pressia.data.ImportReport
+import com.pressia.data.autoBackupSignature
 import com.pressia.data.backupSectionsIn
 import com.pressia.data.checkBackupFormat
 import com.pressia.data.restorablePrefs
+import com.pressia.data.local.CategoryEntity
 import com.pressia.data.local.Prefs
+import com.pressia.data.local.PressDao
+import com.pressia.data.local.SubscriptionEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -88,5 +92,58 @@ class BackupAuditTest {
         // proposée : cocher une section vide ne restaure rien.
         val annonceur = JSONObject().put("sections", JSONArray().put("stats"))
         assertTrue(backupSectionsIn(annonceur).isEmpty())
+    }
+
+    /**
+     * L'empreinte de la copie automatique doit changer sur ce qu'elle emporte : un favori, une
+     * lecture locale, un dossier. Elle est comparée **avant** l'export, sans quoi chaque passage
+     * en arrière-plan re-sérialisait toute la bibliothèque.
+     */
+    @Test fun `empreinte de la copie automatique suit les donnees`() {
+        val subs = listOf(SubscriptionEntity("f1", "Flux", categoryId = "c1", provider = "local"))
+        val cats = listOf(CategoryEntity("c1", "Tech"))
+        val base = autoBackupSignature(
+            provider = "local", rules = "",
+            starred = PressDao.BackupSignature(1, 10, 0),
+            reads = PressDao.BackupSignature(2, 20, 5_000),
+            subscriptions = subs, categories = cats
+        )
+        assertEquals(
+            "deux empreintes identiques pour le même état",
+            base,
+            autoBackupSignature(
+                "local", "", PressDao.BackupSignature(1, 10, 0),
+                PressDao.BackupSignature(2, 20, 5_000), subs, cats
+            )
+        )
+        // Un favori de plus.
+        assertTrue(
+            base != autoBackupSignature(
+                "local", "", PressDao.BackupSignature(2, 10, 0),
+                PressDao.BackupSignature(2, 20, 5_000), subs, cats
+            )
+        )
+        // Une lecture locale de plus.
+        assertTrue(
+            base != autoBackupSignature(
+                "local", "", PressDao.BackupSignature(1, 10, 0),
+                PressDao.BackupSignature(3, 20, 5_000), subs, cats
+            )
+        )
+        // Un flux déplacé de dossier (même nombre, même longueur d'identifiants).
+        assertTrue(
+            base != autoBackupSignature(
+                "local", "", PressDao.BackupSignature(1, 10, 0),
+                PressDao.BackupSignature(2, 20, 5_000),
+                listOf(subs[0].copy(categoryId = null)), cats
+            )
+        )
+        // Une règle ajoutée.
+        assertTrue(
+            base != autoBackupSignature(
+                "local", "[{\"i\":\"r1\"}]", PressDao.BackupSignature(1, 10, 0),
+                PressDao.BackupSignature(2, 20, 5_000), subs, cats
+            )
+        )
     }
 }

@@ -61,11 +61,13 @@ seul coût du découpage ; ne pas regrouper « pour aller plus vite ».
 ### Carte des modules `data/`
 
 `PressRepository` reste le gros du dépôt (synchro descendante et montante, file montante,
-rétention, registre des comptes). Les services extraits en 1.51–1.53 :
+rétention, application des règles). Les services extraits (1.51 → 1.55) :
 
 | Fichier | Rôle |
 |---|---|
 | `ImagePass.kt` | passe images : miniatures, images du corps, son verrou |
+| `AccountService.kt` | registre des comptes, jetons, renouvellement, sessions expirées (ses trois verrous) |
+| `ReadLaterService.kt` | tableau « Read later » des comptes, son empreinte et son verrou |
 | `FaviconService.kt` | favicons (passe mensuelle, préchargement) |
 | `SearchService.kt` | index FTS4 et SQL brut |
 | `StatsService.kt` | statistiques, remise à zéro |
@@ -77,10 +79,11 @@ rétention, registre des comptes). Les services extraits en 1.51–1.53 :
 
 ### État du découpage
 
-Fait : les services ci-dessus, puis `ImagePass` et son verrou (1.53), gardés par deux tests de
-concurrence. Reste, si le découpage reprend : la file montante (`pushQueue`, `pushMutex`) et le
-rebranchement de l'interface. La synchro descendante, `applyRules` et le registre des comptes
-restent volontairement dans le dépôt.
+Fait : les services ci-dessus, `ImagePass` et son verrou (1.53, deux tests de concurrence), puis
+`AccountService` et `ReadLaterService` (1.55). Chaque service possède ses verrous : le dépôt ne
+touche plus directement à `ACCOUNTS`, `EXPIRED_ACCOUNTS` ni `READLATER_HASHES`. Reste, si le
+découpage reprend : la file montante (`pushQueue`, `pushMutex`) et le rebranchement de l'interface.
+La synchro descendante et `applyRules` restent volontairement dans le dépôt.
 
 ## Travailler ici
 
@@ -468,7 +471,7 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
     champ et l'en-tête affiché suivent la forme reconnue par `inoreaderAuth`). Les valeurs secrètes
     sont **masquées par défaut** (bouton œil). Un identifiant
     égal à la valeur par défaut est stocké **vide** : la valeur par défaut reste ainsi vivante.
-    `PressRepository.replaceAccountToken` remplace le jeton **en place** — le compte garde son
+    `AccountService.replaceToken` remplace le jeton **en place** — le compte garde son
     `id`, donc ses dossiers, ses abonnements et ses articles — et **refuse** un jeton que le
     service n'accepte pas ou qui appartient à un autre utilisateur. Une fois le jeton validé, il
     **lève aussi le drapeau « session expirée »** du compte, et vide le jeton de renouvellement
@@ -504,18 +507,24 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   `Prefs.kt`) : un fichier tronqué faisait lever chaque lecture au démarrage — plantage en boucle,
   sans autre sortie que « effacer les données » (qui emporte aussi les jetons). La copie
   automatique restaure comptes et favoris au lancement suivant.
-- **Le registre des comptes est sous `accountMutex`** : `addAccount`, `renewInoreaderToken`,
-  `replaceAccountToken`, `deleteAccount` et `migrateLegacyAccount` font tous
-  `cloudAccounts()` → mutation → `prefs.set(ACCOUNTS)` ; deux séquences simultanées perdaient la
-  première (compte ajouté pendant un renouvellement). `deleteAccount` efface `PROVIDER`/`TOKEN`
-  **avant** `ACCOUNTS` (le repli de `cloudAccounts` les relit quand le registre est vide).
+- **Le registre des comptes est sous `accountMutex`, dans `AccountService`** : `add`,
+  `remove`, `renewInoreaderToken`, `replaceToken`, `replaceAll` et `migrateLegacy` font tous
+  `all()` → mutation → `prefs.set(ACCOUNTS)` ; deux séquences simultanées perdaient la première
+  (compte ajouté pendant un renouvellement). Le miroir `PROVIDER`/`TOKEN` s'écrit **dans le même
+  verrou**. `remove` efface `PROVIDER`/`TOKEN` **avant** `ACCOUNTS` quand plus rien ne reste (le
+  repli de `all()` les relit quand le registre est vide). Les sessions expirées ont leur propre
+  verrou (`expiredMutex`) et le renouvellement Inoreader le sien (`renewMutex`, avec le jeton neuf
+  gardé dix minutes) : ordre de prise `renewMutex → accountMutex → expiredMutex`, jamais l'inverse.
   Supprimer un compte **réaffecte au jumeau** les flux qu'il suit encore : deux comptes du même
   service partagent une seule ligne `subscriptions`, possédée par le premier synchronisé, et
   l'effacer emportait les articles et les étoiles **locales** de l'autre (`reassignSubscriptions`,
   même règle dans la branche « désabonné côté serveur » ; la passe du survivant retire les flux
-  qu'il ne suit pas). Le cache Coil n'est plus vidé en entier : seules les images des articles
-  supprimés sont purgées (même motif que `purgeFeed`), les autres flux gardent leurs images
-  hors-ligne.
+  qu'il ne suit pas). Quand le flux peut aussi être suivi par un compte d'un **autre** service, la
+  vérification interroge les autres comptes — **sauf hors ligne**, où elle est déclarée impossible
+  sans appel (la ligne est gardée pour la passe suivante) : sinon un appel par compte, chacun avec
+  son délai, bloquait la suppression verrou de synchro tenu. Le cache Coil n'est plus vidé en
+  entier : seules les images des articles supprimés sont purgées (même motif que `purgeFeed`), les
+  autres flux gardent leurs images hors-ligne.
 - **Journalisation** : l'intercepteur OkHttp de Feedly n'existe qu'en `BuildConfig.DEBUG` (en
   release il écrivait les URLs complètes, `streamId=user/<uid>/…`), et l'échange PKCE de Feedly
   ne journalise plus le corps d'une réponse sans jeton reconnu (c'était le jeton lui-même sur
@@ -740,7 +749,7 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
 - **La file ne se bloque plus sur un compte expiré ni sur le réseau** : `pushQueue` sort tôt si
   `!isOnline()` (sinon dix articles lus tentaient dix envois), et quand une page ne retire aucune
   ligne, les flux des comptes dont la session vient d'être déclarée morte sont **écartés**
-  (`pendingSyncExcept`, liste `skipped` reconstruite depuis `expiredAccounts`) : leurs lignes
+  (`pendingSyncExcept`, liste `skipped` reconstruite depuis `AccountService.expired()`) : leurs lignes
   restent pour la reconnexion, les comptes suivants passent, et `finishSync` annonce
   « Reconnecter ». Un échec **réseau** (`IOException`) reporte le lot au lieu de retomber article
   par article (`flushRows`) : le repli à l'unité est réservé aux refus HTTP, qui seuls peuvent
@@ -777,6 +786,20 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   `MainActivity` anime le compteur (`animateIntAsState`, 400 ms) : le nombre rejoint la valeur
   réelle sans la dépasser. Le total peut inclure d'autres lignes déjà en file, d'où
   `done.coerceAtMost(total)`.
+- **« Tout marquer lu » décide sous le verrou des articles.** `markAllRead` relève la présence de
+  favoris/« Read later » (`hasExcludedUnread`, un `EXISTS` : la liste complète des favoris n'est
+  plus matérialisée pour un test de vacuité) et décide du marquage de masse **dans**
+  `articlesMutex`. Décidé avant, un article étoilé entre la lecture et l'écriture était compris
+  dans le lot et passait en lu. Le repli à l'unité prend sa liste (`markableIds`) sous le même
+  verrou (`markReadLocked`) et pousse dehors : le réseau ne retient pas le verrou.
+  **L'annulation d'un gros marquage ne garde pas la liste** : `markAllRead` rend le repère
+  `readAt` posé (strictement supérieur à toute date connue, sous le verrou) et
+  `idsMarkedRead(at, feedIds)` relit les articles au moment de l'annulation. Les mises à jour
+  de masse ne touchent **que les non-lus** (`WHERE unread = 1`) : le repère ne désigne donc que
+  les articles réellement marqués, et la date de lecture des articles déjà lus n'est plus
+  réécrite (statistiques « passés en lu sans ouvrir »). Les listes **explicites** (recherche,
+  doublons, menu « plus récents/anciens ») restent bornées à `UNDO_MAX` (5 000) : elles sont
+  déjà en mémoire pour l'opération, mais ne sont pas retenues pour toute la session au-delà.
 - Marquage de masse Feedly : `POST /v3/markers` accepte `type":"feeds"` (ou `"categories"`, avec ou
   sans `asOf`) puis les **ignore** — HTTP 200, corps vide, `markers/counts` inchangé (vérifié en
   direct). Seul `type":"entries"` marque vraiment : `FeedlyProvider.markAllRead` /
@@ -832,7 +855,7 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   par `MIGRATION_8_9`) : c'est ce qui sépare les filtres « À lire plus tard - Feedly » et
   « - Inoreader » des Favoris, y compris pour les articles d'un flux **désabonné** — filtrer sur
   `subscriptions` en laissait 15 sur 19 dans « tous seulement ». La provenance est posée à
-  l'étoile (`setStarred`) et à chaque import de tableau (`syncReadLater`), préservée par
+  l'étoile (`setStarred`) et à chaque import de tableau (`ReadLaterService.sync()`), préservée par
   `mergeIncomingArticle` ; l'empreinte du tableau (`savedHash`) porte le **service**, ce qui force
   une réimportation unique après la migration 8→9 (sans elle, un tableau « inchangé » ne se
   réattribuait jamais). L'effacement d'une replongée est **propre au service**
@@ -880,11 +903,11 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
 - **Session expirée : annoncée au bon moment, et elle reste.** Avec **un seul** compte cloud,
   le bandeau affiche « Session expirée : reconnectez le compte » dès le début de la passe (le
   collecteur de `syncStep` force le message) ou dès le 401 reçu en route (collecteur
-  d'`expiredAccounts`) ; avec **plusieurs** comptes, leurs étapes continuent de défiler et
+  d'`AccountService.expired()`) ; avec **plusieurs** comptes, leurs étapes continuent de défiler et
   l'annonce attend `finishSync`. Dans les deux cas le bandeau ne se referme plus tout seul
   (plus de 12 s) : il tient tant que la session n'est pas rétablie, et revient sur les écrans de
   contenu s'il a été fermé pour ouvrir la page de connexion (`LaunchedEffect(current,
-  expiredIds)`). C'est le retour à zéro d'`expiredAccounts` qui le ferme.
+  expiredIds)`). C'est le retour à zéro d'`AccountService.expired()` qui le ferme.
   **La passe s'arrête après les articles quand plus rien n'est joignable** :
   `allSessionsDead` (pur, testé) est vrai si **tous** les comptes cloud sont marqués expirés
   et qu'aucun flux local ne prend le relais ; `syncPipeline` saute alors les images, le
@@ -1272,17 +1295,22 @@ elle-même vit dans `ImagePass`.)*
   récents d'abord (ordre de la requête), miniature puis images du corps de chacun, les
   miniatures perdues en dernier — deux tas (toutes les miniatures, puis tous les corps)
   reléguaient les images du dernier article derrière celles de la veille, alors que six
-  téléchargements seulement tournent à la fois. **Les téléchargements partent par paquets**
-  (`IMAGE_BATCH`, 200) : `articlesPendingImages()` n'a pas de plafond, et un `async` par URL
-  lançait autant de coroutines que d'images sur une première synchro de plusieurs milliers
-  d'articles — le `Semaphore(6)` borne le réseau, pas la mémoire. Appelé en fin de `syncDown`
-  (`withThumbs = true`)
-  et de `backfill` : **toute** sync
-  (bouton, lancement, worker, connexion de compte) récupère les images.
-  **Le compteur « n/total » compte les images terminées, échecs compris** : en ne comptant que
-  les réussites, il se figeait sur « 42/78 » pendant que le reste épuisait son délai — la
-  synchronisation semblait bloquée alors qu'elle avançait (constaté sur téléphone ; sur
-  l'émulateur : compteur arrêté à 31/65 au lieu de 65/65, 34 images en échec).
+  téléchargements seulement tournent à la fois. Appelé en fin de `syncDown` (`withThumbs = true`)
+  et de `backfill` : **toute** sync (bouton, lancement, worker, connexion de compte) récupère les
+  images.
+  **La bibliothèque est lue par pages** (`IMAGE_PAGE`, 200 articles) suivant un curseur
+  `(published, id)` : la passe ne tient jamais toutes les lignes à `imageCached = 0` ni toutes
+  leurs URL en mémoire — la première synchro d'un compte chargé (20 000 articles) montait à des
+  dizaines de Mo avant le premier téléchargement. Une page traitée ne revient pas, même si une de
+  ses images a échoué (reprise à la passe suivante, sans bloquer les plus anciennes) ; une URL
+  partagée par deux articles est redemandée, mais la seconde réponse vient du fichier local ou du
+  cache disque. Les téléchargements partent par paquets (`IMAGE_BATCH`, 200) : le `Semaphore(6)`
+  borne le réseau, pas la mémoire.
+  **Le compteur « n/total » compte les articles traités** (`pendingImageCount`), échecs compris :
+  en ne comptant que les réussites, il se figeait sur « 42/78 » pendant que le reste épuisait son
+  délai — la synchronisation semblait bloquée alors qu'elle avançait (constaté sur téléphone ; sur
+  l'émulateur : compteur arrêté à 31/65 au lieu de 65/65, 34 images en échec). À l'intérieur d'une
+  page, il avance au rythme des téléchargements, mis à l'échelle des articles.
 - **Un échec d'image ne fait pas échouer la synchronisation.** `ImagePass.sync` relève les images
   qu'un article garde manquantes (timeout, 404…) dans `failures`, une entrée par URL
   (`FailedImage` : flux, titre d'article, adresse), exposé par `PressRepository.imageFailures` ;
@@ -1319,8 +1347,8 @@ elle-même vit dans `ImagePass`.)*
   les favicons, et `ThumbStore` rasterise lui-même (`isSvgImage` détecte « <svg » dans les
   premiers octets, `decodeSvg` rend le gabarit via `renderToCanvas`). Sans cela `BitmapFactory`
   rendait `null` et la miniature restait éternellement « image illisible ».
-- **Ne jamais** relancer une passe depuis `syncReadLater` : le pipeline en lance déjà une en
-  parallèle (`supervisorScope`), et deux passes simultanées lisaient la même liste d'articles et
+- **Ne jamais** relancer une passe depuis `ReadLaterService.sync()` : le pipeline en lance déjà une
+  en parallèle (`supervisorScope`), et deux passes simultanées lisaient la même liste d'articles et
   téléchargeaient deux fois les mêmes images (constaté : 26 images sur 32 demandées deux fois).
 - **La vignette ne se perd pas au retour du serveur.** `upsertArticles` remplace la ligne entière :
   l'`imageUrl` de l'article entrant **écrase** celui qui était en base. Or Feedly ne renvoie son
@@ -1612,9 +1640,15 @@ elle-même vit dans `ImagePass`.)*
   toujours une copie à jour. Depuis la 1.27, les lus de `Sections.READ` sont **bornés à la
   « Durée d'historique hors favoris »** (`historyCutoffMs` ; les favoris ne sont jamais bornés :
   voir `readStatesWithinHistory`), le JSON est **compact** (`pretty = false`) et la copie n'est
-  **pas réécrite** si les sections `accounts`/`read`/`rules` n'ont pas changé (empreinte SHA-256 dans
-  `no_backup/sauvegarde-auto.json.somme`, jamais sauvegardé ; hacher le fichier entier ne marchait
-  pas, `generatedAt` changeant à chaque export). Sans ces gardes, un parc de flux locaux faisait
+  **pas réécrite** si rien n'a changé (`autoBackupSignature`, dans
+  `no_backup/sauvegarde-auto.json.somme`, jamais sauvegardé). L'empreinte est calculée **avant**
+  l'export : nombre et longueur des favoris et des lus locaux, `readAt` maximal, abonnements et
+  dossiers locaux hachés en entier (ils sont peu nombreux), règles et miroir de compte. Sérialiser
+  d'abord pour comparer ensuite refaisait tout le travail à chaque passage en arrière-plan ; hacher
+  le fichier entier ne marchait pas (`generatedAt` change à chaque export). Limite assumée
+  (`shortcut:` dans `AutoBackup.kt`) : deux états de même nombre et même longueur d'identifiants,
+  au même `readAt` maximal, ne sont pas distingués — la copie est réécrite au changement suivant.
+  Sans ces gardes, un parc de flux locaux faisait
   grossir la copie vers le quota Google de 25 Mo, dont le dépassement fait échouer la sauvegarde
   entière. `restoreAutoBackupIfEmpty()` la réimporte **au début de
   `syncOnLaunch`, avant le test de fraîcheur**, et seulement si **la base est vide**
@@ -1626,9 +1660,11 @@ elle-même vit dans `ImagePass`.)*
   constatés en simulation (base supprimée, fichier conservé) :
   - `LAST_SYNC_AT` **est restauré par Google** (il vit dans DataStore) : sans le remettre à zéro,
     la première synchro est jugée « récente » et sautée — écran vide, et les lus/favoris attendent
-    une passe qui ne vient pas. `RECONCILE_TOTALS` et `READLATER_HASHES` sont remis à zéro pour la
-    même raison (calculés sur la base qui n'est pas revenue, ils feraient sauter la réconciliation
-    et l'import du « Read later »).
+    une passe qui ne vient pas. `RECONCILE_*`, `READLATER_HASHES` et le journal sont remis à zéro
+    pour la même raison (calculés sur la base qui n'est pas revenue, ils feraient sauter la
+    réconciliation et l'import du « Read later »), en passant par leurs verrous :
+    `clearReconcileCaches()`, `clearReadLaterHashes()` et `clearSyncLog()`, jamais par un
+    `prefs.set` brut.
   - **Ne pas réécrire la copie juste après l'import** : les articles ne sont pas revenus, écrire
     l'état de la base effacerait les lus/favoris encore en file. Elle est réécrite à la fin de la
     synchro, quand `RESTORED_STARRED` / `RESTORED_READ` ont été rejoués (limite assumée : un
@@ -1661,7 +1697,7 @@ elle-même vit dans `ImagePass`.)*
   journal de synchronisation (`PREFS.SYNC_LOG` est dans `NON_EXPORTED_PREFS`, et c'est
   `restoreAutoBackupIfEmpty` qui vide le journal venu de Google), et ne restaure `PROVIDER` (miroir
   dérivé, également dans `NON_EXPORTED_PREFS`) qu'avec les jetons ; `PressVM` ne purge par ailleurs la
-  file montante que si `cloudAccounts()` est vide. Les stats sans `articleId` sont écartées ; le compte
+  file montante que si `accountService.all()` est vide. Les stats sans `articleId` sont écartées ; le compte
   rendu ne compte que les états appliqués ou mis en attente ; un import interrompu le dit.
   L'export écrit en `"wt"` (un fichier plus court ne laisse plus la fin de l'ancien) et sous
   `withSyncLock`. `restoreAutoBackupIfEmpty` pose le marqueur `.ecrit` après une restauration
@@ -1674,11 +1710,13 @@ elle-même vit dans `ImagePass`.)*
   L'import nettoie l'adresse (`sanitizeFeedUrl` + `isSupportedFeedUrl`), dédoublonne par
   `feedUrlKey` sur **tous** les abonnements — l'identifiant d'un abonnement de compte porte son URL
   (`feed/https://…`, la clé en sort identique), donc réimporter l'export d'un service connecté ne
-  crée aucun doublon — puis crée les dossiers par `localMirror` et range par `moveFeedsToFolder` ;
-  le titre du fichier est gardé. `buildOpml` échappe les valeurs (`&` d'abord), et la lecture est
-  plafonnée (`MAX_OPML_BYTES`, 2 Mo) ; le décodage passe par `LocalRssFetcher.decodeFeed` (BOM,
-  puis prologue `<?xml encoding=…?>`, puis UTF-8) : un export ISO-8859-1 importe avec ses vrais
-  noms au lieu de mojibake.
+  crée aucun doublon — puis crée les dossiers par `localMirror` et range par `moveFeedsToFolder`.
+  L'import écrit **groupé** : les abonnements en un `upsertSubscriptions`, les rangements en un
+  `moveFeeds` par dossier (un export de 500 flux faisait sinon un upsert puis deux balayages de
+  table entière par flux, O(n²)). Le titre du fichier est gardé. `buildOpml` échappe les valeurs
+  (`&` d'abord), et la lecture est plafonnée (`MAX_OPML_BYTES`, 2 Mo) ; le décodage passe par
+  `LocalRssFetcher.decodeFeed` (BOM, puis prologue `<?xml encoding=…?>`, puis UTF-8) : un export
+  ISO-8859-1 importe avec ses vrais noms au lieu de mojibake.
 - **Rappel de sauvegarde, au plus une fois par mois** (`backupReminderDue`, `Backup.kt` ; modale
   « Pense à sauvegarder » de `MainActivity`, posée par `PressVM.maybeRemindBackup` au retour au
   premier plan) : il paraît quand des réglages ont changé depuis la **référence** (dernier export
@@ -2111,7 +2149,7 @@ les autres (chaque point a coûté un bug quand il manquait).
    retour remonte tout l'empilement), une entrée dans `LoginScreen`, `expiredReconnectRoute`
    (`SessionExpired.kt`) pour le raccourci « Reconnecter », et
    `PressVM.connectAccount(service, token, name, refreshToken)` →
-   `PressRepository.addAccount` (profil, `userId`, fusion du compte existant).
+   `AccountService.add` (profil, `userId`, fusion du compte existant).
    - **OAuth** : `OAuth.fooAuthUrl` / `fooToken` / `fooRefresh` (`data/remote/OAuth.kt`), retour
      `pressia://oauth` (`MainActivity` + manifeste), `CloudAccount.refreshToken` pour la durée, et
      le champ `renewToken` du fournisseur câblé par le dépôt (bloc `init` de `PressRepository`,
@@ -2129,7 +2167,7 @@ les autres (chaque point a coûté un bug quand il manquait).
    « Garder non lu au-delà des 31 jours »).
 8. **Favoris** : si le service a un tableau « à lire plus tard », sa provenance est écrite sur
    l'article (`ArticleEntity.laterProvider`) à l'étoile (`setStarred`) et à l'import
-   (`syncReadLater`), avec un jeu `favScopeArg` + un libellé `favSetLabel` + une ligne dans
+   (`ReadLaterService.sync()`), avec un jeu `favScopeArg` + un libellé `favSetLabel` + une ligne dans
    `FavorisScreen` conditionnée par `PressVM.hasAccount(service)`. Attention : un tableau
    inchangé ne rejoue **pas** l'import (empreinte `savedHash`) — d'où le suffixe de service dans
    cette empreinte, qui force la réimportation une fois et pose la provenance sur les lignes

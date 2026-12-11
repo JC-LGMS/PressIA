@@ -59,8 +59,9 @@ images conservés sur l'appareil.
   (`FeedlyProvider`, `InoreaderProvider` — FreshRSS en hérite —, `LocalProvider`),
   services Retrofit (`CloudApis.kt`), analyseur RSS/Atom (`LocalRssFetcher.kt`),
   OAuth (`OAuth.kt`).
-- `data` : `PressRepository` (synchro descendante et montante, rétention), registre des
-  comptes (`Accounts.kt`), dossiers (`FolderService.kt`), recherche (`SearchService.kt`),
+- `data` : `PressRepository` (synchro descendante et montante, file montante, rétention,
+  application des règles), comptes (`AccountService.kt`, `Accounts.kt`), « Read later »
+  (`ReadLaterService.kt`), dossiers (`FolderService.kt`), recherche (`SearchService.kt`),
   statistiques (`StatsService.kt`), cache et `VACUUM` (`DbMaintenance.kt`), favicons
   (`FaviconService.kt`), passe images (`ImagePass.kt`), règles pures de synchro
   (`PressPlanning.kt`, `PressText.kt`) et de base (`Database.kt`),
