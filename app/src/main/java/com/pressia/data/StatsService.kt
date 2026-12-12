@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data
 
+import com.pressia.appString
+
 import com.pressia.data.local.PressDao
 import com.pressia.data.local.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -13,12 +15,13 @@ import kotlinx.coroutines.withContext
  * les traces et compacte le fichier). Aucun verrou de synchronisation.
  */
 class StatsService(
+    private val ctx: android.content.Context,
     private val dao: PressDao,
     private val prefs: Prefs,
     private val maintenance: DbMaintenance
 ) {
     /** Libellé des traces d'un flux disparu (voir `stats`). */
-    private val deletedFeedLabel = "Flux supprimé"
+    private val deletedFeedLabel get() = ctx.appString(com.pressia.R.string.deleted_feed)
 
     // ----- Stats -----
     /** Années ayant au moins une lecture ( ex. [2026, 2025] ), depuis la borne de remise à zéro. */

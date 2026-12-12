@@ -29,6 +29,9 @@ object SyncLogKind {
  * ou flux concerné, pour l'affichage), [feedId] (quand l'événement vise un flux précis, pour
  * l'écran d'état d'un flux), [msg] (cause, en clair) et [link] (l'URL d'une image non récupérée,
  * pour la copier d'un geste).
+ *
+ * shortcut: [msg] est figé dans la langue de la synchronisation ; il ne se retraduit pas après un
+ * changement de langue (les lignes vivent 48 h au plus).
  */
 data class SyncLogEvent(
     val at: Long,

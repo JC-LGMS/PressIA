@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data
 
+import androidx.annotation.StringRes
+import com.pressia.R
+
 data class ReadingStats(
     /** Articles ouverts au moins une fois. */
     val totalOpens: Int,
@@ -26,11 +29,11 @@ data class ReadingStats(
 }
 
 /** Périodes proposées dans les stats. */
-enum class StatsPeriod(val id: String, val label: String) {
-    DAY("day", "Aujourd'hui"),
-    WEEK("7d", "7 jours"),
-    MONTH("30d", "30 jours"),
-    ALL("all", "Depuis le début");
+enum class StatsPeriod(val id: String, @StringRes val labelRes: Int) {
+    DAY("day", R.string.stats_period_day),
+    WEEK("7d", R.string.stats_period_week),
+    MONTH("30d", R.string.stats_period_month),
+    ALL("all", R.string.stats_period_all);
 
     companion object {
         fun of(id: String): StatsPeriod = entries.firstOrNull { it.id == id } ?: WEEK
@@ -88,8 +91,9 @@ fun startOfDay(ts: Long): Long {
 }
 
 /** Tri du bloc « temps par flux ». */
-enum class FeedSort(val label: String) {
-    TIME_DESC("Temps ↓"), TIME_ASC("Temps ↑"), OPENS_DESC("Ouvertures ↓"), OPENS_ASC("Ouvertures ↑")
+enum class FeedSort(@StringRes val labelRes: Int) {
+    TIME_DESC(R.string.stats_sort_time_desc), TIME_ASC(R.string.stats_sort_time_asc),
+    OPENS_DESC(R.string.stats_sort_opens_desc), OPENS_ASC(R.string.stats_sort_opens_asc)
 }
 
 /** Trie les flux par temps ou nombre d'ouvertures, croissant ou décroissant. */
@@ -100,28 +104,37 @@ fun sortFeeds(feeds: List<Pair<String, Pair<Int, Int>>>, sort: FeedSort): List<P
     FeedSort.OPENS_ASC -> feeds.sortedBy { it.second.second }
 }
 
-/** Libellé court d'un jour stats (« 2026-10-01 » → « jeu. 1/10 »). */
-fun dayLabelShort(day: String): String {
+/** Libellé court d'un jour stats (« 2026-10-01 » → « jeu. 1/10 »), dans la locale donnée. */
+fun dayLabelShort(day: String, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String {
     val p = day.split("-").mapNotNull { it.toIntOrNull() }
     if (p.size != 3) return day
     val c = java.util.Calendar.getInstance()
     c.clear(); c.set(p[0], p[1] - 1, p[2])
-    val dow = when (c.get(java.util.Calendar.DAY_OF_WEEK)) {
-        2 -> "lun."; 3 -> "mar."; 4 -> "mer."; 5 -> "jeu."; 6 -> "ven."; 7 -> "sam."; else -> "dim."
-    }
-    return "$dow ${p[2]}/${p[1]}"
+    val dow = java.text.SimpleDateFormat("EEE", locale).format(c.time)
+    // Ordre jour/mois de la locale : « 1/10 » se lisait 10 janvier en anglais (mois d'abord).
+    val pattern = (java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, locale)
+        as? java.text.SimpleDateFormat)?.toPattern().orEmpty()
+    val monthFirst = pattern.indexOf('M') >= 0 &&
+        (pattern.indexOf('d') < 0 || pattern.indexOf('M') < pattern.indexOf('d'))
+    val dayMonth = if (monthFirst) "${p[1]}/${p[2]}" else "${p[2]}/${p[1]}"
+    return "$dow $dayMonth"
 }
 
 /** Durée lisible : « 12 h 34 min », « 4 min 05 s », « 42 s ». */
 fun fmtDuration(sec: Int): String {
-    if (sec <= 0) return "0 s"
+    if (sec <= 0) return com.pressia.AppLanguage.stringOr(com.pressia.R.string.duration_seconds, "0 s", 0)
     val h = sec / 3600
     val m = (sec % 3600) / 60
     val s = sec % 60
+    fun pad(v: Int) = String.format(java.util.Locale.ROOT, "%02d", v)
     return when {
-        h > 0 -> "${h} h ${"%02d".format(m)} min"
-        m > 0 -> "${m} min ${"%02d".format(s)} s"
-        else -> "${s} s"
+        h > 0 -> com.pressia.AppLanguage.stringOr(
+            com.pressia.R.string.duration_hours, "$h h ${pad(m)} min", h, m
+        )
+        m > 0 -> com.pressia.AppLanguage.stringOr(
+            com.pressia.R.string.duration_minutes, "$m min ${pad(s)} s", m, s
+        )
+        else -> com.pressia.AppLanguage.stringOr(com.pressia.R.string.duration_seconds, "$s s", s)
     }
 }
 

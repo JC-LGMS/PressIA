@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -53,23 +56,21 @@ fun InoreaderIdsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Identifiants Inoreader") },
+        title = { Text(stringResource(R.string.ui_identifiants_inoreader)) },
         text = {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Valeurs employées par PressIA pour interroger l'API Inoreader. " +
-                        "Elles se remplacent : un compte Inoreader enregistré par vous, ou " +
-                        "les valeurs de l'extension officielle du navigateur.",
+                    stringResource(R.string.inoreader_ids_intro),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = id,
                     onValueChange = { id = it },
-                    label = { Text("App ID") },
+                    label = { Text(stringResource(R.string.ui_app_id)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
@@ -77,7 +78,7 @@ fun InoreaderIdsDialog(
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it },
-                    label = { Text("App Key") },
+                    label = { Text(stringResource(R.string.ui_app_key)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -97,7 +98,7 @@ fun InoreaderIdsDialog(
                     OutlinedTextField(
                         value = token,
                         onValueChange = { token = it },
-                        label = { Text(if (isCookie) "AUTH — cookie de session" else "AUTH — jeton d'accès") },
+                        label = { Text(if (isCookie) stringResource(R.string.ino_auth_cookie) else stringResource(R.string.ino_auth_token)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -107,7 +108,7 @@ fun InoreaderIdsDialog(
                             IconButton({ showToken = !showToken }) {
                                 Icon(
                                     if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    if (showToken) "masquer le jeton" else "montrer le jeton",
+                                    if (showToken) stringResource(R.string.inoreader_token_hide) else stringResource(R.string.inoreader_token_show),
                                     Modifier.size(18.dp)
                                 )
                             }
@@ -115,7 +116,7 @@ fun InoreaderIdsDialog(
                     )
                     // L'en-tête réellement envoyé : c'est lui qui compte.
                     Text(
-                        "En-tête envoyé :",
+                        stringResource(R.string.inoreader_header_sent),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -123,7 +124,7 @@ fun InoreaderIdsDialog(
                         Text(
                             when {
                                 cred == null -> "…"
-                                !showToken -> "masqué (bouton œil pour afficher)"
+                                !showToken -> stringResource(R.string.inoreader_token_masked)
                                 cred is InoreaderAuth.WebCookie -> "Cookie: " + cred.cookie
                                 else -> "Authorization: GoogleLogin auth=" + (cred as InoreaderAuth.OAuth).token
                             },
@@ -132,15 +133,13 @@ fun InoreaderIdsDialog(
                         )
                     }
                     Text(
-                        "Remplacé seulement s'il est accepté par Inoreader et qu'il " +
-                            "appartient bien à ce compte.",
+                        stringResource(R.string.inoreader_replace_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
-                        "Aucun compte Inoreader connecté : l'AUTH n'apparaît qu'une fois la " +
-                            "connexion faite (Comptes → « Se connecter avec Inoreader »).",
+                        stringResource(R.string.inoreader_no_account),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -151,8 +150,8 @@ fun InoreaderIdsDialog(
             TextButton({
                 onSave(id.trim(), key.trim(), token.trim())
                 onDismiss()
-            }) { Text("Enregistrer") }
+            }) { Text(stringResource(R.string.ui_enregistrer)) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) } }
     )
 }

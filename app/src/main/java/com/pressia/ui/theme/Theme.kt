@@ -68,8 +68,8 @@ val ACCENTS = listOf(
     "teal" to Color(0xFF00796B)
 )
 
-/** Fonds d'écran : (id, libellé, couleur claire, couleur sombre). */
-data class BgChoice(val id: String, val label: String, val light: Color?, val dark: Color?)
+/** Fonds d'écran : (id, couleur claire, couleur sombre). */
+data class BgChoice(val id: String, val light: Color?, val dark: Color?)
 
 /**
  * Fonds proposés. Chaque choix a une variante claire et une variante sombre : sans cela, un fond
@@ -78,12 +78,12 @@ data class BgChoice(val id: String, val label: String, val light: Color?, val da
  * « Défaut » vaut #D0D0CE le jour et #121212 la nuit.
  */
 val BACKGROUNDS = listOf(
-    BgChoice("default", "Défaut", Color(0xFFD0D0CE), Color(0xFF121212)),
-    BgChoice("white", "Blanc", Color(0xFFFFFFFF), Color(0xFF1C1C1E)),
-    BgChoice("black", "Noir", Color(0xFF000000), Color(0xFF000000)),
-    BgChoice("sepia", "Sépia", Color(0xFFF3E9D2), Color(0xFF2B2317)),
-    BgChoice("grey", "Gris", Color(0xFFE8EBEE), Color(0xFF22262A)),
-    BgChoice("night", "Bleu nuit", Color(0xFF0D1B2A), Color(0xFF0D1B2A))
+    BgChoice("default", Color(0xFFD0D0CE), Color(0xFF121212)),
+    BgChoice("white", Color(0xFFFFFFFF), Color(0xFF1C1C1E)),
+    BgChoice("black", Color(0xFF000000), Color(0xFF000000)),
+    BgChoice("sepia", Color(0xFFF3E9D2), Color(0xFF2B2317)),
+    BgChoice("grey", Color(0xFFE8EBEE), Color(0xFF22262A)),
+    BgChoice("night", Color(0xFF0D1B2A), Color(0xFF0D1B2A))
 )
 
 private fun seedLight(seed: Color) = lightColorScheme(

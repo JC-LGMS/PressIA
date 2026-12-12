@@ -3,6 +3,7 @@
 package com.pressia
 
 import android.app.Application
+import android.content.Context
 import coil.Coil
 import coil.ImageLoader
 import coil.memory.MemoryCache
@@ -14,6 +15,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class PressIAApp : Application() {
+    override fun attachBaseContext(base: Context) {
+        // Le contexte **applicatif** n'est pas enveloppé : ses ressources resteraient figées sur
+        // la langue du démarrage, et un changement de langue dans la session laisserait
+        // `applicationContext.getString` dans l'ancienne langue (Android 12 et antérieurs, seule
+        // la configuration de l'activité change alors). `appString` enveloppe à la demande, et
+        // `wrap("")` (langue du système) rend le contexte tel quel : c'est bien le système.
+        AppLanguage.load(base)
+        super.attachBaseContext(base)
+    }
+
     // Compose 1.12 dessine son propre menu contextuel (la barre système « Copier » / « Lire à
     // voix haute ») et ignore `LocalTextToolbar` : l'écran article perdrait ses actions
     // (recherche dans l'app, recherche sur Internet, traduire). Ce drapeau rétablit l'ancien

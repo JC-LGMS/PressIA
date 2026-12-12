@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -34,7 +37,7 @@ fun StreamScaffold(
     onSearch: (com.pressia.data.local.ArticleEntity) -> Unit = {},
     onSwipeBack: (() -> Unit)? = null,
     swipeIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.Home,
-    swipeLabel: String = "retour à l'accueil"
+    swipeLabel: String? = null
 ) {
     // Filtre mémorisé par périmètre (voir PressVM.unreadOnly) : suit le flux courant.
     val viewMode by vm.viewMode.collectAsState()
@@ -89,23 +92,24 @@ fun StreamScaffold(
                                 Spacer(Modifier.width(6.dp))
                             }
                             Text(
-                                if (unreadCount > 0) "$title ($unreadCount)" else title,
+                                (if (atRoot) stringResource(R.string.nav_all_articles) else title)
+                                    .let { if (unreadCount > 0) "$it ($unreadCount)" else it },
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontSize = 19.sp
                             )
                         }
                     },
-                    navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } },
+                    navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) } },
                     actions = {
                         IconButton({
                             val next = !unreadOnly
                             // Pose persistée par flux (voir PressVM.setUnreadOnly), toast immédiat.
                             vm.setUnreadOnly(next)
-                            toast(ctx, if (next) "Non-lus seuls" else "Tous les articles, lus inclus")
+                            toast(ctx, ctx.getString(if (next) R.string.stream_unread_only else R.string.stream_all_included))
                         }) {
                             Icon(
                                 if (unreadOnly) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                if (unreadOnly) "afficher aussi les lus" else "ne montrer que les non-lus"
+                                stringResource(if (unreadOnly) R.string.stream_show_read else R.string.stream_only_unread)
                             )
                         }
                         // Le marquage groupé en cours laisse sa place au bouton d'annulation,
@@ -114,19 +118,19 @@ fun StreamScaffold(
                         if (vm.undoOffer != null) {
                             IconButton({
                                 vm.undoMarkRead()
-                                toast(ctx, "Marquage annulé")
-                            }) { Icon(Icons.AutoMirrored.Filled.Undo, "annuler le marquage") }
+                                toast(ctx, ctx.getString(R.string.ui_marquage_annule))
+                            }) { Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.ui_annuler_le_marquage)) }
                         } else {
                             // Pas de toast de succès : le bouton qui bascule en « annuler »
                             // (l'annulation est proposée avant l'écriture, voir `markAllRead`)
                             // le dit assez.
-                            IconButton({ vm.markAllRead() }) { Icon(Icons.Filled.DoneAll, "tout marquer lu") }
+                            IconButton({ vm.markAllRead() }) { Icon(Icons.Filled.DoneAll, stringResource(R.string.ui_tout_marquer_lu)) }
                         }
                         // « Actualiser » (et, sur « Tous les articles », les deux ajouts) dans le
                         // menu « ⋮ » : la barre ne garde que les états (œil, marquage).
                         Box {
                             IconButton({ menu = true }) {
-                                Icon(Icons.Filled.MoreVert, "plus d'actions")
+                                Icon(Icons.Filled.MoreVert, stringResource(R.string.ui_plus_d_actions))
                             }
                             DropdownMenu(menu, { menu = false }) {
                                 // Flux précis : ses informations (titre, adresses, provenance) et
@@ -134,24 +138,24 @@ fun StreamScaffold(
                                 // cause), tirés du journal de 48 heures.
                                 if (vm.scope.feedId != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Informations du flux") },
+                                        text = { Text(stringResource(R.string.ui_informations_du_flux)) },
                                         leadingIcon = { Icon(Icons.Filled.Info, null) },
                                         onClick = { menu = false; infoOpen = true }
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Actualiser") },
+                                    text = { Text(stringResource(R.string.ui_actualiser)) },
                                     leadingIcon = { Icon(Icons.Filled.Refresh, null) },
                                     onClick = { menu = false; vm.sync() }
                                 )
                                 if (atRoot) {
                                     DropdownMenuItem(
-                                        text = { Text("Ajouter un flux") },
+                                        text = { Text(stringResource(R.string.ui_ajouter_un_flux)) },
                                         leadingIcon = { RssAddIcon(null) },
                                         onClick = { menu = false; adding = true }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Nouveau dossier") },
+                                        text = { Text(stringResource(R.string.ui_nouveau_dossier_2)) },
                                         leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
                                         onClick = { menu = false; creating = true }
                                     )
@@ -203,8 +207,8 @@ fun StreamScaffold(
                         item {
                             Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    if (!unreadOnly) "Rien ici — synchronisez."
-                                    else "Rien ici — synchronisez ou touchez l'œil pour voir les lus.",
+                                    if (!unreadOnly) stringResource(R.string.stream_empty)
+                                    else stringResource(R.string.stream_empty_unread),
                                     modifier = Modifier.padding(24.dp)
                                 )
                             }
@@ -223,7 +227,7 @@ fun StreamScaffold(
             if (onSwipeBack != null && backDrag > 0f) {
                 // Même habillage que la bande de balayage des articles (fond teinté + icône
                 // primaire), ici en pastille : le repère doit rester lisible par-dessus la liste.
-                SwipeBackHint(backProgress, swipeIcon, swipeLabel, Modifier.align(Alignment.CenterStart))
+                SwipeBackHint(backProgress, swipeIcon, swipeLabel ?: stringResource(R.string.stream_swipe_back), Modifier.align(Alignment.CenterStart))
             }
         }
     }
@@ -235,7 +239,7 @@ fun StreamScaffold(
     // Les deux ajouts du menu « Tous les articles » : les mêmes dialogues que l'Accueil.
     if (adding) {
         AddFeedDialog(
-            title = "Ajouter un flux",
+            title = stringResource(R.string.ui_ajouter_un_flux),
             choices = feedOwners,
             onDiscover = vm::discoverFeeds,
             onDismiss = { adding = false },
@@ -249,7 +253,7 @@ fun StreamScaffold(
         val owners = com.pressia.data.folderOwners(vm.accounts, vm.localFeeds)
             .map { it to com.pressia.data.feedAccountLabel(it, vm.accounts) }
         FolderNameDialog(
-            title = "Nouveau dossier",
+            title = stringResource(R.string.ui_nouveau_dossier_2),
             initial = "",
             choices = owners,
             onDismiss = { creating = false },
@@ -259,13 +263,14 @@ fun StreamScaffold(
                     toast(
                         ctx,
                         when {
-                            created == null -> "Dossier non créé"
+                            created == null -> ctx.getString(R.string.folder_not_created)
                             com.pressia.data.isLocalProvider(provider) ||
                                 !com.pressia.data.isLocalProvider(created.providers.first()) ->
-                                "Dossier « ${created.label} » créé"
-                            else -> "Dossier « ${created.label} » local : il rejoindra " +
-                                com.pressia.data.serviceLabel(com.pressia.data.providerBase(provider)) +
-                                " au premier flux qui y sera rangé"
+                                ctx.getString(R.string.folder_created, created.label)
+                            else -> ctx.getString(
+                                R.string.folder_created_local, created.label,
+                                com.pressia.data.serviceLabel(com.pressia.data.providerBase(provider))
+                            )
                         }
                     )
                 }

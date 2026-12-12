@@ -22,7 +22,7 @@ class SearchTest : AppTest() {
         searchField().performTextInput("Alpha")
         searchField().performImeAction()
 
-        awaitText("1 résultat(s)", substring = true)
+        awaitText("1 résultat", substring = true)
         compose.onNodeWithText("Alpha news").assertExists()
     }
 
@@ -37,7 +37,7 @@ class SearchTest : AppTest() {
         searchField().performTextInput("Introuvable")
         searchField().performImeAction()
 
-        awaitText("0 résultat(s)", substring = true)
+        awaitText("0 résultat", substring = true)
     }
 
     @Test
@@ -49,14 +49,14 @@ class SearchTest : AppTest() {
 
         searchField().performTextInput("Alpha")
         searchField().performImeAction()
-        awaitText("1 résultat(s)", substring = true)
+        awaitText("1 résultat", substring = true)
 
         clickText("Alpha news")
         awaitText("Le corps de l'article.")
         backArrow().performClick()
 
         // La requête et ses résultats vivent dans le ViewModel : le retour les retrouve.
-        awaitText("1 résultat(s)", substring = true)
+        awaitText("1 résultat", substring = true)
         compose.onNodeWithText("Alpha news").assertExists()
     }
 }

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -309,8 +312,8 @@ fun VideoPlayer(
             // Affiche (poster) : tap pour lancer la lecture ou ouvrir la vidéo.
             VideoPoster(
                 poster = poster,
-                label = if (youtubeId != null) "Lire la vidéo"
-                else if (embed) "Ouvrir la vidéo" else "Lancer la vidéo",
+                label = if (youtubeId != null) stringResource(R.string.video_read)
+                else if (embed) stringResource(R.string.video_open) else stringResource(R.string.video_start),
                 onTap = onTap,
                 modifier = Modifier
                     .fillMaxSize()
@@ -666,7 +669,7 @@ internal class PlayerFullscreen {
             addView(
                 android.widget.TextView(ctx).apply {
                     text = "✕"
-                    contentDescription = "quitter le plein écran"
+                    contentDescription = ctx.getString(R.string.ui_quitter_le_plein_ecran)
                     setTextColor(android.graphics.Color.WHITE)
                     textSize = 20f
                     gravity = android.view.Gravity.CENTER
@@ -801,13 +804,13 @@ internal fun YoutubeTitleRow(title: String?, watchUrl: String, modifier: Modifie
     ) {
         Icon(
             Icons.AutoMirrored.Filled.OpenInNew,
-            "ouvrir dans YouTube",
+            stringResource(R.string.open_in_youtube),
             tint = color,
             modifier = Modifier.size(14.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            title ?: "Ouvrir la vidéo sur YouTube",
+            title ?: stringResource(R.string.article_open_youtube),
             style = MaterialTheme.typography.bodySmall,
             color = color,
             maxLines = 2,
@@ -825,7 +828,7 @@ internal fun FullscreenToggle(on: Boolean, onClick: () -> Unit) {
     ) {
         Icon(
             if (on) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-            if (on) "quitter le plein écran" else "plein écran",
+            if (on) stringResource(R.string.ui_quitter_le_plein_ecran) else stringResource(R.string.fullscreen),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp)
         )
@@ -1008,7 +1011,7 @@ fun YoutubePlayer(
                 // Repli : l'affiche de la vidéo, un tap l'ouvre dans YouTube (navigateur externe).
                 failed -> VideoPoster(
                     poster = poster,
-                    label = "Ouvrir la vidéo sur YouTube",
+                    label = stringResource(R.string.article_open_youtube),
                     onTap = { openUrl(context, watchUrl) },
                     modifier = Modifier.fillMaxSize()
                 )

@@ -63,10 +63,22 @@ abstract class AppTest {
 
     protected val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private var scenario: ActivityScenario<MainActivity>? = null
+    private var previousDefaultLocale: java.util.Locale? = null
     private var imageServer: java.net.ServerSocket? = null
 
     @Before
     fun resetApp() {
+        // Les assertions de texte sont en français : la langue de l'application est épinglée,
+        // sinon elles dépendent de la langue de l'émulateur.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            ctx.getSystemService(android.app.LocaleManager::class.java)
+                .applicationLocales = android.os.LocaleList.forLanguageTags("fr")
+        } else {
+            previousDefaultLocale = java.util.Locale.getDefault()
+            @Suppress("DEPRECATION")
+            java.util.Locale.setDefault(java.util.Locale.FRANCE)
+            com.pressia.AppLanguage.apply(ctx, "fr")
+        }
         buildDatabase(ctx).apply { clearAllTables(); close() }
         runBlocking {
             val p = Prefs(ctx)
@@ -112,6 +124,12 @@ abstract class AppTest {
         scenario = null
         imageServer?.close()
         imageServer = null
+        // Ne pas laisser la locale française aux tests suivants (API < 33 seulement).
+        previousDefaultLocale?.let {
+            @Suppress("DEPRECATION")
+            java.util.Locale.setDefault(it)
+        }
+        previousDefaultLocale = null
     }
 
     // ---------------------------------------------------------------- amorçage

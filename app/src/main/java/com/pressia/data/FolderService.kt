@@ -88,7 +88,7 @@ class FolderService(
 
     /** Libellé d'un compte, pour distinguer les dossiers homonymes quand on ne les fusionne pas. */
     private fun providerLabel(p: String?): String =
-        if (isLocalProvider(p)) "RSS local" else serviceLabel(providerBase(p))
+        if (isLocalProvider(p)) com.pressia.AppLanguage.stringOr(com.pressia.R.string.service_rss_local, "RSS local") else serviceLabel(providerBase(p))
 
     private fun providerOrder(p: String?): Int = when {
         isLocalProvider(p) -> 0

@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
 
+import com.pressia.appString
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +66,7 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
             // L'article a pu changer d'état depuis l'ouverture : on relit le strict nécessaire.
             val a = vm.repo.article(articleId)
             if (a == null) {
-                onToast("Article introuvable")
+                onToast(vm.repo.appCtx.appString(R.string.article_not_found))
                 vm.cancelInstapaperPicker()
                 return@launch
             }
@@ -72,9 +77,9 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
     androidx.compose.ui.window.Dialog(onDismissRequest = { vm.cancelInstapaperPicker() }) {
         Card {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Envoyer vers Instapaper", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_envoyer_vers_instapaper_2), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    articleTitle.ifBlank { "(sans titre)" },
+                    articleTitle.ifBlank { stringResource(R.string.untitled) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
@@ -85,7 +90,7 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                     // Content scrollable
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         // ---- Dossier ----
-                        Text("Dossier", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.ui_dossier), style = MaterialTheme.typography.titleSmall)
                         ExposedDropdownMenuBox(expanded = folderMenu, onExpandedChange = { folderMenu = it }) {
                             OutlinedTextField(
                                 value = folders.firstOrNull { it.id == folderId }?.title ?: "Accueil",
@@ -97,7 +102,7 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                             )
                             ExposedDropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Accueil") },
+                                    text = { Text(stringResource(R.string.ui_accueil)) },
                                     onClick = { folderId = null; folderMenu = false },
                                     trailingIcon = { if (folderId == null) Icon(Icons.Filled.Check, null) }
                                 )
@@ -111,19 +116,19 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                             }
                         }
                         if (!creating) {
-                            TextButton({ creating = true; createError = null }) { Text("+ Nouveau dossier…") }
+                            TextButton({ creating = true; createError = null }) { Text(stringResource(R.string.ui_nouveau_dossier)) }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     newFolder, { newFolder = it; createError = null },
-                                    label = { Text("Nom du dossier") },
+                                    label = { Text(stringResource(R.string.ui_nom_du_dossier)) },
                                     modifier = Modifier.weight(1f), singleLine = true
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 IconButton({
                                     scope.launch {
                                         val f = vm.createInstapaperFolder(newFolder)
-                                        if (f == null) createError = "Création refusée (titre déjà pris ?)"
+                                        if (f == null) createError = vm.repo.appCtx.appString(R.string.instapaper_create_refused)
                                         else {
                                             folders = folders + f
                                             folderId = f.id
@@ -131,7 +136,7 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                                             creating = false
                                         }
                                     }
-                                }, enabled = newFolder.isNotBlank()) { Icon(Icons.Filled.Add, "créer le dossier") }
+                                }, enabled = newFolder.isNotBlank()) { Icon(Icons.Filled.Add, stringResource(R.string.ui_creer_le_dossier)) }
                             }
                             if (createError != null) {
                                 Text(createError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -139,11 +144,11 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                         }
                         // ---- Tags ----
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Tags", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.ui_tags), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             if (tags.isNotEmpty()) {
                                 OutlinedTextField(
                                     tagSearch, { tagSearch = it },
-                                    label = { Text("Rechercher") },
+                                    label = { Text(stringResource(R.string.ui_rechercher_3)) },
                                     modifier = Modifier.weight(1.5f), singleLine = true
                                 )
                             }
@@ -167,11 +172,11 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                         }
                         OutlinedTextField(
                             freeTags, { freeTags = it },
-                            label = { Text("Autres tags, séparés par des virgules") },
+                            label = { Text(stringResource(R.string.ui_autres_tags_separes_par_des_virgules)) },
                             modifier = Modifier.fillMaxWidth(), singleLine = true
                         )
                         Text(
-                            "Les tags inexistants sont créés automatiquement.",
+                            stringResource(R.string.instapaper_tags_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -179,9 +184,9 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                 }
                 // Fixed buttons at bottom
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ vm.cancelInstapaperPicker() }) { Text("Annuler") }
+                    TextButton({ vm.cancelInstapaperPicker() }) { Text(stringResource(R.string.ui_annuler)) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { send() }, enabled = loaded && !busy) { Text("Envoyer") }
+                    Button(onClick = { send() }, enabled = loaded && !busy) { Text(stringResource(R.string.ui_envoyer)) }
                 }
             }
         }

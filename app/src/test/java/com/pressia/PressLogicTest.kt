@@ -238,6 +238,14 @@ class PressLogicTest {
         assertEquals("https://ex.com/i.jpg", arts[0].imageUrl)
     }
 
+    @Test fun `une entree sans titre garde un titre vide`() {
+        // « sans titre » est une chaîne d'interface : écrit en base, il restait dans la langue de
+        // la synchronisation (et l'affichage ne pouvait plus le traduire). L'enregistrement garde
+        // un titre vide, `ArticleRow` pose le libellé.
+        val xml = """<rss><channel><item><link>https://ex.com/1</link><description>corps</description></item></channel></rss>"""
+        assertEquals("", LocalRssFetcher.parse(xml, "feed1").single().title)
+    }
+
     @Test fun `description et content encoded ne sont pas concaténés`() {
         // WordPress émet l'extrait (`description`) **et** le corps (`content:encoded`) : les
         // concaténer affichait l'accroche puis l'article entier, deux fois.
@@ -1390,7 +1398,9 @@ class PressLogicTest {
         assertEquals(listOf("a", "c", "b"), com.pressia.data.sortFeeds(f, com.pressia.data.FeedSort.OPENS_ASC).map { it.first })
     }
     @Test fun `libelle court de jour stats`() {
-        assertEquals("jeu. 1/10", com.pressia.data.dayLabelShort("2026-10-01"))
+        assertEquals("jeu. 1/10", com.pressia.data.dayLabelShort("2026-10-01", java.util.Locale.FRANCE))
+        // Le mois passe devant en anglais (sinon « 1/10 » se lit 10 janvier).
+        assertEquals("Thu 10/1", com.pressia.data.dayLabelShort("2026-10-01", java.util.Locale.ENGLISH))
         assertTrue(com.pressia.data.dayLabelShort("n-importe").contains("n-importe"))
     }
     @Test fun `sections de sauvegarde et secrets`() {
@@ -1561,13 +1571,13 @@ class PressLogicTest {
         val unreads = mapOf("f1" to 3, "f2" to 4)
         val folders = mapOf("d1" to 7, "merged:x" to 2)
         // Un flux : son propre compteur.
-        assertEquals(3, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(feedId = "f1"), unreads, folders))
-        assertEquals(0, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(feedId = "inconnu"), unreads, folders))
+        assertEquals(3, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(feedId = "f1", label = ""), unreads, folders))
+        assertEquals(0, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(feedId = "inconnu", label = ""), unreads, folders))
         // Un dossier, fusionné compris : le total du dossier.
-        assertEquals(7, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(categoryId = "d1"), unreads, folders))
-        assertEquals(2, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(categoryId = "merged:x"), unreads, folders))
+        assertEquals(7, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(categoryId = "d1", label = ""), unreads, folders))
+        assertEquals(2, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(categoryId = "merged:x", label = ""), unreads, folders))
         // « Tous les articles » : la somme des flux, comme le compteur de l'accueil.
-        assertEquals(7, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(), unreads, folders))
+        assertEquals(7, com.pressia.ui.scopeUnread(com.pressia.ui.Scope(label = ""), unreads, folders))
     }
 
     @Test fun `sauvegarde ne garde que les dossiers locaux`() {
@@ -1917,11 +1927,12 @@ class PressLogicTest {
     }
 
     @Test fun `libelle du jeu de favoris`() {
-        assertEquals("Favoris PressIA", com.pressia.ui.favSetLabel("app"))
-        assertEquals("À lire plus tard - Feedly", com.pressia.ui.favSetLabel("later"))
-        assertEquals("À lire plus tard - Inoreader", com.pressia.ui.favSetLabel("later_ino"))
+        val app = com.pressia.ui.favSetRes("app")
         // Une valeur inconnue retombe sur les étoiles plutôt que d'afficher un libellé vide.
-        assertEquals("Favoris PressIA", com.pressia.ui.favSetLabel("inconnu"))
+        assertEquals(app, com.pressia.ui.favSetRes("inconnu"))
+        assertNotEquals(app, com.pressia.ui.favSetRes("later"))
+        assertNotEquals(com.pressia.ui.favSetRes("later"), com.pressia.ui.favSetRes("later_ino"))
+        assertNotEquals(com.pressia.ui.favSetRes("later_ino"), com.pressia.ui.favSetRes("later_fr"))
     }
 
     @Test fun `reconciliation lu-non-lu distant`() {

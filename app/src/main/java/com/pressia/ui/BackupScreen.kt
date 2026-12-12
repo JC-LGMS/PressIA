@@ -3,6 +3,9 @@
 @file:OptIn(coil.annotation.ExperimentalCoilApi::class)
 
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,7 +54,6 @@ import com.pressia.data.Sections
 import com.pressia.data.StatsPeriod
 import com.pressia.data.backupSectionsIn
 import com.pressia.data.checkBackupFormat
-import com.pressia.data.dayLabelShort
 import com.pressia.data.exportJson
 import com.pressia.data.fmtDuration
 import com.pressia.data.importJson
@@ -101,8 +103,10 @@ fun BackupScreen(vm: PressVM) {
                     vm.repo.importJson(json, sections, replace).also { vm.repo.markBackupPoint() }
                 }
             }
-            backupMsg = "Restauration terminée : ${r.prefs} option(s), ${r.accounts} élément(s) de compte, " +
-                "${r.stats} statistique(s), ${r.read} favori(s), ${r.rules} règle(s)."
+            backupMsg = ctx.getString(
+                R.string.backup_restore_report,
+                r.prefs, r.accounts, r.stats, r.read, r.rules
+            )
             // L'écran Réglages se recharge à sa prochaine ouverture (son LaunchedEffect) ; listes
             // et compte affichés suivent ici même, filtre œil y compris.
             vm.refresh(); vm.loadAccount(); vm.refreshUnreadOnly()
@@ -114,14 +118,13 @@ fun BackupScreen(vm: PressVM) {
                 p[Prefs.BACKGROUND_SYNC_HOURS] ?: 0,
                 p[Prefs.WIFI_ONLY] ?: true
             )
-            toast(ctx, "Restauration effectuée")
+            toast(ctx, ctx.getString(R.string.ui_restauration_effectuee))
         } catch (e: Exception) {
             // Les sections s'appliquent l'une après l'autre (base puis DataStore), sans
             // transaction globale : après une erreur tardive, dire l'échec sèchement ferait croire
             // que rien n'a bougé. Rare (erreur disque), mais l'utilisateur doit le savoir.
-            backupMsg = "Import impossible : ${e.message ?: e.javaClass.simpleName}. " +
-                "Certaines sections ont pu être appliquées avant l'erreur."
-            toast(ctx, "Restauration incomplète")
+            backupMsg = ctx.getString(R.string.backup_import_failed, e.message ?: e.javaClass.simpleName)
+            toast(ctx, ctx.getString(R.string.ui_restauration_incomplete))
         } finally {
             backupBusy = false
         }
@@ -158,7 +161,7 @@ fun BackupScreen(vm: PressVM) {
                             put("buildDate", com.pressia.BuildConfig.BUILD_TIME)
                         } catch (_: Exception) {
                             try {
-                                val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
+                                val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT)
                                 put("buildDate", sdf.format(java.util.Date(now)))
                             } catch (_: Exception) {}
                         }
@@ -168,13 +171,13 @@ fun BackupScreen(vm: PressVM) {
                 // Point de comparaison du rappel mensuel, posé **après** la date et la
                 // métadonnée : elles font partie des réglages comparés.
                 vm.repo.markBackupPoint(now)
-                backupMsg = "Sauvegarde créée (${byteSizeText(written)})."
-                toast(ctx, "Sauvegarde effectuée")
+                backupMsg = ctx.getString(R.string.backup_created, byteSizeText(written, ctx))
+                toast(ctx, ctx.getString(R.string.ui_sauvegarde_effectuee))
             } catch (e: Exception) {
                 // Le message reste à l'écran : l'échec doit être lisible même si le toast manqué
                 // (le message du bas est le compte rendu, le toast n'est que la confirmation).
-                backupMsg = "Export impossible : ${e.message ?: e.javaClass.simpleName}"
-                toast(ctx, "Sauvegarde non écrite")
+                backupMsg = ctx.getString(R.string.backup_export_failed, e.message ?: e.javaClass.simpleName)
+                toast(ctx, ctx.getString(R.string.ui_sauvegarde_non_ecrite))
             } finally {
                 backupBusy = false
             }
@@ -193,31 +196,31 @@ fun BackupScreen(vm: PressVM) {
                 val pending = withContext(Dispatchers.IO) {
                     val json = ctx.contentResolver.openInputStream(uri)
                         ?.use { readCapped(it, MAX_BACKUP_BYTES) }?.toString(Charsets.UTF_8)
-                        ?: throw Exception("fichier illisible ou plus de 20 Mo")
+                        ?: throw Exception(ctx.getString(R.string.backup_unreadable))
                     val root = try {
                         org.json.JSONObject(json)
                     } catch (_: Exception) {
                         // Un fichier qui n'est pas du JSON ne doit pas remonter une exception de
                         // parseur à l'utilisateur : c'est simplement le mauvais fichier.
-                        throw Exception("ce fichier n'est pas une sauvegarde PressIA")
+                        throw Exception(ctx.getString(R.string.backup_not_pressia))
                     }
                     // Format, version et application vérifiés ici : un fichier refusé n'ouvre même
                     // pas le sélecteur de sections.
                     checkBackupFormat(root)
                     val available = backupSectionsIn(root)
                     if (available.isEmpty()) {
-                        throw Exception("le fichier ne contient aucune section restaurable")
+                        throw Exception(ctx.getString(R.string.backup_no_section))
                     }
                     PendingImport(
                         json = json,
                         sections = available,
                         hasTokens = root.optBoolean("tokens", false),
-                        summary = importSummary(root)
+                        summary = importSummary(root, ctx)
                     )
                 }
                 pendingImport = pending
             } catch (e: Exception) {
-                backupMsg = "Import impossible : ${e.message ?: e.javaClass.simpleName}"
+                backupMsg = ctx.getString(R.string.backup_import_failed_simple, e.message ?: e.javaClass.simpleName)
             } finally {
                 backupBusy = false
             }
@@ -232,10 +235,10 @@ fun BackupScreen(vm: PressVM) {
                 val written = withContext(Dispatchers.IO) {
                     writeBackupFile(ctx, uri, vm.repo.exportOpml().toByteArray())
                 }
-                backupMsg = "OPML exporté (${byteSizeText(written)})."
-                toast(ctx, "OPML exporté")
+                backupMsg = ctx.getString(R.string.backup_opml_exported, byteSizeText(written, ctx))
+                toast(ctx, ctx.getString(R.string.ui_opml_exporte))
             } catch (e: Exception) {
-                backupMsg = "Export OPML impossible : ${e.message ?: e.javaClass.simpleName}"
+                backupMsg = ctx.getString(R.string.backup_opml_export_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 backupBusy = false
             }
@@ -252,7 +255,7 @@ fun BackupScreen(vm: PressVM) {
                 val bytes = withContext(Dispatchers.IO) {
                     ctx.contentResolver.openInputStream(uri)
                         ?.use { readCapped(it, MAX_OPML_BYTES) }
-                } ?: throw Exception("fichier illisible ou plus de 2 Mo")
+                } ?: throw Exception(ctx.getString(R.string.backup_opml_unreadable))
                 // Le charset déclaré par le fichier fait foi (vieux exports en ISO-8859-1),
                 // comme pour les flux RSS.
                 val xml = withContext(Dispatchers.IO) {
@@ -261,15 +264,18 @@ fun BackupScreen(vm: PressVM) {
                 // Comme l'import JSON : une annulation au milieu ne doit pas laisser la moitié
                 // des flux et dossiers écrits, ni croiser une passe de synchronisation.
                 val r = withContext(NonCancellable) { vm.repo.withSyncLock { vm.repo.importOpml(xml) } }
-                backupMsg = "OPML : ${r.added} flux ajouté(s), ${r.folders} dossier(s) créé(s)" +
-                    (if (r.existing > 0) ", ${r.existing} déjà abonné(s)" else "") +
-                    (if (r.invalid > 0) ", ${r.invalid} refusé(s)" else "") + "."
+                backupMsg = ctx.getString(
+                    R.string.backup_opml_report,
+                    r.added, r.folders,
+                    if (r.existing > 0) ctx.getString(R.string.backup_existing_suffix, r.existing) else "",
+                    if (r.invalid > 0) ctx.getString(R.string.backup_invalid_suffix, r.invalid) else ""
+                )
                 vm.refresh(); vm.loadAccount()
                 // Les nouveaux flux n'ont pas d'articles : la synchro qui suit les récupère.
                 if (r.added > 0) vm.sync()
-                toast(ctx, "OPML importé")
+                toast(ctx, ctx.getString(R.string.ui_opml_importe))
             } catch (e: Exception) {
-                backupMsg = "Import OPML impossible : ${e.message ?: e.javaClass.simpleName}"
+                backupMsg = ctx.getString(R.string.backup_opml_import_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 backupBusy = false
             }
@@ -283,15 +289,13 @@ fun BackupScreen(vm: PressVM) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "Sauvegarder ou restaurer en un seul fichier : les options, les statistiques, les comptes, " +
-                "les favoris de vos flux RSS locaux et les règles de recherche. Vous choisissez ce que " +
-                "vous voulez inclure.",
+            stringResource(R.string.backup_intro),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (lastBackupAt > 0) {
             val metaInfo = buildString {
-                append("Dernière sauvegarde : ${formatBackupAt(lastBackupAt)}")
+                append(stringResource(R.string.backup_last, formatBackupAt(lastBackupAt, ctx)))
                 if (lastBackupMeta.isNotBlank()) {
                     try {
                         val m = org.json.JSONObject(lastBackupMeta)
@@ -300,29 +304,29 @@ fun BackupScreen(vm: PressVM) {
                             ?: m.optString("buildDate").takeIf { it.isNotBlank() }
                             ?: m.optString("date").takeIf { it.isNotBlank() }
                         if (vname.isNotBlank() && buildDate != null) {
-                            append("\nVersion PressIA : $vname ($buildDate)")
+                            append("\n" + ctx.getString(R.string.backup_version_build_line, vname, buildDate))
                         } else if (vname.isNotBlank()) {
-                            append("\nVersion PressIA : $vname")
+                            append("\n" + ctx.getString(R.string.backup_version_line, vname))
                         } else if (buildDate != null) {
-                            append("\nDate de build de l'APK : $buildDate")
+                            append("\n" + ctx.getString(R.string.backup_build_date, buildDate))
                         }
                         val sections = m.optJSONArray("sections")
                         if (sections != null && sections.length() > 0) {
                             val list = mutableListOf<String>()
                             for (i in 0 until sections.length()) {
                                 when (sections.getString(i)) {
-                                    "prefs" -> list.add("Préférences")
-                                    "stats" -> list.add("Statistiques")
-                                    "accounts" -> list.add("Comptes/flux")
-                                    "read" -> list.add("Favoris/lus")
-                                    "rules" -> list.add("Règles")
+                                    "prefs" -> list.add(ctx.getString(R.string.backup_section_prefs_short))
+                                    "stats" -> list.add(ctx.getString(R.string.backup_section_stats_short))
+                                    "accounts" -> list.add(ctx.getString(R.string.backup_section_accounts_short))
+                                    "read" -> list.add(ctx.getString(R.string.backup_section_read_short))
+                                    "rules" -> list.add(ctx.getString(R.string.backup_section_rules_short))
                                     else -> list.add(sections.getString(i))
                                 }
                             }
-                            append("\nÉléments sauvegardés : ${list.joinToString(", ")}")
+                            append("\n" + ctx.getString(R.string.backup_saved_items, list.joinToString(", ")))
                         }
                         if (m.optBoolean("tokens", false)) {
-                            append(" (avec jetons)")
+                            append(ctx.getString(R.string.backup_with_tokens))
                         }
                     } catch (_: Exception) {
                     }
@@ -330,19 +334,17 @@ fun BackupScreen(vm: PressVM) {
             }
             Text(metaInfo, style = MaterialTheme.typography.bodyMedium)
         } else {
-            Text("Aucune sauvegarde pour l'instant", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ui_aucune_sauvegarde_pour_l_instant), style = MaterialTheme.typography.bodyMedium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ showExportDialog = true }, enabled = !backupBusy) { Text("Sauvegarder…") }
+            Button({ showExportDialog = true }, enabled = !backupBusy) { Text(stringResource(R.string.ui_sauvegarder_2)) }
             OutlinedButton(
                 { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                 enabled = !backupBusy
-            ) { Text("Restaurer…") }
+            ) { Text(stringResource(R.string.ui_restaurer)) }
         }
         Text(
-            "OPML : la liste des flux RSS locaux, dossiers compris, au format des autres lecteurs " +
-                "(Feedly, Inoreader, FreshRSS). L'import crée des flux locaux ; les abonnements " +
-                "d'un compte restent chez lui.",
+            stringResource(R.string.backup_opml_intro),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -350,11 +352,11 @@ fun BackupScreen(vm: PressVM) {
             Button({
                 opmlImportLauncher.launch(arrayOf("text/x-opml", "text/xml", "application/xml", "*/*"))
             }, enabled = !backupBusy) {
-                Text("Importer un OPML…")
+                Text(stringResource(R.string.ui_importer_un_opml))
             }
             OutlinedButton(enabled = !backupBusy, onClick = {
                 opmlExportLauncher.launch("pressia-flux-${stampNow()}.opml")
-            }) { Text("Exporter en OPML…") }
+            }) { Text(stringResource(R.string.ui_exporter_en_opml)) }
         }
         if (backupMsg.isNotBlank()) Text(backupMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
     }
@@ -365,7 +367,7 @@ fun BackupScreen(vm: PressVM) {
     }
     if (showExportDialog) {
         SectionPickerDialog(
-            title = "Sauvegarder dans un fichier",
+            title = stringResource(R.string.backup_save_in_file),
             onDismiss = { showExportDialog = false },
             onConfirm = { sel, tokens, _ ->
                 showExportDialog = false
@@ -376,12 +378,12 @@ fun BackupScreen(vm: PressVM) {
     }
     pendingImport?.let { p ->
         SectionPickerDialog(
-            title = "Restaurer depuis un fichier",
+            title = stringResource(R.string.backup_restore_from_file),
             subtitle = p.summary,
             available = p.sections,
             tokensInFile = p.hasTokens,
-            extraCheck = "Remplacer les statistiques existantes",
-            confirmLabel = "Restaurer",
+            extraCheck = stringResource(R.string.backup_replace_stats),
+            confirmLabel = stringResource(R.string.ui_restaurer),
             onDismiss = { pendingImport = null },
             onConfirm = { sel, _, replace ->
                 pendingImport = null
@@ -400,21 +402,23 @@ private data class PendingImport(
 )
 
 /** En-tête du fichier : « PressIA 1.46 · sauvegarde du 07/12/2026 à 16:39 ». */
-internal fun importSummary(root: org.json.JSONObject): String {
+internal fun importSummary(root: org.json.JSONObject, ctx: android.content.Context): String {
     val version = root.optString("appVersionName").takeIf { it.isNotBlank() }
     val at = root.optLong("generatedAt").takeIf { it > 0L }
     return listOfNotNull(
         version?.let { "PressIA $it" },
-        at?.let { "sauvegarde du ${formatBackupAt(it)}" }
-    ).joinToString(" · ").ifBlank { "sauvegarde PressIA" }
+        at?.let { ctx.getString(R.string.backup_import_at, formatBackupAt(it, ctx)) }
+    ).joinToString(" · ").ifBlank { ctx.getString(R.string.backup_file_label) }
 }
 
 /** Date et heure locales courtes (« 14/10/2026 à 14:32 »), même forme que le menu et l'accueil. */
-internal fun formatBackupAt(ts: Long): String = fmtDateTimeFr(ts)
+internal fun formatBackupAt(ts: Long, ctx: android.content.Context): String =
+    fmtDateTime(ts, ctx.resources.configuration.locales[0])
 
 /** Taille d'un fichier en clair : octets sous 1 Ko (un petit export ne s'arrondit pas à zéro). */
-internal fun byteSizeText(bytes: Long): String =
-    if (bytes < 1024) "$bytes octets" else "${bytes / 1024} Ko"
+internal fun byteSizeText(bytes: Long, ctx: android.content.Context): String =
+    if (bytes < 1024) ctx.getString(R.string.backup_bytes, bytes)
+    else ctx.getString(R.string.backup_kb, bytes / 1024)
 
 /**
  * Écrit la sauvegarde dans le document choisi par l'utilisateur et rend la taille réellement
@@ -435,7 +439,7 @@ internal fun writeBackupFile(
     // existant sans le tronquer, et une sauvegarde plus courte laissait la fin de l'ancienne —
     // JSON illisible alors que le contrôle de taille, lui, passait.
     val out = ctx.contentResolver.openOutputStream(uri, "wt")
-        ?: throw java.io.IOException("fichier impossible à ouvrir en écriture")
+        ?: throw java.io.IOException(ctx.getString(R.string.backup_write_open_failed))
     out.use {
         it.write(bytes)
         it.flush()
@@ -446,7 +450,7 @@ internal fun writeBackupFile(
         ctx.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
     }.getOrDefault(-1L)
     if (size in 0 until bytes.size.toLong()) {
-        throw java.io.IOException("écriture incomplète ($size/${bytes.size} octets)")
+        throw java.io.IOException(ctx.getString(R.string.backup_write_incomplete, size, bytes.size))
     }
     return if (size > 0) size else bytes.size.toLong()
 }
@@ -466,6 +470,7 @@ internal fun SectionTitle(text: String) {
 internal fun stampNow(): String {
     val c = java.util.Calendar.getInstance()
     return "%04d%02d%02d-%02dh%02d".format(
+        java.util.Locale.ROOT,
         c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
         c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.HOUR_OF_DAY),
         c.get(java.util.Calendar.MINUTE)
@@ -488,14 +493,14 @@ internal fun SectionPickerDialog(
     subtitle: String? = null,
     tokensInFile: Boolean? = null,
     extraCheck: String? = null,
-    confirmLabel: String = "Sauvegarder"
+    confirmLabel: String? = null
 ) {
     val labels = mapOf(
-        Sections.PREFS to "Options (thème, couleurs, polices, vues…)",
-        Sections.STATS to "Statistiques de lecture et d'extraction",
-        Sections.ACCOUNTS to "Comptes et flux (abonnements, dossiers)",
-        Sections.READ to "Favoris (étoiles) et lus des flux locaux",
-        Sections.RULES to "Règles de recherche automatique"
+        Sections.PREFS to stringResource(R.string.backup_section_prefs),
+        Sections.STATS to stringResource(R.string.backup_section_stats),
+        Sections.ACCOUNTS to stringResource(R.string.backup_section_accounts),
+        Sections.READ to stringResource(R.string.backup_section_read),
+        Sections.RULES to stringResource(R.string.backup_section_rules)
     )
     var sel by remember { mutableStateOf(available) }
     var tokens by remember { mutableStateOf(false) }
@@ -537,10 +542,10 @@ internal fun SectionPickerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(tokens, { tokens = !tokens })
-                        Text("Inclure les jetons de connexion", Modifier.padding(start = 4.dp))
+                        Text(stringResource(R.string.ui_inclure_les_jetons_de_connexion), Modifier.padding(start = 4.dp))
                     }
                     Text(
-                        "Les jetons de connexion sont des mots de passe : ne partagez le fichier qu'à une personne de confiance.",
+                        stringResource(R.string.backup_tokens_warning),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -548,22 +553,20 @@ internal fun SectionPickerDialog(
                     // Ce que le fichier porte réellement : à l'import, aucune case ne changerait
                     // quoi que ce soit (c'est le champ `tokens` qui décide).
                     Text(
-                        if (tokensInFile) {
-                            "Jetons de connexion : inclus dans le fichier (les comptes sont restaurés)."
-                        } else {
-                            "Jetons de connexion : absents du fichier (les comptes ne sont pas restaurés)."
-                        },
+                        stringResource(
+                            if (tokensInFile) R.string.backup_tokens_included else R.string.backup_tokens_absent
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onDismiss) { Text("Annuler") }
+                    TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) }
                     Spacer(Modifier.width(8.dp))
                     Button(
                         { onConfirm(sel, tokens, extra) },
                         enabled = sel.isNotEmpty()
-                    ) { Text(confirmLabel) }
+                    ) { Text(confirmLabel ?: stringResource(R.string.ui_sauvegarder)) }
                 }
             }
         }

@@ -33,7 +33,7 @@ class RulesScreenTest : AppTest() {
         awaitText("Portée :", substring = true)
         searchField().performTextInput("Alpha")
         searchField().performImeAction()
-        awaitText("1 résultat(s)", substring = true)
+        awaitText("1 résultat", substring = true)
 
         // La modale fige les critères de la recherche en cours.
         clickText("Règle")
@@ -54,7 +54,7 @@ class RulesScreenTest : AppTest() {
 
         // « Rechercher » ouvre l'écran Recherche paramétré et relance la recherche.
         clickText("Rechercher")
-        awaitText("1 résultat(s)", substring = true)
+        awaitText("1 résultat", substring = true)
         compose.onNodeWithText("Alpha news").assertExists()
 
         // Suppression : confirmée, puis la page revient à son état vide.
@@ -75,7 +75,7 @@ class RulesScreenTest : AppTest() {
         awaitText("Portée :", substring = true)
         searchField().performTextInput("Alpha")
         searchField().performImeAction()
-        awaitText("1 résultat(s)", substring = true)
+        awaitText("1 résultat", substring = true)
         clickText("Règle")
         awaitText("Nouvelle règle")
         ruleNameField().performClick()

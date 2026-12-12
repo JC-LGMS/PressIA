@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,7 +62,8 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
     var showFeed by remember { mutableStateOf(false) }
     // Le flux couvert n'est pas celui du flux principal : les favoris se consultent souvent
     // « tous flux » alors qu'on se trouve dans un dossier précis.
-    var feedScope by remember { mutableStateOf(Scope(label = "Tous les articles")) }
+    val allArticlesLabel = stringResource(R.string.nav_all_articles)
+    var feedScope by remember { mutableStateOf(Scope(label = allArticlesLabel)) }
     val fav = FavScope(set, feedScope)
 
     LaunchedEffect(vm.favSet, vm.accounts, vm.loaded) {
@@ -80,7 +84,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
         if ((id != null && vm.subs.none { it.id == id }) ||
             (cat != null && vm.folders.none { it.id == cat })
         ) {
-            feedScope = Scope(label = "Tous les articles")
+            feedScope = Scope(label = allArticlesLabel)
         }
     }
     val live = remember(set, feedScope, favUnreadOnly) { vm.streamList(favUnreadOnly, fav) }
@@ -102,26 +106,26 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                             FeedAvatar(feed, 28)
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text("Favoris", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp)
+                        Text(stringResource(R.string.ui_favoris), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp)
                     }
                 },
-                navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } },
+                navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) } },
                 actions = {
                     IconButton({
                         val next = !favUnreadOnly
                         favUnreadOnly = next
                         // Même « collant » que le flux principal : réactiver le filtre oublie les lus.
                         if (next) vm.clearKept()
-                        toast(ctx, if (next) "Non-lus seuls" else "Tous les favoris, lus inclus")
+                        toast(ctx, ctx.getString(if (next) R.string.stream_unread_only else R.string.fav_all_included))
                     }) {
                         Icon(
                             if (favUnreadOnly) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            if (favUnreadOnly) "afficher aussi les favoris lus" else "ne montrer que les favoris non lus"
+                            if (favUnreadOnly) stringResource(R.string.fav_show_read) else stringResource(R.string.fav_only_unread)
                         )
                     }
                     // Pas de périmètre pour la synchronisation, même sur le tableau distant :
                     // c'est toujours une synchro complète (qui inclut le « Read later »).
-                    SyncButton(vm, "actualiser les favoris") { vm.sync() }
+                    SyncButton(vm, stringResource(R.string.desc_refresh_favorites)) { vm.sync() }
                 },
                 // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
                 // entre la barre d'état et le haut du titre tombe à ~19 dp.
@@ -131,7 +135,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                FavScopeChip(Icons.Filled.Star, "Favoris : ${favSetLabel(set)}") { showSet = !showSet; if (showSet) showFeed = false }
+                FavScopeChip(Icons.Filled.Star, stringResource(R.string.fav_set_chip, stringResource(favSetRes(set)))) { showSet = !showSet; if (showSet) showFeed = false }
                 if (showSet) {
                     FavScopeChooser(
                         vm = vm,
@@ -144,7 +148,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                FavScopeChip(Icons.Filled.RssFeed, "Flux : ${feedScope.label}") { showFeed = !showFeed; if (showFeed) showSet = false }
+                FavScopeChip(Icons.Filled.RssFeed, stringResource(R.string.fav_set_feed_chip, feedScope.label)) { showFeed = !showFeed; if (showFeed) showSet = false }
                 if (showFeed) {
                     FavScopeChooser(
                         vm = vm,
@@ -164,9 +168,9 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                     Text(
                         when (set) {
                             "later", "later_ino", "later_fr" ->
-                                "Rien dans « ${favSetLabel(set)} » — touchez l'actualisation pour le recharger."
-                            "all" -> "Aucun favori dans ce périmètre : ni étoile PressIA, ni article dans « Read later »."
-                            else -> "Aucun favori PressIA dans ce périmètre."
+                                stringResource(R.string.fav_set_empty_later, stringResource(favSetRes(set)))
+                            "all" -> stringResource(R.string.fav_set_empty_all)
+                            else -> stringResource(R.string.fav_set_empty_app)
                         },
                         modifier = Modifier.padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium
@@ -226,16 +230,16 @@ private fun FavScopeChooser(
     Surface(tonalElevation = 2.dp) {
         if (showSet) {
             Column(Modifier.padding(vertical = 4.dp)) {
-                FavChoiceRow("Tous les favoris", set == "all") { onPickSet("all") }
-                FavChoiceRow("Favoris PressIA", set == "app") { onPickSet("app") }
+                FavChoiceRow(stringResource(R.string.fav_set_all), set == "all") { onPickSet("all") }
+                FavChoiceRow(stringResource(R.string.fav_set_app), set == "app") { onPickSet("app") }
                 if (vm.hasAccount("feedly")) {
-                    FavChoiceRow("À lire plus tard - Feedly", set == "later") { onPickSet("later") }
+                    FavChoiceRow(stringResource(R.string.fav_set_later), set == "later") { onPickSet("later") }
                 }
                 if (vm.hasAccount("inoreader")) {
-                    FavChoiceRow("À lire plus tard - Inoreader", set == "later_ino") { onPickSet("later_ino") }
+                    FavChoiceRow(stringResource(R.string.fav_set_later_ino), set == "later_ino") { onPickSet("later_ino") }
                 }
                 if (vm.hasAccount("freshrss")) {
-                    FavChoiceRow("Favoris - FreshRSS", set == "later_fr") { onPickSet("later_fr") }
+                    FavChoiceRow(stringResource(R.string.fav_set_freshrss), set == "later_fr") { onPickSet("later_fr") }
                 }
             }
         } else {

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -49,12 +52,10 @@ fun RulesScreen(vm: PressVM, onCreate: () -> Unit, onRun: (Rule) -> Unit, onEdit
                 Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Créer une règle")
+                    Text(stringResource(R.string.ui_creer_une_regle))
                 }
                 Text(
-                    "Une règle reprend une recherche (mots-clés, portée, texte ou titre). Active, elle " +
-                        "s'applique après chaque synchronisation : marquer lu, ajouter aux favoris ou " +
-                        "mettre en surbrillance les articles trouvés, et prévenir des nouveaux.",
+                    stringResource(R.string.rules_intro),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
@@ -63,7 +64,7 @@ fun RulesScreen(vm: PressVM, onCreate: () -> Unit, onRun: (Rule) -> Unit, onEdit
             if (vm.rules.isEmpty()) {
                 item {
                     Text(
-                        "Aucune règle pour le moment.",
+                        stringResource(R.string.rules_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp)
@@ -89,16 +90,16 @@ fun RulesScreen(vm: PressVM, onCreate: () -> Unit, onRun: (Rule) -> Unit, onEdit
     toDelete?.let { rule ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Supprimer la règle ?") },
-            text = { Text("« ${rule.name} » sera oubliée. Ses surbrillances partent à la prochaine synchronisation.") },
+            title = { Text(stringResource(R.string.ui_supprimer_la_regle)) },
+            text = { Text(stringResource(R.string.rule_delete_body, rule.name)) },
             confirmButton = {
                 TextButton({
                     vm.deleteRule(rule.id)
                     toDelete = null
-                    toast(ctx, "Règle supprimée")
-                }) { Text("Supprimer") }
+                    toast(ctx, ctx.getString(R.string.ui_regle_supprimee))
+                }) { Text(stringResource(R.string.ui_supprimer)) }
             },
-            dismissButton = { TextButton({ toDelete = null }) { Text("Annuler") } }
+            dismissButton = { TextButton({ toDelete = null }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
 }
@@ -146,15 +147,15 @@ private fun RuleCard(
                 ) {
                     Icon(Icons.Filled.Search, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Rechercher")
+                    Text(stringResource(R.string.ui_rechercher_3))
                 }
                 TextButton(
                     onEdit, Modifier.height(36.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp)
-                ) { Text("Modifier") }
+                ) { Text(stringResource(R.string.ui_modifier)) }
                 Spacer(Modifier.weight(1f))
                 IconButton(onDelete, Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Delete, "supprimer la règle", Modifier.size(20.dp))
+                    Icon(Icons.Filled.Delete, stringResource(R.string.ui_supprimer_la_regle_2), Modifier.size(20.dp))
                 }
             }
         }
@@ -187,13 +188,13 @@ fun RuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Nouvelle règle" else "Modifier la règle") },
+        title = { Text(stringResource(if (initial == null) R.string.rules_new else R.string.rules_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     name, { name = it },
                     Modifier.fillMaxWidth(),
-                    label = { Text("Nom de la règle") },
+                    label = { Text(stringResource(R.string.ui_nom_de_la_regle)) },
                     singleLine = true
                 )
                 Spacer(Modifier.height(8.dp))
@@ -205,12 +206,12 @@ fun RuleDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                Text("Quand la règle est active, après une synchronisation :", style = MaterialTheme.typography.labelLarge)
-                RuleSwitch("Marquer les articles trouvés lus", markRead) { markRead = it }
-                RuleSwitch("Les ajouter aux favoris", star) { star = it }
-                RuleSwitch("Les mettre en surbrillance", highlight) { highlight = it }
-                RuleSwitch("Signaler les nouveaux articles dans un bandeau", notify) { notify = it }
-                RuleSwitch("Règle active", active) { active = it }
+                Text(stringResource(R.string.ui_quand_la_regle_est_active_apres_une_synchronisat), style = MaterialTheme.typography.labelLarge)
+                RuleSwitch(stringResource(R.string.rules_mark_read), markRead) { markRead = it }
+                RuleSwitch(stringResource(R.string.rules_star), star) { star = it }
+                RuleSwitch(stringResource(R.string.rules_highlight), highlight) { highlight = it }
+                RuleSwitch(stringResource(R.string.rules_notify), notify) { notify = it }
+                RuleSwitch(stringResource(R.string.rules_active), active) { active = it }
             }
         },
         confirmButton = {
@@ -237,9 +238,9 @@ fun RuleDialog(
                         )
                     )
                 }
-            ) { Text("Enregistrer") }
+            ) { Text(stringResource(R.string.ui_enregistrer)) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) } }
     )
 }
 

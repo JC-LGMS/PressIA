@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data.remote
 
+import android.content.Context
+import com.pressia.R
+import com.pressia.appString
+
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
@@ -137,21 +141,27 @@ object LocalRssFetcher {
      * d'un flux — le relais y répond parfois à tort ; les passes suivantes gardent une tentative
      * simple, pour ne pas multiplier les requêtes à chaque synchro.
      */
-    suspend fun fetch(feedUrl: String, feedId: String, max: Int, retryX404: Boolean = false): LocalFeedFetch = withContext(Dispatchers.IO) {
+    suspend fun fetch(
+        feedUrl: String,
+        feedId: String,
+        max: Int,
+        retryX404: Boolean = false,
+        ctx: Context? = null
+    ): LocalFeedFetch = withContext(Dispatchers.IO) {
         // L'URL est nettoyée avant la requête : une URL enregistrée avec un caractère parasite
         // (NUL collé au clavier) reste ainsi exploitable, sans obliger l'utilisateur à la ressaisir.
         val url = sanitizeFeedUrl(feedUrl)
-        if (url.isEmpty()) return@withContext LocalFeedFetch(feedId, error = "URL vide")
-        if (!isSupportedFeedUrl(url)) return@withContext LocalFeedFetch(feedId, error = "protocole non supporté : $url")
+        if (url.isEmpty()) return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_url_empty) ?: "URL vide")
+        if (!isSupportedFeedUrl(url)) return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_unsupported, url) ?: "protocole non supporté : $url")
         // Compte X/Twitter : pas de RSS, la timeline publique passe par le relais (XTimeline).
-        xHandle(url)?.let { return@withContext fetchX(it, feedId, max, retryX404) }
+        xHandle(url)?.let { return@withContext fetchX(it, feedId, max, retryX404, ctx) }
         // Une URL enregistrée peut être invalide pour OkHttp (`https://`, hôte avec espace) :
         // construire la requête **hors** du try faisait remonter l'IllegalArgumentException et
         // abandonnait toute la synchro des flux locaux, à chaque passe.
         val req = try {
             Request.Builder().url(url).header("User-Agent", UA).build()
         } catch (_: IllegalArgumentException) {
-            return@withContext LocalFeedFetch(feedId, error = "URL invalide : $url")
+            return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_url_invalid, url) ?: "URL invalide : $url")
         }
         var error: String? = null
         // Un serveur qui répond 500 ou 429 (YouTube le fait régulièrement) n'a pas de réponse
@@ -161,13 +171,15 @@ object LocalRssFetcher {
             try {
                 client.newCall(req).awaitResponse().use { resp ->
                     if (resp.isSuccessful) {
-                        val body = resp.body ?: return@withContext LocalFeedFetch(feedId, error = "réponse vide")
+                        val body = resp.body ?: return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_empty_response) ?: "réponse vide")
                         // Taille annoncée au-delà du plafond : inutile de la télécharger.
                         if (exceedsCap(body.contentLength(), MAX_FEED_BYTES)) {
-                            return@withContext LocalFeedFetch(feedId, error = "flux trop volumineux (plus de ${MAX_FEED_BYTES / 1024 / 1024} Mo)")
+                            return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_too_large, MAX_FEED_BYTES / 1024 / 1024)
+                                ?: "flux trop volumineux (plus de ${MAX_FEED_BYTES / 1024 / 1024} Mo)")
                         }
                         val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES)
-                            ?: return@withContext LocalFeedFetch(feedId, error = "flux trop volumineux (plus de ${MAX_FEED_BYTES / 1024 / 1024} Mo)")
+                            ?: return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_too_large, MAX_FEED_BYTES / 1024 / 1024)
+                                ?: "flux trop volumineux (plus de ${MAX_FEED_BYTES / 1024 / 1024} Mo)")
                         // L'en-tête HTTP ne dit souvent pas l'encodage : le flux le déclare
                         // lui-même (`<?xml encoding="ISO-8859-1"?>`), sinon tout est mojibake.
                         val xml = decodeFeed(bytes, body.contentType()?.charset())
@@ -175,7 +187,7 @@ object LocalRssFetcher {
                         // Une page HTML servie en 200 n'est pas un flux : sans titre de racine
                         // ni entrée, c'est l'URL qui est fausse, pas un flux vide.
                         if (parsed.articles.isEmpty() && parsed.title == null) {
-                            return@withContext LocalFeedFetch(feedId, error = "réponse inattendue (pas un flux RSS/Atom)")
+                            return@withContext LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_not_feed) ?: "réponse inattendue (pas un flux RSS/Atom)")
                         }
                         return@withContext LocalFeedFetch(feedId, parsed.articles.take(max), parsed.title)
                     }
@@ -189,13 +201,13 @@ object LocalRssFetcher {
                 // de réponse à retenter, et une seconde tentative coûtait le délai du client
                 // (15 s) puis 1,5 s d'attente pour un flux mort — un flux injoignable n'a rien
                 // à signaler au-delà de son échec.
-                val why = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
+                val why = "${e.javaClass.simpleName} : ${e.message ?: (ctx?.appString(R.string.local_no_detail) ?: "sans détail")}"
                 // L'adresse du flux ne part pas dans le journal : une URL privée y laisserait
                 // son jeton, lisible par toute application qui lit logcat.
                 android.util.Log.i("PressIA", "flux local injoignable : $why")
                 return@withContext LocalFeedFetch(feedId, error = why)
             } catch (e: Exception) {
-                error = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
+                error = "${e.javaClass.simpleName} : ${e.message ?: (ctx?.appString(R.string.local_no_detail) ?: "sans détail")}"
             }
             if (attempt < 2) delay(1500)
         }
@@ -244,7 +256,7 @@ object LocalRssFetcher {
     }
 
     /** Timeline publique d'un compte X : le relais rend du JSON, pas du RSS (voir [xTimeline]). */
-    private suspend fun fetchX(handle: String, feedId: String, max: Int, retryX404: Boolean): LocalFeedFetch {
+    private suspend fun fetchX(handle: String, feedId: String, max: Int, retryX404: Boolean, ctx: Context?): LocalFeedFetch {
         val req = try {
             Request.Builder().url(xTimelineUrl(handle))
                 // Le relais refuse un User-Agent qui n'est pas celui d'un navigateur (404) :
@@ -253,7 +265,7 @@ object LocalRssFetcher {
                 .header("Accept", "application/json")
                 .build()
         } catch (_: IllegalArgumentException) {
-            return LocalFeedFetch(feedId, error = "URL invalide : @$handle")
+            return LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_x_invalid, handle) ?: "URL invalide : @$handle")
         }
         // À l'ajout, le relais rend aussi 404 quand sa propre récupération chez X échoue par
         // moments (constaté en direct : 4 essais sur 10) : deux nouvelles tentatives évitent
@@ -272,28 +284,28 @@ object LocalRssFetcher {
                         LocalFeedFetch(
                             feedId,
                             error = when (resp.code) {
-                                404 -> "compte X @$handle introuvable" +
-                                    (if (attempts > 1) " après $attempts tentatives" else "") +
-                                    " (compte inexistant ou relais X en échec)"
-                                429 -> "X : trop de demandes, réessayer plus tard"
-                                else -> "X : HTTP ${resp.code}"
+                                404 -> ctx?.appString(R.string.local_x_not_found, handle, attempts)
+                                    ?: "compte X @$handle introuvable après $attempts tentative(s) (compte inexistant ou relais X en échec)"
+                                429 -> ctx?.appString(R.string.local_x_rate_limited)
+                                    ?: "X : trop de demandes, réessayer plus tard"
+                                else -> ctx?.appString(R.string.local_x_http, resp.code) ?: "X : HTTP ${resp.code}"
                             }
                         )
                     } else {
-                        val body = resp.body ?: return LocalFeedFetch(feedId, error = "réponse vide")
+                        val body = resp.body ?: return LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_empty_response) ?: "réponse vide")
                         val bytes = readCapped(body.byteStream(), MAX_FEED_BYTES)
-                            ?: return LocalFeedFetch(feedId, error = "réponse trop volumineuse")
+                            ?: return LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_x_too_large) ?: "réponse trop volumineuse")
                         xTimeline(String(bytes, Charsets.UTF_8), feedId, max)
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                val why = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}"
+                val why = "${e.javaClass.simpleName} : ${e.message ?: (ctx?.appString(R.string.local_no_detail) ?: "sans détail")}"
                 android.util.Log.i("PressIA", "compte X @$handle : $why")
                 LocalFeedFetch(feedId, error = why)
             } catch (e: Exception) {
-                LocalFeedFetch(feedId, error = "${e.javaClass.simpleName} : ${e.message ?: "sans détail"}")
+                LocalFeedFetch(feedId, error = "${e.javaClass.simpleName} : ${e.message ?: (ctx?.appString(R.string.local_no_detail) ?: "sans détail")}")
             }
             if (code == 404 && attempt < attempts) {
                 delay(1500)
@@ -301,7 +313,7 @@ object LocalRssFetcher {
             }
             return result
         }
-        return LocalFeedFetch(feedId, error = "X : aucune réponse")
+        return LocalFeedFetch(feedId, error = ctx?.appString(R.string.local_x_none) ?: "X : aucune réponse")
     }
 
     /** Parse via Jsoup (mode XML) : gère CDATA, RSS 2.0 et Atom, testable en JVM pure. */
@@ -440,7 +452,10 @@ object LocalRssFetcher {
                     ?: IMG_SRC.find(body)?.groupValues?.getOrNull(1)
                     ?: IMG_SRC.find(el.html())?.groupValues?.getOrNull(1)
                 // Les titres RSS arrivent avec des entités HTML (« &nbsp; », « &amp; », …).
-                val clean = cleanTitle(title).ifBlank { "(sans titre)" }
+                // Une entrée sans titre garde un titre **vide** : le libellé « sans titre » est
+                // une chaîne d'interface, résolue à l'affichage (`ArticleRow`), jamais en base —
+                // sinon il y resterait dans la langue de la synchronisation.
+                val clean = cleanTitle(title)
                 // Identifiant = empreinte du couple (titre, lien). Deux entrées **différentes**
                 // peuvent tomber sur le même `hashCode` (« Aa » / « BB ») : la seconde écrasait la
                 // première à l'enregistrement. On suffixe alors la collision ; une entrée

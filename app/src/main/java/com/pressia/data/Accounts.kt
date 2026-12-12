@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data
 
+import com.pressia.appString
+
+import android.content.Context
+import com.pressia.AppLanguage
+import com.pressia.R
+
 import com.pressia.data.local.SubscriptionEntity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,7 +57,7 @@ fun serviceLabel(service: String): String = when (service) {
     "feedly" -> "Feedly"
     "inoreader" -> "Inoreader"
     "freshrss" -> "FreshRSS"
-    else -> "Compte"
+    else -> AppLanguage.stringOr(R.string.service_compte, "Compte")
 }
 
 /**
@@ -77,7 +83,7 @@ fun folderOwners(accounts: List<CloudAccount>, localFeeds: List<SubscriptionEnti
  * service coexistent, sans quoi deux « Feedly » seraient indiscernables.
  */
 fun feedAccountLabel(provider: String?, accounts: List<CloudAccount>): String {
-    if (isLocalProvider(provider)) return "Local"
+    if (isLocalProvider(provider)) return AppLanguage.stringOr(R.string.service_local, "Local")
     val account = accounts.firstOrNull { it.id == provider }
         ?: return serviceLabel(providerBase(provider))
     val sameService = accounts.count { it.service == account.service }
@@ -162,13 +168,30 @@ fun rateLimitOf(t: Throwable, service: String): RateLimit? {
 }
 
 /** Message final quand un 429 a empêché la synchronisation, avec le délai du header. */
-fun rateLimitMessage(service: String, retryAfterSec: Long?, header: String? = null): String {
+fun rateLimitMessage(
+    service: String,
+    retryAfterSec: Long?,
+    header: String? = null,
+    ctx: Context? = null
+): String {
     val wait = retryAfterSec?.let { s ->
         if (s >= 3600) "~${s / 3600} h" else if (s >= 60) "~${s / 60} min" else "~$s s"
     }
     val origin = if (header != null && retryAfterSec != null) ", $header : $retryAfterSec s" else ""
-    return if (wait != null) "$service limite les requêtes (erreur 429$origin) : synchronisation impossible, réessayez dans $wait"
-    else "$service limite les requêtes (erreur 429) : synchronisation impossible, réessayez dans quelques minutes"
+    if (ctx != null) {
+        return if (wait != null) ctx.appString(R.string.cause_rate_wait, service, origin, wait)
+        else ctx.appString(R.string.cause_rate_unknown, service)
+    }
+    return if (wait != null) AppLanguage.stringOr(
+        R.string.cause_rate_wait,
+        "$service limite les requêtes (erreur 429$origin) : synchronisation impossible, réessayez dans $wait",
+        service, origin, wait
+    )
+    else AppLanguage.stringOr(
+        R.string.cause_rate_unknown,
+        "$service limite les requêtes (erreur 429) : synchronisation impossible, réessayez dans quelques minutes",
+        service
+    )
 }
 
 /** Comptes à la session expirée, sérialisés (virgules, triés) pour [com.pressia.data.local.Prefs]. */

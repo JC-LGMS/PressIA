@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -56,11 +59,12 @@ fun SyncJournalTab(vm: PressVM) {
     // Relecture à l'ouverture : le journal n'est pas un flux d'état, la synchro peut tourner
     // pendant qu'on est ailleurs.
     LaunchedEffect(Unit) { vm.loadSyncLog() }
+    val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
     val entries = remember(query, all) {
         if (query.isBlank()) all
         else all.filter {
-            kindLabel(it.kind).contains(query, ignoreCase = true) ||
+            ctx.getString(kindLabelRes(it.kind)).contains(query, ignoreCase = true) ||
                 it.who.contains(query, ignoreCase = true) ||
                 it.msg.contains(query, ignoreCase = true) ||
                 (it.link?.contains(query, ignoreCase = true) == true)
@@ -69,28 +73,27 @@ fun SyncJournalTab(vm: PressVM) {
     val listState = rememberLazyListState()
     // Nouvelle recherche : on repart du haut (la liste change de longueur sous les yeux).
     LaunchedEffect(query) { listState.scrollToItem(0) }
-    val ctx = LocalContext.current
     val allCount = all.size
     SelectableArea {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             query, { query = it },
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
-            label = { Text("Rechercher…") },
+            label = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             singleLine = true,
             trailingIcon = if (query.isBlank()) null else {
                 {
-                    IconButton({ query = "" }) { Icon(Icons.Filled.Close, "effacer la recherche") }
+                    IconButton({ query = "" }) { Icon(Icons.Filled.Close, stringResource(R.string.ui_effacer_la_recherche)) }
                 }
             }
         )
         Text(
             when {
-                query.isNotBlank() && entries.isEmpty() -> "Aucun événement pour « $query »"
-                query.isNotBlank() -> "${entries.size} événement(s) pour « $query »"
-                allCount == 0 -> "Aucun événement sur les 48 dernières heures"
-                else -> "$allCount événement(s) sur les 48 dernières heures, du plus récent au plus ancien"
+                query.isNotBlank() && entries.isEmpty() -> stringResource(R.string.journal_empty_query, query)
+                query.isNotBlank() -> stringResource(R.string.journal_count_query, entries.size, query)
+                allCount == 0 -> stringResource(R.string.journal_empty_all)
+                else -> stringResource(R.string.journal_count_all, allCount)
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -100,8 +103,8 @@ fun SyncJournalTab(vm: PressVM) {
         HorizontalDivider()
         if (entries.isEmpty()) {
             Text(
-                if (query.isBlank()) "Aucun événement sur les 48 dernières heures."
-                else "Aucun événement ne correspond : essayez un autre mot (compte, « image », « refus »…).",
+                if (query.isBlank()) stringResource(R.string.journal_empty_all_sentence)
+                else stringResource(R.string.journal_no_match),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(20.dp)
@@ -148,9 +151,12 @@ fun SyncJournalTab(vm: PressVM) {
 private fun DayHeader(day: LocalDate) {
     Text(
         when (day) {
-            LocalDate.now() -> "Aujourd'hui"
-            LocalDate.now().minusDays(1) -> "Hier"
-            else -> day.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+            LocalDate.now() -> stringResource(R.string.today)
+            LocalDate.now().minusDays(1) -> stringResource(R.string.yesterday)
+            else -> day.format(
+                java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                    .withLocale(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
+            )
         },
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
@@ -169,14 +175,16 @@ private fun JournalRow(e: SyncLogEvent, query: String, ctx: android.content.Cont
         SyncLogKind.QUEUE -> Icons.Filled.Block to MaterialTheme.colorScheme.tertiary
         else -> Icons.Filled.CheckCircle to Color.Unspecified
     }
-    val time = DateTimeFormatter.ofPattern("HH:mm")
-        .format(Instant.ofEpochMilli(e.at).atZone(ZoneId.systemDefault()))
+    val time = java.text.DateFormat.getTimeInstance(
+        java.text.DateFormat.SHORT,
+        ctx.resources.configuration.locales[0]
+    ).format(java.util.Date(e.at))
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Icon(icon, null, Modifier.size(18.dp).padding(top = 2.dp), tint = tint)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "${kindLabel(e.kind)} · $time" + if (e.who.isNotBlank()) " · ${e.who}" else "",
+                "${ctx.getString(kindLabelRes(e.kind))} · $time" + if (e.who.isNotBlank()) " · ${e.who}" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -194,14 +202,14 @@ private fun JournalRow(e: SyncLogEvent, query: String, ctx: android.content.Cont
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).clickable {
                             copyLink(ctx, e.link)
-                            toast(ctx, "Adresse copiée")
+                            toast(ctx, ctx.getString(R.string.ui_adresse_copiee))
                         }
                     )
                     IconButton({
                         copyLink(ctx, e.link)
-                        toast(ctx, "Adresse copiée")
+                        toast(ctx, ctx.getString(R.string.ui_adresse_copiee))
                     }, Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.ContentCopy, "copier l'adresse", Modifier.size(16.dp))
+                        Icon(Icons.Filled.ContentCopy, stringResource(R.string.ui_copier_l_adresse), Modifier.size(16.dp))
                     }
                 }
             }
@@ -214,10 +222,10 @@ private fun copyLink(ctx: android.content.Context, url: String) {
         ?.setPrimaryClip(ClipData.newPlainText("URL", url))
 }
 
-private fun kindLabel(kind: String): String = when (kind) {
-    SyncLogKind.OK -> "Synchro réussie"
-    SyncLogKind.ERROR -> "Erreur de synchro"
-    SyncLogKind.IMAGE -> "Image non récupérée"
-    SyncLogKind.QUEUE -> "Refus de la file"
-    else -> "Événement"
+private fun kindLabelRes(kind: String): Int = when (kind) {
+    SyncLogKind.OK -> R.string.journal_kind_ok
+    SyncLogKind.ERROR -> R.string.journal_kind_error
+    SyncLogKind.IMAGE -> R.string.journal_kind_image
+    SyncLogKind.QUEUE -> R.string.journal_kind_queue
+    else -> R.string.journal_kind_event
 }

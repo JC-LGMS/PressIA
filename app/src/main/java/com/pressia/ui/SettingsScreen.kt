@@ -3,6 +3,13 @@
 @file:OptIn(coil.annotation.ExperimentalCoilApi::class)
 
 package com.pressia.ui
+
+import com.pressia.appString
+
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.AppLanguage
+import com.pressia.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,7 +60,6 @@ import com.pressia.data.MAX_BACKUP_BYTES
 import com.pressia.data.MAX_OPML_BYTES
 import com.pressia.data.Sections
 import com.pressia.data.StatsPeriod
-import com.pressia.data.dayLabelShort
 import com.pressia.data.exportJson
 import com.pressia.data.fmtDuration
 import com.pressia.data.importJson
@@ -83,6 +89,7 @@ fun SettingsScreen(vm: PressVM) {
     var accent by remember { mutableStateOf("red") }
     var bg by remember { mutableStateOf("default") }
     var home by remember { mutableStateOf("subs") }
+    var language by remember { mutableStateOf(AppLanguage.current) }
     var viewMode by remember { mutableStateOf("list") }
     var compactThreeLines by remember { mutableStateOf(false) }
     var trailing by remember { mutableStateOf("read") }
@@ -110,7 +117,6 @@ fun SettingsScreen(vm: PressVM) {
     // Vitesse en cours (bouton de l'écran article) : l'extrait de voix la respecte.
     val speechSpeed by vm.speechSpeed.collectAsState()
     // Voix que le moteur choisira à notre place (affichée sous « Automatique »).
-    val defaultVoice = rememberDefaultVoice()
     var doubleTap by remember { mutableStateOf(Prefs.DOUBLE_TAP_DEFAULT) }
     var artSwipeLeft by remember { mutableStateOf(Prefs.ARTICLE_SWIPE_LEFT_DEFAULT) }
     var artSwipeRight by remember { mutableStateOf(Prefs.ARTICLE_SWIPE_RIGHT_DEFAULT) }
@@ -123,7 +129,7 @@ fun SettingsScreen(vm: PressVM) {
     var feedlyKeepUnread by remember { mutableStateOf(true) }
     var showAccentPicker by remember { mutableStateOf(false) }
     var showBgPicker by remember { mutableStateOf(false) }
-    var cacheInfo by remember { mutableStateOf("calcul…") }
+    var cacheInfo by remember { mutableStateOf("") }
     var cacheDetail by remember { mutableStateOf("") }
     var showArticleActions by remember { mutableStateOf(false) }
 
@@ -145,6 +151,7 @@ fun SettingsScreen(vm: PressVM) {
         val d = runCatching { vm.repo.prefs.data.first() }.getOrNull()
         fun <T> get(k: androidx.datastore.preferences.core.Preferences.Key<T>, def: T): T = d?.get(k) ?: def
         night = get(Prefs.NIGHT_THEME, "dark"); accent = get(Prefs.ACCENT, "red"); bg = get(Prefs.BG, "default"); home = get(Prefs.HOME_SCREEN, "subs")
+        language = AppLanguage.current
         lightThreshold = get(Prefs.LIGHT_THRESHOLD, 1)
         lightDelay = get(Prefs.LIGHT_DELAY, Prefs.LIGHT_DELAY_DEFAULT)
         statusBar = get(Prefs.STATUS_BAR, Prefs.STATUS_BAR_AUTO)
@@ -248,6 +255,7 @@ fun SettingsScreen(vm: PressVM) {
             it[Prefs.BACKGROUND_SYNC_HOURS] = backgroundSyncHours
             it[Prefs.FEEDLY_KEEP_UNREAD] = feedlyKeepUnread
         }
+        if (language != AppLanguage.current) AppLanguage.apply(ctx, language)
         // La planification suit le réglage tout de suite, sans attendre le prochain démarrage.
         com.pressia.data.sync.BackgroundSyncWorker.schedule(ctx, backgroundSyncHours, wifiOnly)
         vm.refresh()
@@ -257,66 +265,92 @@ fun SettingsScreen(vm: PressVM) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).verticalScroll(scroll).fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsSection("Affichage", first = true)
+        SettingsSection(stringResource(R.string.settings_language_section), first = true)
         SettingBox {
-            Text("Thème de nuit (bouton Nuit du menu)")
+            Text(stringResource(R.string.settings_language_choose))
+            // « Système » en tête, puis les langues par ordre alphabétique de leur nom.
+            val languageOptions = ArrayList<Pair<String, String>>()
+            languageOptions += "" to stringResource(R.string.settings_language_system)
+            languageOptions += com.pressia.SUPPORTED_LANGUAGES.map { tag ->
+                val locale = java.util.Locale.forLanguageTag(tag)
+                tag to locale.getDisplayName(locale).replaceFirstChar { it.uppercase() }
+            }.sortedBy { it.second.lowercase() }
+            var languageMenu by remember { mutableStateOf(false) }
+            androidx.compose.material3.ExposedDropdownMenuBox(
+                expanded = languageMenu,
+                onExpandedChange = { languageMenu = it }
+            ) {
+                OutlinedTextField(
+                    value = languageOptions.firstOrNull { it.first == language }?.second.orEmpty(),
+                    onValueChange = {},
+                    readOnly = true,
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(languageMenu) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    singleLine = true
+                )
+                ExposedDropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                    languageOptions.forEach { (id, l) ->
+                        DropdownMenuItem(
+                            text = { Text(l) },
+                            onClick = { language = id; languageMenu = false; save() },
+                            trailingIcon = { if (language == id) Icon(Icons.Filled.Check, null) }
+                        )
+                    }
+                }
+            }
+        }
+        SettingsSection(stringResource(R.string.settings_appearance))
+        SettingBox {
+            Text(stringResource(R.string.ui_theme_de_nuit_bouton_nuit_du_menu))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("dark" to "Sombre", "amoled" to "AMOLED").forEach { (id, l) ->
+                listOf("dark" to stringResource(R.string.opt_night_dark), "amoled" to "AMOLED").forEach { (id, l) ->
                     FilterChip(night == id, { night = id; save() }, { Text(l) })
                 }
             }
             Text(
-                "Le menu n'offre que trois apparences : auto, jour et nuit. En mode nuit, c'est le thème " +
-                    "choisi ici qui s'applique — AMOLED force un fond noir, plus sombre que le thème Sombre.",
+                stringResource(R.string.settings_desc_1),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Seuil de luminosité du mode automatique : $lightThreshold lux")
+            Text(stringResource(R.string.settings_light_threshold, lightThreshold))
             Slider(lightThreshold.toFloat(), { lightThreshold = it.toInt() }, valueRange = 0f..200f, steps = 199, onValueChangeFinished = { save() })
             CurrentLuxText()
             Text(
-                "Avec un capteur de lumière, l'apparence automatique passe en thème sombre quand la " +
-                    "lumière ambiante est à ce seuil ou en dessous, et revient au clair au-dessus — dans " +
-                    "les deux sens après le délai de bascule choisi ci-dessous. Sans capteur, le thème du " +
-                    "système s'applique et ce seuil n'est pas utilisé.",
+                stringResource(R.string.settings_desc_2),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Délai de bascule du mode automatique : $lightDelay s")
+            Text(stringResource(R.string.settings_light_delay, lightDelay))
             Slider(lightDelay.toFloat(), { lightDelay = it.toInt() }, valueRange = 1f..20f, steps = 18, onValueChangeFinished = { save() })
             Text(
-                "La lumière doit rester du même côté du seuil pendant ce temps avant que le thème bascule : " +
-                    "un nuage, un passage devant le capteur ou une lampe allumée brièvement ne fait donc pas " +
-                    "clignoter l'écran. 3 secondes par défaut.",
+                stringResource(R.string.settings_desc_3),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Barre d'état")
+            Text(stringResource(R.string.ui_barre_d_etat))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    "auto" to "Automatique",
-                    "black" to "Noir",
-                    "app" to "Couleur du fond"
+                    "auto" to stringResource(R.string.opt_status_auto),
+                    "black" to stringResource(R.string.opt_status_black),
+                    "app" to stringResource(R.string.ui_couleur_de_fond)
                 ).forEach { (id, l) ->
                     FilterChip(statusBar == id, { statusBar = id; save() }, { Text(l) })
                 }
             }
             Text(
-                "En automatique, la barre d'état passe en noir quand le téléphone a des boutons de " +
-                    "navigation en bas, et prend la couleur de fond de l'application en navigation par " +
-                    "geste. Les deux autres choix forcent l'un ou l'autre.",
+                stringResource(R.string.settings_desc_4),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Couleur dominante")
+            Text(stringResource(R.string.ui_couleur_dominante))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.pressia.ui.theme.ACCENTS.forEach { (id, c) ->
                     val sel = accent == id
@@ -343,12 +377,12 @@ fun SettingsScreen(vm: PressVM) {
                         .clickable { showAccentPicker = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Add, "couleur personnalisée")
+                    Icon(Icons.Filled.Add, stringResource(R.string.ui_couleur_personnalisee))
                 }
             }
         }
         SettingBox {
-            Text("Couleur de fond")
+            Text(stringResource(R.string.ui_couleur_de_fond))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.pressia.ui.theme.BACKGROUNDS.forEach { choice ->
                     val sel = bg == choice.id
@@ -380,47 +414,45 @@ fun SettingsScreen(vm: PressVM) {
                         .clickable { showBgPicker = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Add, "couleur personnalisée")
+                    Icon(Icons.Filled.Add, stringResource(R.string.ui_couleur_personnalisee))
                 }
             }
         }
-        SettingsSection("Accueil")
+        SettingsSection(stringResource(R.string.nav_home))
         SettingBox {
-            Text("Page de démarrage")
+            Text(stringResource(R.string.ui_page_de_demarrage))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("subs" to "Accueil", "stream" to "Tous les articles").forEach { (id, l) ->
+                listOf("subs" to stringResource(R.string.nav_home), "stream" to stringResource(R.string.nav_all_articles)).forEach { (id, l) ->
                     FilterChip(home == id, { home = id; save() }, { Text(l) })
                 }
             }
         }
         SettingBox {
-            Text("Dossiers des comptes")
+            Text(stringResource(R.string.ui_dossiers_des_comptes))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(mergeFolders, { mergeFolders = true; save() }, { Text("Fusionner") })
-                FilterChip(!mergeFolders, { mergeFolders = false; save() }, { Text("Séparer") })
+                FilterChip(mergeFolders, { mergeFolders = true; save() }, { Text(stringResource(R.string.ui_fusionner)) })
+                FilterChip(!mergeFolders, { mergeFolders = false; save() }, { Text(stringResource(R.string.ui_separer)) })
             }
             Text(
-                if (mergeFolders)
-                    "Un seul dossier par nom commun à tous vos comptes, comme dans Feedly."
-                else
-                    "Un dossier par compte, même si deux comptes ont un dossier du même nom : les vôtres ne peuvent plus se confondre avec ceux d'un autre compte.",
+                if (mergeFolders) stringResource(R.string.settings_merge_helper)
+                else stringResource(R.string.settings_separate_helper),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        SettingsSection("Dans un article")
+        SettingsSection(stringResource(R.string.settings_article))
         SettingBox {
-            Text("Ouverture des articles")
+            Text(stringResource(R.string.ui_ouverture_des_articles))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("internal" to "Dans PressIA", "custom" to "Onglet\npersonnalisé", "external" to "Navigateur").forEach { (id, l) ->
+                listOf("internal" to stringResource(R.string.opt_open_internal), "custom" to stringResource(R.string.opt_open_custom), "external" to stringResource(R.string.opt_open_external)).forEach { (id, l) ->
                     FilterChip(openMode == id, { openMode = id; save() }, { Text(l) })
                 }
             }
             Text(
                 when (openMode) {
-                    "external" -> "Toucher un article l'ouvre directement dans le navigateur. La vue interne (extrait hors-ligne) reste accessible en revenant sur l'article."
-                    "custom" -> "L'article s'ouvre dans un onglet de navigateur intégré, avec votre compte et vos historique : presque comme le navigateur, mais sans quitter l'application. La vue interne reste accessible en revenant sur l'article."
-                    else -> "Toucher un article l'ouvre dans PressIA, avec l'extrait hors-ligne et l'article complet au double-tap."
+                    "external" -> stringResource(R.string.settings_open_external)
+                    "custom" -> stringResource(R.string.settings_open_custom)
+                    else -> stringResource(R.string.settings_open_internal)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -428,73 +460,65 @@ fun SettingsScreen(vm: PressVM) {
         }
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Readability persistant"); Spacer(Modifier.weight(1f))
+                Text(stringResource(R.string.ui_readability_persistant)); Spacer(Modifier.weight(1f))
                 Switch(readabilitySticky, { readabilitySticky = it; save() })
             }
             Text(
-                "L'icône « Readability » de l'écran article " +
-                    "passe tous les articles ouverts en article complet. Coupé (défaut), quitter l'écran " +
-                    "article désactive ce mode — le balayage d'un article à l'autre le conserve, lui ; " +
-                    "coché, il reste jusqu'à désactivation manuelle.",
+                stringResource(R.string.settings_desc_5),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Double-tap sur un article")
+            Text(stringResource(R.string.ui_double_tap_sur_un_article))
             ActionDropDown(
-                options = DOUBLE_TAP_IDS.map { it to articleNavLabel(it) },
+                options = DOUBLE_TAP_IDS.map { it to stringResource(articleNavRes(it)) },
                 selected = doubleTap,
-                label = "Double-tap",
+                label = stringResource(R.string.settings_double_tap),
                 onSelect = { doubleTap = it; save() }
             )
             Text(
-                "Vaut aussi pour les images de l'article : un simple tap en ouvre une en grand, un double-tap " +
-                    "y déclenche la même action que ci-dessus.",
+                stringResource(R.string.settings_desc_6),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Balayage gauche dans un article")
+            Text(stringResource(R.string.ui_balayage_gauche_dans_un_article))
             ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to articleNavLabel(it) },
+                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to stringResource(articleNavRes(it)) },
                 selected = artSwipeLeft,
-                label = "Balayage gauche",
+                label = stringResource(R.string.settings_swipe_left),
                 onSelect = { artSwipeLeft = it; save() }
             )
-            Text("Balayage droit dans un article")
+            Text(stringResource(R.string.ui_balayage_droit_dans_un_article))
             ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to articleNavLabel(it) },
+                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to stringResource(articleNavRes(it)) },
                 selected = artSwipeRight,
-                label = "Balayage droit",
+                label = stringResource(R.string.settings_swipe_right),
                 onSelect = { artSwipeRight = it; save() }
             )
             Text(
-                "Par défaut, gauche = article plus ancien et droite = article plus récent. " +
-                    "Toute autre action remplace la navigation dans ce sens (« Aucun » : le geste ne fait rien).",
+                stringResource(R.string.settings_desc_7),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text("Balayage vers le haut dans un article (une fois le bas atteint)")
+            Text(stringResource(R.string.ui_balayage_vers_le_haut_dans_un_article_une_fois_l))
             ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to articleNavLabel(it) },
+                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to stringResource(articleNavRes(it)) },
                 selected = artSwipeUp,
-                label = "Balayage vers le haut",
+                label = stringResource(R.string.settings_swipe_up),
                 onSelect = { artSwipeUp = it; save() }
             )
-            Text("Balayage vers le bas dans un article (une fois le haut atteint)")
+            Text(stringResource(R.string.ui_balayage_vers_le_bas_dans_un_article_une_fois_le))
             ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to articleNavLabel(it) },
+                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to stringResource(articleNavRes(it)) },
                 selected = artSwipeDown,
-                label = "Balayage vers le bas",
+                label = stringResource(R.string.settings_swipe_down),
                 onSelect = { artSwipeDown = it; save() }
             )
             Text(
-                "Le geste vertical ne compte qu'au bord de l'article : vers le haut une fois le bas " +
-                    "atteint (par défaut : article plus ancien), vers le bas une fois le haut atteint " +
-                    "(par défaut : article plus récent). Ailleurs, il fait défiler l'article. " +
-                    "Sans article voisin dans ce sens, un message le dit et le retour ramène à la liste.",
+                stringResource(R.string.settings_desc_8),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -505,15 +529,17 @@ fun SettingsScreen(vm: PressVM) {
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Icônes d'action de l'écran article")
+                    Text(stringResource(R.string.ui_icones_d_action_de_l_ecran_article))
+                    val actionLabels = ArrayList<String>()
+                    for (id in articleActions) actionLabels += stringResource(articleActionRes(id))
                     Text(
-                        if (articleActions.isEmpty()) "Aucune (menu seul)"
-                        else articleActions.joinToString(" · ") { articleActionLabel(it) },
+                        if (articleActions.isEmpty()) stringResource(R.string.article_actions_none)
+                        else actionLabels.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(Icons.Filled.ChevronRight, "modifier")
+                Icon(Icons.Filled.ChevronRight, stringResource(R.string.ui_modifier_2))
             }
         }
         if (showArticleActions) {
@@ -525,13 +551,11 @@ fun SettingsScreen(vm: PressVM) {
         }
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Écouter l'article (synthèse vocale)"); Spacer(Modifier.weight(1f))
+                Text(stringResource(R.string.ui_ecouter_l_article_synthese_vocale)); Spacer(Modifier.weight(1f))
                 Switch(articleSpeech, { articleSpeech = it; save() })
             }
             Text(
-                "Affiche un bouton casque, en bas à droite de l'écran article, qui lit le titre " +
-                    "et le texte avec la voix du système (lecture, pause, vitesse). Coupé " +
-                    "par défaut ; sans moteur de synthèse installé, un message le dit.",
+                stringResource(R.string.settings_desc_9),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -542,35 +566,32 @@ fun SettingsScreen(vm: PressVM) {
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Voix de la lecture")
+                    Text(stringResource(R.string.ui_voix_de_la_lecture))
                     Text(
-                        when {
-                            speechVoice.isNotBlank() -> speechVoice
-                            defaultVoice != null -> "Automatique — ${defaultVoice.name}"
-                            else -> "Automatique (voix par défaut du moteur)"
-                        },
+                        if (speechVoice.isNotBlank()) speechVoice
+                        else stringResource(
+                            R.string.settings_voice_auto_name,
+                            ctx.resources.configuration.locales[0].let { it.getDisplayName(it) }
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(Icons.Filled.ChevronRight, "choisir la voix")
+                Icon(Icons.Filled.ChevronRight, stringResource(R.string.ui_choisir_la_voix))
             }
             Text(
-                if (speechVoice.isBlank() && defaultVoice != null)
-                    "Automatique : la voix que le moteur désigne pour " +
-                        "${defaultVoice.locale.getDisplayName(Locale.getDefault())} " +
-                        "(${voiceDetails(defaultVoice)}). C'est son choix par défaut, PressIA ne " +
-                        "le remplace pas ; la liste permet d'en imposer un autre."
-                else
-                    "La liste montre les voix installées pour la langue de l'appareil, avec leur " +
-                        "qualité et si elles passent par le réseau. « Automatique » laisse le " +
-                        "moteur choisir.",
+                if (speechVoice.isBlank())
+                    stringResource(
+                        R.string.settings_voice_auto_for,
+                        ctx.resources.configuration.locales[0].let { it.getDisplayName(it) }
+                    )
+                else stringResource(R.string.settings_voice_list_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Hauteur de la voix : ${pitchLabel(speechPitch / 100f)}")
+            Text(stringResource(R.string.settings_pitch, pitchLabel(speechPitch / 100f, ctx.resources.configuration.locales[0])))
             Slider(
                 value = speechPitch / 100f,
                 onValueChange = { v ->
@@ -581,21 +602,18 @@ fun SettingsScreen(vm: PressVM) {
                 steps = 3
             )
             Text(
-                "0,8 plus grave, 1,2 plus aigu, 1,0 la voix d'origine. Retenue pour tous les " +
-                    "articles.",
+                stringResource(R.string.settings_desc_10),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Enchaîner l'article suivant (plus ancien)"); Spacer(Modifier.weight(1f))
+                Text(stringResource(R.string.ui_enchainer_l_article_suivant_plus_ancien)); Spacer(Modifier.weight(1f))
                 Switch(speechAutoNext, { speechAutoNext = it; save() })
             }
             Text(
-                "À la fin de l'article lu, PressIA passe au suivant (plus ancien) et l'annonce, " +
-                    "puis ainsi de suite. Coupé par défaut ; sans article suivant, la lecture " +
-                    "s'arrête sur l'article.",
+                stringResource(R.string.settings_desc_11),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -605,67 +623,63 @@ fun SettingsScreen(vm: PressVM) {
                 selected = speechVoice,
                 speed = speechSpeed / 100f,
                 pitch = speechPitch / 100f,
-                defaultVoice = defaultVoice,
                 onDismiss = { showVoicePicker = false },
                 onSelect = { speechVoice = it; save() }
             )
         }
         SettingBox {
             Text(
-                "Les vidéos YouTube se lisent dans l'article, avec le lecteur du site (lecture, " +
-                    "barre d'avancée, qualité, sous-titres) : le titre de la vidéo, sous le lecteur, " +
-                    "l'ouvre dans YouTube, et le plein écran affiche la vidéo sur tout l'écran.",
+                stringResource(R.string.settings_desc_12),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        SettingsSection("Listes d'articles")
+        SettingsSection(stringResource(R.string.settings_lists))
         SettingBox {
-            Text("Vue des articles")
+            Text(stringResource(R.string.ui_vue_des_articles))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("compact" to "Compacte", "list" to "Liste", "card" to "Carte", "magazine" to "Magazine").forEach { (id, l) ->
+                listOf("compact" to stringResource(R.string.opt_view_compact), "list" to stringResource(R.string.opt_view_list), "card" to stringResource(R.string.opt_view_card), "magazine" to stringResource(R.string.opt_view_magazine)).forEach { (id, l) ->
                     FilterChip(viewMode == id, { viewMode = id; save() }, { Text(l) })
                 }
             }
         }
         SettingBox {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Titre sur 3 lignes (vue compacte)"); Spacer(Modifier.weight(1f))
+                Text(stringResource(R.string.ui_titre_sur_3_lignes_vue_compacte)); Spacer(Modifier.weight(1f))
                 Switch(compactThreeLines, { compactThreeLines = it; save() })
             }
             Text(
-                "La vue compacte n'affiche que 2 lignes de titre ; activée, elle en affiche 3 comme " +
-                    "les autres vues. Sans effet sur les autres vues.",
+                stringResource(R.string.settings_desc_13),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Bouton de raccourci à droite de chaque article")
+            Text(stringResource(R.string.ui_bouton_de_raccourci_a_droite_de_chaque_article))
             ActionDropDown(
-                options = listOf("search" to "Recherche", "star" to "Favoris", "read" to "Lu/non-lu", "share" to "Partager", "instapaper" to "Instapaper", "none" to "Aucun"),
+                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
                 selected = trailing,
-                label = "Bouton de raccourci",
+                label = stringResource(R.string.settings_shortcut_button),
                 onSelect = { trailing = it; save() }
             )
         }
         SettingBox {
-            Text("Glissement d'un article vers la gauche")
+            Text(stringResource(R.string.ui_glissement_d_un_article_vers_la_gauche))
             ActionDropDown(
-                options = listOf("search" to "Recherche", "star" to "Favoris", "read" to "Lu/non-lu", "share" to "Partager", "instapaper" to "Instapaper", "none" to "Aucun"),
+                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
                 selected = swipe,
-                label = "Action du glissement",
+                label = stringResource(R.string.settings_swipe_action),
                 onSelect = { swipe = it; save() }
             )
-            Text("Glissement d'un article vers la droite")
+            Text(stringResource(R.string.ui_glissement_d_un_article_vers_la_droite))
             ActionDropDown(
-                options = listOf("search" to "Recherche", "star" to "Favoris", "read" to "Lu/non-lu", "share" to "Partager", "instapaper" to "Instapaper", "none" to "Aucun"),
+                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
                 selected = swipeRight,
-                label = "Action du glissement",
+                label = stringResource(R.string.settings_swipe_action),
                 onSelect = { swipeRight = it; save() }
             )
             Text(
-                "Les favoris se gèrent aussi en glissant l'article vers la gauche ou vers la droite, selon les deux réglages ci-dessus.",
+                stringResource(R.string.settings_desc_14),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -673,83 +687,74 @@ fun SettingsScreen(vm: PressVM) {
         val tapFav by vm.tapFaviconRead.collectAsState()
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Favicon/miniature marque lu/non lu"); Spacer(Modifier.weight(1f)); Switch(tapFav, { scope.launch { vm.repo.prefs.set(com.pressia.data.local.Prefs.TAP_FAVICON_READ, it) } })
+                Text(stringResource(R.string.ui_favicon_miniature_marque_lu_non_lu)); Spacer(Modifier.weight(1f)); Switch(tapFav, { scope.launch { vm.repo.prefs.set(com.pressia.data.local.Prefs.TAP_FAVICON_READ, it) } })
             }
             Text(
-                "Toucher le favicon du flux ou la vignette de l'article le marque lu ou non lu sans l'ouvrir. " +
-                    "Désactivé, le changement d'état passe par l'ouverture de l'article, ou par le bouton de " +
-                    "raccourci ci-dessus s'il est réglé sur « Lu/non-lu ».",
+                stringResource(R.string.settings_desc_15),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        SettingsSection("Tailles de police")
+        SettingsSection(stringResource(R.string.settings_fonts))
         SettingBox {
-            Text("Police des titres de liste : $titleFont sp")
+            Text(stringResource(R.string.settings_font_title, titleFont))
             Slider(titleFont.toFloat(), { titleFont = it.toInt() }, valueRange = 8f..24f, steps = 15, onValueChangeFinished = { save() })
         }
         SettingBox {
-            Text("Police des dates et heures : $dateFont sp")
+            Text(stringResource(R.string.settings_font_date, dateFont))
             Slider(dateFont.toFloat(), { dateFont = it.toInt() }, valueRange = 8f..16f, steps = 7, onValueChangeFinished = { save() })
         }
         SettingBox {
-            Text("Police du titre des articles : $articleTitle sp")
+            Text(stringResource(R.string.settings_font_article_title, articleTitle))
             Slider(articleTitle.toFloat(), { articleTitle = it.toInt() }, valueRange = 8f..28f, steps = 19, onValueChangeFinished = { save() })
         }
         SettingBox {
-            Text("Police du texte des articles : $fontSize sp")
+            Text(stringResource(R.string.settings_font_article_text, fontSize))
             Slider(fontSize.toFloat(), { fontSize = it.toInt() }, valueRange = 8f..24f, steps = 15, onValueChangeFinished = { save() })
         }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         // Taille du texte du menu : sur un drawer très rempli, la taille par défaut ne laisse pas
         // la place de tenir le nom des flux. Le réglage est en pourcentage, donc 100 % ne change rien.
         SettingBox {
-            Text("Taille du texte du menu : $drawerScale %")
+            Text(stringResource(R.string.settings_font_drawer, drawerScale))
             Slider(drawerScale.toFloat(), { drawerScale = it.toInt() }, valueRange = 70f..140f, steps = 13, onValueChangeFinished = { save() })
             Text(
-                "Concerne les noms de flux et de dossiers du menu latéral. 100 % correspond à la taille actuelle.",
+                stringResource(R.string.settings_desc_16),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Taille du texte de l'accueil : $homeScale %")
+            Text(stringResource(R.string.settings_font_home, homeScale))
             Slider(homeScale.toFloat(), { homeScale = it.toInt() }, valueRange = 70f..140f, steps = 13, onValueChangeFinished = { save() })
             Text(
-                "Concerne les noms de flux et de dossiers de l'écran Accueil. 100 % correspond à la taille actuelle.",
+                stringResource(R.string.settings_desc_17),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        SettingsSection("Hors-ligne & synchronisation")
+        SettingsSection(stringResource(R.string.settings_offline))
         // Vue d'ensemble de la section : le volume et la fréquence se règlent plus bas, chacun
         // dans son encadré — la phrase était au milieu des interrupteurs, sans lien avec eux.
         Text(
-            "Un seul réglage de volume : le nombre d'articles conservés. La fréquence règle la " +
-                "fenêtre pendant laquelle le lancement ne resynchronise pas ; la synchronisation " +
-                "en arrière-plan, elle, tourne application fermée.",
+            stringResource(R.string.settings_desc_18),
             style = MaterialTheme.typography.bodySmall
         )
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Synchroniser au lancement"); Spacer(Modifier.weight(1f))
+                Text(stringResource(R.string.ui_synchroniser_au_lancement)); Spacer(Modifier.weight(1f))
                 Switch(syncOnLaunch, { syncOnLaunch = it; save() })
             }
             Text(
-                "Toutes les synchronisations récupèrent la même chose : les nouveaux articles de tous " +
-                    "vos comptes ainsi que le tableau « Read later ». Au démarrage, mais pas si une " +
-                    "synchronisation s'est bien finie il y a moins longtemps que la « Fréquence de " +
-                    "synchronisation » ci-dessous (10 minutes par défaut) : les données sont déjà là. " +
-                    "Option coupée : rien n'est récupéré au démarrage. " +
-                    "Le bouton d'actualisation, lui, marche toujours.",
+                stringResource(R.string.settings_desc_19),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
             Text(
-                if (backgroundSyncHours <= 0) "Synchronisation en arrière-plan : désactivée"
-                else "Synchronisation en arrière-plan : toutes les $backgroundSyncHours h"
+                if (backgroundSyncHours <= 0) stringResource(R.string.settings_bg_off)
+                else stringResource(R.string.settings_bg_every, backgroundSyncHours)
             )
             // 0 = coupée, 1..24 heures entières (23 crans intermédiaires).
             Slider(
@@ -760,53 +765,45 @@ fun SettingsScreen(vm: PressVM) {
                 onValueChangeFinished = { save() }
             )
             Text(
-                "Application fermée, Android la lance mais décide du moment exact (veille, économie de " +
-                    "batterie) : compter un délai, ce n'est pas une horloge.",
+                stringResource(R.string.settings_desc_20),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Garder non lu au-delà des 31 jours"); Spacer(Modifier.weight(1f))
+                Text(stringResource(R.string.ui_garder_non_lu_au_dela_des_31_jours)); Spacer(Modifier.weight(1f))
                 Switch(feedlyKeepUnread, { feedlyKeepUnread = it; save() })
             }
             Text(
-                "Feedly marque lu de lui-même tout article non lu depuis plus de 31 jours, Inoreader " +
-                    "au-delà de 30. Avec cette option (activée par défaut), PressIA garde ces articles " +
-                    "non lus chez lui malgré cela ; coupée, l'état du service s'applique et ils passent " +
-                    "en lu. Le service, lui, les tient pour lus dans les deux cas : c'est " +
-                    "l'application qui les garde non lus (marquer un de ces articles non lu sur le " +
-                    "site ne prend d'ailleurs pas). FreshRSS et les flux locaux ne balaient rien.",
+                stringResource(R.string.settings_desc_21),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Wi-Fi uniquement"); Spacer(Modifier.weight(1f)); Switch(wifiOnly, { wifiOnly = it; save() })
+                Text(stringResource(R.string.ui_wi_fi_uniquement)); Spacer(Modifier.weight(1f)); Switch(wifiOnly, { wifiOnly = it; save() })
             }
         }
         SettingBox {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Images hors-ligne"); Spacer(Modifier.weight(1f)); Switch(imagesOffline, { imagesOffline = it; save() })
+                Text(stringResource(R.string.ui_images_hors_ligne)); Spacer(Modifier.weight(1f)); Switch(imagesOffline, { imagesOffline = it; save() })
             }
             Text(
-                "Télécharge d'avance les miniatures et les images des articles, pour les lire " +
-                    "sans réseau. Coupée, les images ne viennent qu'à l'affichage : celles qu'on " +
-                    "regarde restent en cache, mais rien n'est prêt hors-ligne pour le reste.",
+                stringResource(R.string.settings_desc_22),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Articles conservés par flux : $maxItems (hors-ligne)")
+            Text(stringResource(R.string.settings_max_items, maxItems))
             Slider(maxItems.toFloat(), { maxItems = it.toInt() }, valueRange = 100f..10000f, steps = 99, onValueChangeFinished = { save() })
         }
         SettingBox {
             Text(
-                if (historyMonths <= 0) "Durée d'historique hors favoris : sans limite de temps"
-                else "Durée d'historique hors favoris : $historyMonths mois"
+                if (historyMonths <= 0) stringResource(R.string.settings_history_unlimited)
+                else stringResource(R.string.settings_history_months, historyMonths)
             )
             // 0 = illimité, 1..36 mois calendaires (défaut 1, fenêtre Feedly ~31 j) : la
             // fenêtre borne la synchronisation (pages remontées) **et** la rétention — les
@@ -814,55 +811,53 @@ fun SettingsScreen(vm: PressVM) {
             // le second garde-fou.
             Slider(historyMonths.toFloat(), { historyMonths = it.toInt() }, valueRange = 0f..36f, steps = 35, onValueChangeFinished = { save() })
             Text(
-                "1 mois (défaut) : synchronisation rapide, la fenêtre part directement à Feedly. " +
-                    "Les articles plus vieux sont retirés de l'application à chaque synchronisation " +
-                    "(favoris et « à lire plus tard » conservés). Au-delà d'un mois, la première " +
-                    "synchronisation et les rattrapages paginent plus loin et sont plus lents.",
+                stringResource(R.string.settings_desc_23),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
             Text(
-                if (interval <= 0) "Fréquence de synchronisation : manuelle"
-                else "Fréquence de synchronisation : toutes les $interval min"
+                if (interval <= 0) stringResource(R.string.settings_sync_manual)
+                else stringResource(R.string.settings_sync_every, interval)
             )
             // 73 crans de 10 min sur 0..720 : le défaut de 10 min est sélectionnable au cran près.
             Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 0f..720f, steps = 71, onValueChangeFinished = { save() })
         }
         SettingBox {
-            Text("Cache utilisé : $cacheInfo")
+            Text(
+                stringResource(
+                    R.string.settings_cache_used,
+                    cacheInfo.ifBlank { stringResource(R.string.settings_cache_computing) }
+                )
+            )
             if (cacheDetail.isNotBlank()) {
                 Text(
-                    "Détail : $cacheDetail",
+                    stringResource(R.string.settings_cache_detail, cacheDetail),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 var confirmClear by remember { mutableStateOf(false) }
-                Button({ confirmClear = true }) { Text("Vider le cache") }
+                Button({ confirmClear = true }) { Text(stringResource(R.string.ui_vider_le_cache)) }
                 if (confirmClear) AlertDialog(
                     onDismissRequest = { confirmClear = false },
-                    title = { Text("Vider le cache ?") },
+                    title = { Text(stringResource(R.string.ui_vider_le_cache_2)) },
                     text = {
-                        Text(
-                            "Les miniatures, les images et les articles complets seront " +
-                                "retéléchargés à la prochaine synchronisation ou à l'ouverture. " +
-                                "Les articles, les favoris et les réglages restent en place."
-                        )
+                        Text(stringResource(R.string.settings_clear_cache_body))
                     },
                     confirmButton = {
                         TextButton({
                             confirmClear = false
-                            scope.launch { clearCache(); toast(ctx, "Cache vidé") }
-                        }) { Text("Vider") }
+                            scope.launch { clearCache(); toast(ctx, ctx.getString(R.string.ui_cache_vide)) }
+                        }) { Text(stringResource(R.string.ui_vider)) }
                     },
-                    dismissButton = { TextButton({ confirmClear = false }) { Text("Annuler") } }
+                    dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.ui_annuler)) } }
                 )
             }
         }
-        SettingsSection("Favicons")
+        SettingsSection(stringResource(R.string.settings_favicons))
         SettingBox {
             FilledTonalButton(
                 { vm.refreshFavicons() },
@@ -876,34 +871,32 @@ fun SettingsScreen(vm: PressVM) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (vm.refreshingFavicons) "Actualisation…" else "Actualiser favicons",
+                    if (vm.refreshingFavicons) stringResource(R.string.settings_refreshing) else stringResource(R.string.settings_refresh_favicons),
                     textAlign = TextAlign.Center
                 )
             }
             Text(
-                "Préchargées seulement quand il y a lieu : première synchronisation, flux arrivé depuis, cache " +
-                    "vidé, puis une fois par mois. Le bouton ci-dessus les refait tout de suite, dans tous les cas.",
+                stringResource(R.string.settings_desc_24),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SettingBox {
-            Text("Favicons : agrégateur ou sources en direct")
+            Text(stringResource(R.string.ui_favicons_agregateur_ou_sources_en_direct))
             FaviconSourceRow(
                 faviconSource == com.pressia.data.FAVICON_SOURCE_AGGREGATOR,
-                "Agrégateur",
-                "Icônes via le service Google : le domaine de chaque flux suivi lui est envoyé.",
+                stringResource(R.string.favicon_source_aggregator),
+                stringResource(R.string.favicon_source_aggregator_desc),
                 refreshing = vm.refreshingFavicons
             ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_AGGREGATOR) }
             FaviconSourceRow(
                 faviconSource == com.pressia.data.FAVICON_SOURCE_DIRECT,
-                "Sources en direct",
-                "Icônes déclarées par les sites eux-mêmes (repli : /favicon.ico). Défaut.",
+                stringResource(R.string.favicon_source_direct),
+                stringResource(R.string.favicon_source_direct_desc),
                 refreshing = vm.refreshingFavicons
             ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_DIRECT) }
             Text(
-                "« Sources en direct » ne contacte que les sites que vous suivez ; « Agrégateur » " +
-                    "transmet leur domaine à Google à chaque passe de favicons (une fois par mois).",
+                stringResource(R.string.settings_desc_25),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -916,12 +909,12 @@ fun SettingsScreen(vm: PressVM) {
         ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
     }
     if (showAccentPicker) {
-        ColorPickerDialog("Couleur dominante", accent, { showAccentPicker = false }) {
+        ColorPickerDialog(stringResource(R.string.ui_couleur_dominante), accent, { showAccentPicker = false }) {
             accent = it; showAccentPicker = false; save()
         }
     }
     if (showBgPicker) {
-        ColorPickerDialog("Couleur de fond", bg, { showBgPicker = false }) {
+        ColorPickerDialog(stringResource(R.string.ui_couleur_de_fond), bg, { showBgPicker = false }) {
             bg = it; showBgPicker = false; save()
         }
     }
@@ -984,9 +977,9 @@ internal fun CurrentLuxText() {
     }
     Text(
         when {
-            sensor == null -> "Luminosité actuelle : pas de capteur sur cet appareil"
-            lux == null -> "Luminosité actuelle : mesure…"
-            else -> "Luminosité actuelle : ${(lux ?: 0f).roundToInt()} lux"
+            sensor == null -> stringResource(R.string.settings_current_lux_none)
+            lux == null -> stringResource(R.string.settings_current_lux_measuring)
+            else -> stringResource(R.string.settings_current_lux, (lux ?: 0f).roundToInt())
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1077,16 +1070,16 @@ fun ColorPickerDialog(title: String, current: String, onDismiss: () -> Unit, onP
                     Spacer(Modifier.width(12.dp))
                     Text(color.toHex(), style = MaterialTheme.typography.titleMedium)
                 }
-                Text("Teinte : ${hsv[0].toInt()}°")
+                Text(stringResource(R.string.settings_color_hue, hsv[0].toInt()))
                 Slider(hsv[0], { hsv = floatArrayOf(it, hsv[1], hsv[2]) }, valueRange = 0f..360f)
-                Text("Saturation : ${(hsv[1] * 100).toInt()} %")
+                Text(stringResource(R.string.settings_color_saturation, (hsv[1] * 100).toInt()))
                 Slider(hsv[1], { hsv = floatArrayOf(hsv[0], it, hsv[2]) }, valueRange = 0f..1f)
-                Text("Luminosité : ${(hsv[2] * 100).toInt()} %")
+                Text(stringResource(R.string.settings_color_lightness, (hsv[2] * 100).toInt()))
                 Slider(hsv[2], { hsv = floatArrayOf(hsv[0], hsv[1], it) }, valueRange = 0f..1f)
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onDismiss) { Text("Annuler") }
+                    TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) }
                     Spacer(Modifier.width(8.dp))
-                    Button({ onPick(color.toHex()) }) { Text("Valider") }
+                    Button({ onPick(color.toHex()) }) { Text(stringResource(R.string.ui_valider)) }
                 }
             }
         }
@@ -1115,9 +1108,9 @@ internal fun ArticleActionsDialog(
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Card {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Icônes d'action", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_icones_d_action), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Cochez celles à afficher, dans l'ordre voulu avec les flèches. Le menu reste toujours en dernier.",
+                    stringResource(R.string.settings_desc_26),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1128,17 +1121,17 @@ internal fun ArticleActionsDialog(
                         Checkbox(enabled, {
                             onChange(if (enabled) selected - id else selected + id)
                         })
-                        Text(articleActionLabel(id), Modifier.weight(1f))
+                        Text(stringResource(articleActionRes(id)), Modifier.weight(1f))
                         IconButton({ move(id, -1) }, enabled = enabled && pos > 0) {
-                            Icon(Icons.Filled.KeyboardArrowUp, "monter")
+                            Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.ui_monter))
                         }
                         IconButton({ move(id, 1) }, enabled = enabled && pos < selected.lastIndex) {
-                            Icon(Icons.Filled.KeyboardArrowDown, "descendre")
+                            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.ui_descendre))
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onDismiss) { Text("Fermer") }
+                    TextButton(onDismiss) { Text(stringResource(R.string.ui_fermer)) }
                 }
             }
         }
@@ -1146,62 +1139,36 @@ internal fun ArticleActionsDialog(
 }
 
 /** Libellé d'une langue (`fr` → « Français »). */
-private fun langLabel(code: String): String =
-    Locale.forLanguageTag(code).getDisplayName(Locale.getDefault())
+private fun langLabel(code: String, locale: java.util.Locale): String =
+    Locale.forLanguageTag(code).getDisplayName(locale)
         .replaceFirstChar { it.uppercase() }
 
-/**
- * Voix que le moteur choisira à notre place : sa voix par défaut, lue une fois le moteur prêt.
- * `null` tant qu'il n'a pas répondu (ou s'il n'en désigne aucune).
- */
-@Composable
-private fun rememberDefaultVoice(): Voice? {
-    val ctx = LocalContext.current
-    var voice by remember { mutableStateOf<Voice?>(null) }
-    DisposableEffect(Unit) {
-        var engine: TextToSpeech? = null
-        var status: Int? = null
-        var published = false
-        fun publish() {
-            val e = engine ?: return
-            val st = status ?: return
-            if (published) return
-            published = true
-            if (st == TextToSpeech.SUCCESS) voice = e.defaultVoice
-        }
-        engine = TextToSpeech(ctx) { s -> status = s; publish() }
-        // Certains moteurs rappellent `onInit` avant même que le champ soit affecté.
-        if (status != null) publish()
-        onDispose { engine?.shutdown() }
-    }
-    return voice
-}
 
 /** Ligne secondaire d'une voix : qualité, démarrage, synthèse, langue et identifiant. */
-private fun voiceDetails(v: Voice): String {
-    val quality = when (v.quality) {
-        Voice.QUALITY_VERY_LOW -> "qualité très basse"
-        Voice.QUALITY_LOW -> "qualité basse"
-        Voice.QUALITY_NORMAL -> "qualité normale"
-        Voice.QUALITY_HIGH -> "qualité haute"
-        Voice.QUALITY_VERY_HIGH -> "qualité très haute"
-        else -> "qualité inconnue"
-    }
+private fun voiceDetails(v: Voice, ctx: android.content.Context): String {
+    val quality = ctx.getString(when (v.quality) {
+        Voice.QUALITY_VERY_LOW -> R.string.voice_quality_very_low
+        Voice.QUALITY_LOW -> R.string.voice_quality_low
+        Voice.QUALITY_NORMAL -> R.string.voice_quality_normal
+        Voice.QUALITY_HIGH -> R.string.voice_quality_high
+        Voice.QUALITY_VERY_HIGH -> R.string.voice_quality_very_high
+        else -> R.string.voice_quality_unknown
+    })
     val latency = when (v.latency) {
-        Voice.LATENCY_VERY_LOW -> "démarrage très rapide"
-        Voice.LATENCY_LOW -> "démarrage rapide"
-        Voice.LATENCY_NORMAL -> "démarrage normal"
-        Voice.LATENCY_HIGH -> "démarrage lent"
-        Voice.LATENCY_VERY_HIGH -> "démarrage très lent"
+        Voice.LATENCY_VERY_LOW -> ctx.getString(R.string.voice_latency_very_low)
+        Voice.LATENCY_LOW -> ctx.getString(R.string.voice_latency_low)
+        Voice.LATENCY_NORMAL -> ctx.getString(R.string.voice_latency_normal)
+        Voice.LATENCY_HIGH -> ctx.getString(R.string.voice_latency_high)
+        Voice.LATENCY_VERY_HIGH -> ctx.getString(R.string.voice_latency_very_high)
         else -> null
     }
-    val net = if (v.isNetworkConnectionRequired) "réseau (connexion requise)" else "hors-ligne"
+    val net = ctx.getString(if (v.isNetworkConnectionRequired) R.string.voice_net_required else R.string.voice_offline)
     return listOfNotNull(quality, latency, net, v.locale.toLanguageTag(), v.name)
         .joinToString(" · ")
 }
 
 /** Phrase prononcée par la prévisualisation d'une voix. */
-private const val VOICE_SAMPLE = "Bonjour. Voici la voix qui lira vos articles dans PressIA."
+private fun voiceSample(ctx: android.content.Context) = ctx.appString(R.string.tts_preview_text)
 
 /**
  * Choix de la voix de lecture : moteur, langues disponibles, voix installées triées par qualité
@@ -1213,7 +1180,6 @@ private fun VoicePickerDialog(
     selected: String,
     speed: Float,
     pitch: Float,
-    defaultVoice: Voice?,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
@@ -1224,7 +1190,7 @@ private fun VoicePickerDialog(
     var voices by remember { mutableStateOf<List<Voice>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var engineLabel by remember { mutableStateOf("") }
-    var lang by remember { mutableStateOf(Locale.getDefault().language) }
+    var lang by remember { mutableStateOf(uiLocale.language) }
     var sampleEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     DisposableEffect(Unit) {
@@ -1254,7 +1220,7 @@ private fun VoicePickerDialog(
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) {}
                         override fun onError(utteranceId: String?) {
-                            main.post { toast(ctx, "Extrait indisponible pour cette voix") }
+                            main.post { toast(ctx, ctx.getString(R.string.ui_extrait_indisponible_pour_cette_voix)) }
                         }
                     }
                 )
@@ -1271,36 +1237,35 @@ private fun VoicePickerDialog(
     fun preview(v: Voice) {
         val e = sampleEngine ?: return
         if (runCatching { e.setVoice(v) }.getOrDefault(TextToSpeech.ERROR) != TextToSpeech.SUCCESS) {
-            toast(ctx, "Voix indisponible : installez-la dans les réglages de synthèse vocale")
+            toast(ctx, ctx.getString(R.string.ui_voix_indisponible_installez_la_dans_les_reglages))
             return
         }
         e.setSpeechRate(speed)
         e.setPitch(pitch)
-        if (e.speak(VOICE_SAMPLE, TextToSpeech.QUEUE_FLUSH, null, "voix:${v.name}") ==
+        if (e.speak(voiceSample(ctx), TextToSpeech.QUEUE_FLUSH, null, "voix:${v.name}") ==
             TextToSpeech.ERROR
         ) {
-            toast(ctx, "Extrait indisponible pour cette voix")
+            toast(ctx, ctx.getString(R.string.ui_extrait_indisponible_pour_cette_voix))
         }
     }
     val langs = remember(voices) {
         voices.map { it.locale.language }.distinct().sortedWith(
-            compareBy<String> { it != Locale.getDefault().language }
-                .thenBy { langLabel(it) }
+            compareBy<String> { it != uiLocale.language }
+                .thenBy { langLabel(it, ctx.resources.configuration.locales[0]) }
         )
     }
     val shown = voices.filter { it.locale.language == lang }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Card {
             Column(Modifier.padding(20.dp)) {
-                Text("Voix de la lecture", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_voix_de_la_lecture), style = MaterialTheme.typography.titleLarge)
                 if (engineLabel.isNotBlank()) Text(
-                    "Moteur : $engineLabel",
+                    stringResource(R.string.settings_engine, engineLabel),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "L'extrait suit la vitesse et la hauteur réglées. « Automatique » laisse le " +
-                        "moteur choisir sa voix par défaut.",
+                    stringResource(R.string.settings_desc_27),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1311,7 +1276,7 @@ private fun VoicePickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         langs.forEach { l ->
-                            FilterChip(l == lang, { lang = l }, { Text(langLabel(l)) })
+                            FilterChip(l == lang, { lang = l }, { Text(langLabel(l, ctx.resources.configuration.locales[0])) })
                         }
                     }
                 }
@@ -1328,17 +1293,15 @@ private fun VoicePickerDialog(
                             RadioButton(selected.isBlank(), { onSelect("") })
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "Automatique",
+                                    stringResource(R.string.opt_status_auto),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    if (defaultVoice != null)
-                                        "Voix du moteur pour " +
-                                            defaultVoice.locale.getDisplayName(Locale.getDefault()) +
-                                            " : " + voiceDetails(defaultVoice) + ". C'est le " +
-                                            "moteur qui la désigne ; PressIA ne la remplace pas."
-                                    else "Voix par défaut du moteur, mise en avant.",
+                                    stringResource(
+                                        R.string.settings_voice_auto_for,
+                                        uiLocale.let { it.getDisplayName(it) }
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1350,8 +1313,7 @@ private fun VoicePickerDialog(
                     } else if (shown.isEmpty()) {
                         item {
                             Text(
-                                "Ce moteur n'énumère aucune voix pour cette langue ; " +
-                                    "« Automatique » s'applique.",
+                                stringResource(R.string.settings_desc_28),
                                 Modifier.padding(12.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1372,19 +1334,19 @@ private fun VoicePickerDialog(
                                         .replaceFirstChar { it.uppercase() }
                                 )
                                 Text(
-                                    voiceDetails(v),
+                                    voiceDetails(v, ctx),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton({ preview(v) }) {
-                                Icon(Icons.Filled.VolumeUp, "écouter cette voix")
+                                Icon(Icons.Filled.VolumeUp, stringResource(R.string.ui_ecouter_cette_voix))
                             }
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onDismiss) { Text("Fermer") }
+                    TextButton(onDismiss) { Text(stringResource(R.string.ui_fermer)) }
                 }
             }
         }

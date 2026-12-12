@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data
 
+import com.pressia.appString
+
 import android.content.Context
 import com.pressia.data.local.PressDao
 import com.pressia.data.local.Prefs
@@ -50,7 +52,7 @@ class FaviconService(
         val previousIds = parseFaviconFeedIds(data[Prefs.FAVICONS_FEEDS])
         val currentIds = subs.map { it.id }.toSet()
         if (!faviconsDue(lastAt, System.currentTimeMillis(), previousIds, currentIds)) return 0
-        step("Récupération des favicons…")
+        step(com.pressia.AppLanguage.stringOr(com.pressia.R.string.sync_favicons_progress, "Récupération des favicons…"))
         val n = syncFavicons()
         // Une passe refusée (-1) n'a rien fait : la retenir la ferait sauter un mois entier.
         if (n >= 0) {

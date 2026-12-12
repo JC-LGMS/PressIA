@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data
 
+import com.pressia.appString
+
+import com.pressia.R
+
 import android.content.Context
 import com.pressia.data.local.PressDatabase
 import com.pressia.data.local.ThumbStore
@@ -44,8 +48,12 @@ class DbMaintenance(private val ctx: Context, private val db: PressDatabase) {
         // corps) et les favicons — les images du corps y sont préchargées par syncImages, les
         // miniatures (filesDir/thumbs, un fichier par article au gabarit de l'écran) en sont donc
         // distinctes. Le libellé le dit, la question revenait.
-        "articles ${formatCacheBytes(b.dbBytes)} · images ${formatCacheBytes(b.coilBytes)} · " +
-            "miniatures ${formatCacheBytes(b.thumbsBytes)}"
+        ctx.appString(
+            R.string.cache_summary,
+            formatCacheBytes(b.dbBytes),
+            formatCacheBytes(b.coilBytes),
+            formatCacheBytes(b.thumbsBytes)
+        )
 
     /**
      * Récupère l'espace libéré par une suppression de masse (compte, flux, remise à zéro des

@@ -121,7 +121,7 @@ object OAuth {
                 error = params["error"] ?: params["error_description"],
                 state = params["state"]
             )
-        } catch (_: Exception) { RedirectResult(null, "URL de retour illisible") }
+        } catch (_: Exception) { RedirectResult(null, com.pressia.AppLanguage.stringOr(com.pressia.R.string.oauth_redirect_unreadable, "URL de retour illisible")) }
     }
 
     /** Échange code→token Feedly (réseau sur IO : jamais sur le thread d'appel). */

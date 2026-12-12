@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
 
+import com.pressia.appString
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
+
 import android.annotation.SuppressLint
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -65,7 +70,7 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
         loaded = true
         // Page d'authentification chargée automatiquement : rien à saisir au préalable.
         if (authUrl() != null) started = true
-        else error = "Identifiant d'application manquant (FEEDLY_CLIENT_ID / INOREADER_APP_ID dans local.properties)."
+        else error = vm.repo.appCtx.getString(R.string.oauth_missing_client)
     }
 
     fun finishWith(msg: String) {
@@ -104,13 +109,16 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
                     // navigation), pas dans celui de cet écran (annulé dès sa sortie, ce qui
                     // avortait la synchro lancée ici avant). La synchro elle-même est lancée
                     // par connectAccount (puis l'historique), pas ici.
-                    finishWith(if (provider == "feedly") "Connecté à Feedly ✓" else "Connecté à Inoreader ✓")
+                    finishWith(
+                        if (provider == "feedly") vm.repo.appCtx.appString(R.string.feedly_connected)
+                        else vm.repo.appCtx.appString(R.string.inoreader_connected)
+                    )
                 } else {
-                    error = "Échange code→jeton refusé. Vérifiez Client ID/Secret et l'URL de redirection déclarée ($redirect)."
+                    error = vm.repo.appCtx.getString(R.string.oauth_exchange_failed, redirect)
                     busy = false
                 }
             } catch (e: Exception) {
-                error = "Erreur réseau : ${e.message}"
+                error = vm.repo.appCtx.getString(R.string.oauth_network_error, e.message ?: e.javaClass.simpleName)
                 busy = false
             }
         }
@@ -120,15 +128,15 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
         val res = OAuth.parseRedirect(url, redirect.ifBlank { "pressia://oauth" }) ?: return false
         // Retour d'une autre page / d'un autre onglet : on l'ignore sans rien afficher.
         if (!OAuth.checkStateFor(provider, res.state)) {
-            error = "Retour OAuth refusé : état de sécurité absent ou différent de celui émis."
+            error = vm.repo.appCtx.getString(R.string.oauth_state_refused)
             return true
         }
         if (!res.code.isNullOrBlank()) onCode(res.code)
         else {
             error = when (res.error) {
-                null -> "Retour OAuth sans code d'autorisation."
-                "access_denied", "access_denied " -> "Connexion refusée par l'utilisateur."
-                else -> "OAuth : ${res.error}"
+                null -> vm.repo.appCtx.getString(R.string.oauth_no_code)
+                "access_denied", "access_denied " -> vm.repo.appCtx.getString(R.string.oauth_access_denied)
+                else -> vm.repo.appCtx.getString(R.string.oauth_error, res.error)
             }
         }
         return true
@@ -137,10 +145,14 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
     Scaffold(
         topBar = {
                 TopAppBar(
-                    title = { Text(if (provider == "feedly") "Connexion Feedly" else "Connexion Inoreader", fontSize = 19.sp) },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "retour") } },
+                    title = { Text(
+                            if (provider == "feedly") stringResource(R.string.oauth_title_feedly)
+                            else stringResource(R.string.oauth_title_inoreader),
+                            fontSize = 19.sp
+                        ) },
+                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_retour)) } },
                     actions = {
-                        IconButton({ webView?.reload() }) { Icon(Icons.Filled.Refresh, "recharger") }
+                        IconButton({ webView?.reload() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.ui_recharger)) }
                     },
                     expandedHeight = 54.dp
                 )
@@ -167,7 +179,7 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
                 )
             } else if (!started) {
                 Text(
-                    "Impossible de charger la page de connexion : renseignez l'identifiant d'application.",
+                    stringResource(R.string.oauth_load_failed),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(12.dp)
                 )

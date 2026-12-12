@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pressia.data.PressRepository
+import com.pressia.R
+import com.pressia.appString
 import com.pressia.data.BulkProgress
 import com.pressia.data.FeedAdd
 import com.pressia.data.FailedImage
@@ -37,7 +39,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-data class Scope(val feedId: String? = null, val categoryId: String? = null, val label: String = "Tous les articles")
+/**
+ * Périmètre d'une liste ou d'une recherche. [label] est fourni par l'appelant (nom du dossier ou
+ * du flux, ou « tous les articles » déjà localisé) : pas de valeur par défaut, un littéral français
+ * oublié ici s'afficherait dans toutes les langues.
+ */
+data class Scope(val feedId: String? = null, val categoryId: String? = null, val label: String)
 
 /**
  * Résultat de l'ajout d'un flux, local ou chez un compte : ce qui a pu être fait, et le message
@@ -58,18 +65,18 @@ data class FeedResult(val added: Boolean, val message: String)
  * tableau « Read later » appartient au compte.
  */
 data class FavScope(
-    val set: String = "all",
-    val scope: Scope = Scope(label = "Tous les articles")
+    val set: String,
+    val scope: Scope
 )
 
 /** Libellé court du jeu de favoris, pour les sélecteurs. */
-fun favSetLabel(set: String): String = when (set) {
-    "later" -> "À lire plus tard - Feedly"
-    "later_ino" -> "À lire plus tard - Inoreader"
+fun favSetRes(set: String): Int = when (set) {
+    "later" -> R.string.fav_set_later
+    "later_ino" -> R.string.fav_set_later_ino
     // FreshRSS nomme « favoris » son étiquette `starred` : la ligne porte son vocabulaire.
-    "later_fr" -> "Favoris - FreshRSS"
-    "all" -> "Tous les favoris"
-    else -> "Favoris PressIA"
+    "later_fr" -> R.string.fav_set_freshrss
+    "all" -> R.string.fav_set_all
+    else -> R.string.fav_set_app
 }
 
 /**
@@ -104,27 +111,27 @@ val ARTICLE_ACTION_IDS = listOf("search", "star", "read", "share", "readability"
 const val ARTICLE_ACTIONS_DEFAULT = "search,star,read,share"
 
 /** Libellé d'une action de geste d'article (double-tap, balayages), pour les réglages. */
-fun articleNavLabel(id: String): String = when (id) {
-    "older" -> "Article plus ancien"
-    "newer" -> "Article plus récent"
-    "readability" -> "Readability"
-    "star" -> "Favoris"
-    "read" -> "Lu/non-lu"
-    "share" -> "Partager"
-    "instapaper" -> "Instapaper"
-    "search" -> "Recherche"
-    else -> "Aucun"
+fun articleNavRes(id: String): Int = when (id) {
+    "older" -> R.string.opt_older
+    "newer" -> R.string.opt_newer
+    "readability" -> R.string.opt_readability
+    "star" -> R.string.ui_favoris
+    "read" -> R.string.opt_action_read
+    "share" -> R.string.ui_partager
+    "instapaper" -> R.string.ui_instapaper
+    "search" -> R.string.ui_recherche
+    else -> R.string.opt_action_none
 }
 
 /** Libellé d'une icône d'action d'article, pour les réglages. */
-fun articleActionLabel(id: String): String = when (id) {
-    "star" -> "Favoris"
-    "read" -> "Lu/non-lu"
-    "share" -> "Partager"
-    "readability" -> "Readability"
-    "instapaper" -> "Instapaper"
-    "search" -> "Recherche"
-    else -> id
+fun articleActionRes(id: String): Int = when (id) {
+    "star" -> R.string.ui_favoris
+    "read" -> R.string.opt_action_read
+    "share" -> R.string.ui_partager
+    "readability" -> R.string.opt_readability
+    "instapaper" -> R.string.ui_instapaper
+    "search" -> R.string.ui_recherche
+    else -> R.string.opt_action_none
 }
 
 /**
@@ -153,7 +160,7 @@ fun keptIds(current: Set<String>, ids: Collection<String>, max: Int = KEEP_MAX):
 
 class PressVM(val repo: PressRepository) : ViewModel() {
     val prefs = repo.prefs
-    var scope by mutableStateOf(Scope())
+    var scope by mutableStateOf(Scope(label = repo.appCtx.appString(R.string.nav_all_articles)))
 
     /**
      * Session de lecture vocale, portée par le ViewModel : elle survit au retour à la liste des
@@ -174,7 +181,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     var searchQuery by mutableStateOf("")
     /** Portée de la recherche (Tous les articles / un dossier / un flux). */
-    var searchScope by mutableStateOf(Scope())
+    var searchScope by mutableStateOf(Scope(label = repo.appCtx.appString(R.string.nav_all_articles)))
     /** Vrai une fois la portée initialisée sur celle du flux affiché (premier passage seulement). */
     private var searchScopeInit = false
     /** Faux par défaut : la recherche porte sur le titre, l'option ajoute le texte des articles. */
@@ -809,9 +816,12 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         repo.prefs.set(Prefs.BACKUP_NUDGE_AT, now)
         val saved = values[Prefs.BACKUP_CHECKPOINT] ?: 0L
         backupReminder = if (saved <= 0L) {
-            "Des réglages ont changé depuis l'installation, et rien n'a encore été sauvegardé."
+            repo.appCtx.appString(R.string.backup_reminder_changed)
         } else {
-            "Des réglages ont changé depuis la dernière sauvegarde du " + fmtDateTimeFr(saved) + "."
+            repo.appCtx.appString(
+                R.string.backup_reminder_since,
+                fmtDateTime(saved)
+            )
         }
     }
 
@@ -949,11 +959,14 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
         refreshNow()
         syncMsg = when {
-            !ok -> if (label.isBlank()) "Désabonnement refusé." else "Désabonnement refusé par $label."
-            survivorId != null ->
-                "Flux retiré de $label ; il reste suivi par " +
-                    com.pressia.data.feedAccountLabel(survivorId, accounts) + "."
-            else -> "Flux désabonné."
+            !ok -> if (label.isBlank()) repo.appCtx.appString(R.string.unsubscribe_refused)
+            else repo.appCtx.appString(R.string.unsubscribe_refused_by, label)
+            survivorId != null -> repo.appCtx.appString(
+                R.string.feed_removed_from,
+                label,
+                com.pressia.data.feedAccountLabel(survivorId, accounts)
+            )
+            else -> repo.appCtx.appString(R.string.feed_unsubscribed)
         }
     }
 
@@ -993,7 +1006,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         done: (FeedResult) -> Unit = {}
     ) = viewModelScope.launch {
         if (localFeedAdding) {
-            done(FeedResult(false, "Un autre flux est en cours d'ajout."))
+            done(FeedResult(false, repo.appCtx.appString(R.string.add_in_progress)))
             return@launch
         }
         localFeedAdding = true
@@ -1005,19 +1018,23 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                 // sont remplacés en bloc à chaque passe).
                 when (val res = repo.withSyncLock { repo.addFeed(url, folderId, accountId) }) {
                     FeedAdd.InvalidUrl ->
-                        messages += "URL de flux invalide (http ou https attendu)."
+                        messages += repo.appCtx.appString(R.string.add_invalid_url)
                     FeedAdd.AlreadyExists ->
-                        messages += "Ce flux est déjà abonné."
-                    FeedAdd.Refused -> messages +=
-                        "Ajout refusé par " + com.pressia.data.feedAccountLabel(accountId, accounts) +
-                            " : l'URL est-elle celle d'un flux ?"
+                        messages += repo.appCtx.appString(R.string.add_already)
+                    FeedAdd.Refused -> messages += repo.appCtx.appString(
+                        R.string.add_refused_by,
+                        com.pressia.data.feedAccountLabel(accountId, accounts)
+                    )
                     is FeedAdd.Added -> {
                         val link = res.id
                         val where = if (com.pressia.data.isLocalProvider(accountId)) ""
-                        else " chez " + com.pressia.data.feedAccountLabel(accountId, accounts)
+                        else repo.appCtx.appString(
+                            R.string.add_where_suffix,
+                            com.pressia.data.feedAccountLabel(accountId, accounts)
+                        )
                         lockSync()
                         try {
-                            syncMsg = "Réception des articles du nouveau flux…"
+                            syncMsg = repo.appCtx.appString(R.string.sync_new_feed)
                             // Chez un compte, une passe complète : la passe ciblée ne relit pas les
                             // abonnements, et le flux garderait l'URL pour nom (au lieu de son titre)
                             // jusqu'à la synchro suivante.
@@ -1028,8 +1045,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                             // target non nul = ajout d'un flux local : le seul cas qui retente un 404 X.
                             repo.withSyncLock { repo.syncDown(target, retryX404 = target != null) }
                             val n = repo.countArticlesOfFeed(link)
-                            messages += if (n > 0) "Flux ajouté$where et synchronisé ($n articles)."
-                            else "Flux ajouté$where, mais aucun article reçu : l'URL est-elle exacte ?"
+                            messages += if (n > 0) repo.appCtx.appString(R.string.add_ok, where, n)
+                            else repo.appCtx.appString(R.string.add_empty, where)
                             added = true
                         } finally {
                             unlockSync()
@@ -1040,7 +1057,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         } finally {
             refreshNow()
             localFeedAdding = false
-            done(FeedResult(added, messages.joinToString(" ").ifEmpty { "Flux non ajouté." }))
+            done(FeedResult(added, messages.joinToString(" ").ifEmpty { repo.appCtx.appString(R.string.add_failed) }))
         }
     }
 
@@ -1072,7 +1089,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         val ok = repo.withSyncLock { repo.deleteFolder(folder.id, folder.providers, folder.merged) }
         // On sort du dossier supprimé pour ne pas rester sur un écran vide.
         if (ok && (scope.categoryId == folder.id || scope.categoryId in folder.ids)) {
-            switchScope(Scope(label = "Tous les articles"))
+            switchScope(Scope(label = repo.appCtx.appString(R.string.nav_all_articles)))
         }
         refreshNow()
         onDone(ok)
@@ -1091,7 +1108,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     ) = viewModelScope.launch {
         val ok = repo.withSyncLock { repo.moveFeedsToFolder(listOf(feedId), folder?.id) }
         if (!ok) {
-            syncMsg = "Déplacement refusé par le compte : le flux n'a pas changé de dossier."
+            syncMsg = repo.appCtx.appString(R.string.sync_move_refused)
         }
         onDone(ok)
         refreshNow()
@@ -1148,9 +1165,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Pas de file d'attente pour le manuel : si une synchro est déjà en cours, la demande
         // est annulée au lieu de retélécharger derrière — la flèche tourne déjà, inutile
         // d'empiler.
-        if (!repo.isOnline()) return "Pas de réseau : synchronisation impossible"
-        if (!repo.hasSources()) return "Aucun compte ni flux : rien à synchroniser"
-        return repo.tryWithSyncLock { doSyncNow() } ?: "Synchronisation déjà en cours"
+        if (!repo.isOnline()) return repo.appCtx.appString(R.string.sync_no_network)
+        if (!repo.hasSources()) return repo.appCtx.appString(R.string.sync_no_sources)
+        return repo.tryWithSyncLock { doSyncNow() } ?: repo.appCtx.appString(R.string.sync_already)
     }
 
     /** Corps de [syncNow] : le pipeline partagé, verrou déjà acquis (voir aussi [syncOnLaunch]). */
@@ -1201,12 +1218,13 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // tout) — le dire avec le délai du serveur plutôt qu'un succès aveugle. Un compte par
         // entrée : deux comptes en échec ne doivent pas se masquer l'un l'autre.
         val fails = repo.syncFailures
+        val ctx = repo.appCtx
         val rlMsg = when {
             fails.isEmpty() -> null
             fails.size == 1 -> fails.values.first().let {
-                rateLimitMessage(it.service, it.retryAfterSec, it.header)
+                rateLimitMessage(it.service, it.retryAfterSec, it.header, repo.appCtx)
             }
-            else -> "${fails.size} comptes en échec (quota du service)"
+            else -> ctx.appString(R.string.sync_accounts_quota, fails.size)
         }
         // Les échecs sont indexés par identifiant de compte : on les nomme avec la précision
         // utile (« Feedly · travail ») au lieu du seul service, qui confondait deux comptes.
@@ -1214,25 +1232,30 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         val accountLabels = accountsNow.associate { it.id to com.pressia.data.feedAccountLabel(it.id, accountsNow) }
         fun failureName(id: String) = accountLabels[id] ?: id
         val base = when {
-            n > 0 -> "$n " + if (n > 1) "nouveaux articles" else "nouvel article"
+            n > 0 -> "$n " + ctx.appString(
+                if (n > 1) R.string.sync_new_article_many else R.string.sync_new_article_one
+            )
             rlMsg != null -> rlMsg
             // Un compte en échec (délai, DNS, HTTP 500) n'apporte aucun article : annoncer
             // « Synchronisation terminée » faisait passer une passe vide pour une réussite.
             repo.accountFailures.isNotEmpty() ->
-                "Synchronisation incomplète : " + repo.accountFailures.entries.joinToString(", ") {
-                    "${failureName(it.key)} (${it.value})"
-                }
-            else -> "Synchronisation terminée"
+                ctx.appString(
+                    R.string.sync_incomplete_detail,
+                    repo.accountFailures.entries.joinToString(", ") {
+                        ctx.appString(R.string.sync_failed_account, failureName(it.key), it.value)
+                    }
+                )
+            else -> ctx.appString(R.string.sync_done)
         }
         var msg = if (rlMsg != null && n > 0) "$base. $rlMsg" else base
         if (n > 0 && repo.accountFailures.isNotEmpty()) {
             msg += " · " + repo.accountFailures.entries.joinToString(", ") {
-                "${failureName(it.key)} en échec (${it.value})"
+                ctx.appString(R.string.sync_failed_account, failureName(it.key), it.value)
             }
         }
         // Détail des échecs (comptes) : la modale « Voir le détail » les nomme un par un.
         syncFailures = fails.map { (label, rl) ->
-            label to rateLimitMessage(rl.service, rl.retryAfterSec, rl.header)
+            label to rateLimitMessage(rl.service, rl.retryAfterSec, rl.header, repo.appCtx)
         }
         // Images manquantes : la synchro reste réussie (l'heure a été mise à jour), le message
         // n'en donne que le nombre ; le bandeau propose alors « Voir le détail » (modale).
@@ -1246,7 +1269,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * qu'un vague problème de connexion. */
     private suspend fun failSync(): String {
         if (hasExpiredCloudAccount()) return EXPIRED_SESSION_MSG
-        return "Échec de synchronisation : vérifiez la connexion"
+        return repo.appCtx.appString(R.string.sync_failed)
     }
 
     /** Déclenche [syncNow] en tâche de fond et publie le résultat dans [syncMsg]. */
@@ -1257,7 +1280,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // La passe de connexion/reconnexion compte comme une passe en cours : elle est
         // lancée hors de [syncJob] (voir [connectAccount]).
         if (syncJob?.isActive == true || backfillJob?.isActive == true) {
-            syncMsg = "Synchronisation déjà en cours"
+            syncMsg = repo.appCtx.appString(R.string.sync_already)
             return
         }
         launchSync { syncMsg = syncNow() }
@@ -1378,7 +1401,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                         lockSync()
                         try {
                             syncMsg = try {
-                                if (!repo.isOnline()) "Pas de réseau : synchronisation impossible"
+                                if (!repo.isOnline()) repo.appCtx.appString(R.string.sync_no_network)
                                 else finishSync(repo.syncPipeline())
                             } catch (e: CancellationException) {
                                 throw e
@@ -1742,7 +1765,11 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     }
 
     private fun applyRuleSearch(rule: Rule) {
-        prepareSearch(Scope(rule.feedId, rule.categoryId, rule.scopeLabel))
+        // Même règle que `ruleSearchLabel` : le libellé de « tous les articles » suit la langue.
+        val scopeLabel = if (rule.feedId == null && rule.categoryId == null) {
+            repo.appCtx.appString(R.string.nav_all_articles)
+        } else rule.scopeLabel
+        prepareSearch(Scope(rule.feedId, rule.categoryId, scopeLabel))
         searchQuery = rule.query
         searchWithBody = rule.withBody
         runSearch()
@@ -1836,7 +1863,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // `offerBulkUndo` (repère `readAt`), sans liste.
         undoOffer = if (ids.isEmpty() || ids.size > UNDO_MAX) null else UndoOffer(
             ids,
-            if (ids.size == 1) "1 article marqué lu" else "${ids.size} articles marqués lus",
+            if (ids.size == 1) repo.appCtx.appString(R.string.marked_read_one) else repo.appCtx.appString(R.string.marked_read_many, ids.size),
             origin
         )
         undoPillVisible = undoOffer != null
@@ -1845,7 +1872,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     private fun offerBulkUndo(markedAt: Long, feedIds: List<String>, count: Int) {
         undoOffer = UndoOffer(
             ids = emptyList(),
-            label = if (count == 1) "1 article marqué lu" else "$count articles marqués lus",
+            label = if (count == 1) repo.appCtx.appString(R.string.marked_read_one) else repo.appCtx.appString(R.string.marked_read_many, count),
             count = count,
             markedAt = markedAt,
             feedIds = feedIds
@@ -1937,18 +1964,18 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     fun refreshFavicons() = viewModelScope.launch {
         if (refreshingFavicons) return@launch
-        if (!repo.isOnline()) { syncMsg = "Pas de réseau : actualisation impossible"; return@launch }
+        if (!repo.isOnline()) { syncMsg = repo.appCtx.appString(R.string.sync_no_network_refresh); return@launch }
         refreshingFavicons = true
         lockSync()
         val n = try {
-            syncMsg = "Actualisation des favicons en cours…"
+            syncMsg = repo.appCtx.appString(R.string.sync_refreshing_favicons)
             repo.refreshFavicons().also { refreshNow() }
         } finally {
             unlockSync()
             refreshingFavicons = false
         }
-        syncMsg = if (n < 0) "Images hors-ligne coupées ou Wi-Fi uniquement : rien d'effacé"
-        else "Favicons actualisés ($n favicons)"
+        syncMsg = if (n < 0) repo.appCtx.appString(R.string.sync_images_disabled)
+        else repo.appCtx.appString(R.string.sync_favicons_done, n)
     }
 
     // ----- Favoris -----
@@ -1962,10 +1989,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * La session web (dossiers + tags) est ouverte en arrière-plan dans la foulée, avec les
      * mêmes identifiants : en mode « choisir à chaque envoi », tout est prêt sans second bouton.
      */
-    fun connectInstapaper(user: String, pass: String, done: (String) -> Unit) = viewModelScope.launch {
+    fun connectInstapaper(user: String, pass: String, done: (String, Boolean) -> Unit) = viewModelScope.launch {
         val u = user.trim()
         if (u.isBlank() || pass.isEmpty()) {
-            done("Identifiant et mot de passe requis")
+            done(repo.appCtx.appString(R.string.instapaper_credentials_required), false)
             return@launch
         }
         val res = try {
@@ -1978,16 +2005,16 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                 prefs.set(Prefs.INSTAPAPER_USER, u)
                 prefs.set(Prefs.INSTAPAPER_PASS, pass)
                 repo.accountService.clearExpired("instapaper")
-                done("Compte Instapaper connecté")
+                done(repo.appCtx.appString(R.string.instapaper_connected), true)
                 // Session web en arrière-plan : silencieuse, le drapeau sert au mode « choose ».
                 try {
                     withWebSession()
                 } catch (_: Exception) { /* réessayée au premier envoi */ }
             }
             com.pressia.data.remote.Instapaper.AuthResult.NetworkError ->
-                done("Connexion impossible : vérifiez le réseau")
+                done(repo.appCtx.appString(R.string.connection_failed), false)
             com.pressia.data.remote.Instapaper.AuthResult.Refused ->
-                done("Connexion refusée : vérifiez identifiant et mot de passe")
+                done(repo.appCtx.appString(R.string.credentials_refused), false)
         }
     }
 
@@ -2010,26 +2037,31 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         val user = prefs.flow(Prefs.INSTAPAPER_USER, "").first()
         val pass = prefs.flow(Prefs.INSTAPAPER_PASS, "").first()
         if (user.isBlank() || pass.isEmpty()) {
-            done("Instapaper non connecté : ajoutez le compte depuis Comptes")
+            done(repo.appCtx.appString(R.string.instapaper_not_connected))
             return@launch
         }
         val url = article.url
         if (url.isBlank()) {
-            done("Cet article n'a pas de lien à envoyer")
+            done(repo.appCtx.appString(R.string.no_link))
             return@launch
         }
-        val title = com.pressia.data.remote.cleanTitle(article.title).ifBlank { "(sans titre)" }
+        val title = com.pressia.data.remote.cleanTitle(article.title).ifBlank { repo.appCtx.appString(R.string.untitled) }
         val res = com.pressia.data.remote.Instapaper.add(user, pass, url, title)
         // Mot de passe refusé = session expirée : l'écran Comptes le signale avec réinvite.
         if (res == com.pressia.data.remote.Instapaper.AddResult.InvalidCredentials) repo.accountService.markExpired("instapaper")
         else if (res == com.pressia.data.remote.Instapaper.AddResult.Ok) repo.accountService.clearExpired("instapaper")
         done(
             when (res) {
-                com.pressia.data.remote.Instapaper.AddResult.Ok -> "Envoyé vers Instapaper"
-                com.pressia.data.remote.Instapaper.AddResult.BadRequest -> "Envoi refusé par Instapaper"
-                com.pressia.data.remote.Instapaper.AddResult.InvalidCredentials -> "Instapaper : identifiants refusés, reconnectez le compte (Comptes)"
-                com.pressia.data.remote.Instapaper.AddResult.ServerError -> "Instapaper indisponible, réessayez"
-                com.pressia.data.remote.Instapaper.AddResult.NetworkError -> "Envoi impossible : vérifiez la connexion"
+                com.pressia.data.remote.Instapaper.AddResult.Ok ->
+                    repo.appCtx.appString(R.string.sent_instapaper)
+                com.pressia.data.remote.Instapaper.AddResult.BadRequest ->
+                    repo.appCtx.appString(R.string.instapaper_refused)
+                com.pressia.data.remote.Instapaper.AddResult.InvalidCredentials ->
+                    repo.appCtx.appString(R.string.instapaper_reauth)
+                com.pressia.data.remote.Instapaper.AddResult.ServerError ->
+                    repo.appCtx.appString(R.string.instapaper_unavailable)
+                com.pressia.data.remote.Instapaper.AddResult.NetworkError ->
+                    repo.appCtx.appString(R.string.send_impossible)
             }
         )
     }
@@ -2134,10 +2166,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         instapaperPickerFor = null
         val url = article.url
         if (url.isBlank()) {
-            done("Cet article n'a pas de lien à envoyer")
+            done(repo.appCtx.appString(R.string.no_link))
             return@launch
         }
-        val title = com.pressia.data.remote.cleanTitle(article.title).ifBlank { "(sans titre)" }
+        val title = com.pressia.data.remote.cleanTitle(article.title).ifBlank { repo.appCtx.appString(R.string.untitled) }
         suspend fun attempt(): String {
             val (res, saved) = try {
                 com.pressia.data.remote.InstapaperWeb.save(url, title)
@@ -2165,24 +2197,23 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                         com.pressia.data.remote.InstapaperWeb.addTags(id, tags, key)
                     }.getOrDefault(false)
                     when {
-                        moved && tagged -> "Envoyé vers Instapaper"
-                        !moved && !tagged ->
-                            "Envoyé vers Instapaper, mais le dossier et les tags n'ont pas été appliqués"
-                        !moved -> "Envoyé vers Instapaper, mais le dossier n'a pas été appliqué"
-                        else -> "Envoyé vers Instapaper, mais les tags n'ont pas été posés"
+                        moved && tagged -> repo.appCtx.appString(R.string.sent_instapaper)
+                        !moved && !tagged -> repo.appCtx.appString(R.string.sent_instapaper_nofolder_notags)
+                        !moved -> repo.appCtx.appString(R.string.sent_instapaper_nofolder)
+                        else -> repo.appCtx.appString(R.string.sent_instapaper_notags)
                     }
                 }
                 com.pressia.data.remote.InstapaperWeb.SendResult.Expired -> "EXPIRED"
-                com.pressia.data.remote.InstapaperWeb.SendResult.Refused -> "Envoi refusé par Instapaper"
-                com.pressia.data.remote.InstapaperWeb.SendResult.ServerError -> "Instapaper indisponible, réessayez"
-                com.pressia.data.remote.InstapaperWeb.SendResult.NetworkError -> "Envoi impossible : vérifiez la connexion"
+                com.pressia.data.remote.InstapaperWeb.SendResult.Refused -> repo.appCtx.appString(R.string.instapaper_refused)
+                com.pressia.data.remote.InstapaperWeb.SendResult.ServerError -> repo.appCtx.appString(R.string.instapaper_unavailable)
+                com.pressia.data.remote.InstapaperWeb.SendResult.NetworkError -> repo.appCtx.appString(R.string.send_impossible)
             }
         }
         var msg = attempt()
         // Session expirée en cours de route : une reconnexion silencieuse puis un seul nouvel essai.
         if (msg == "EXPIRED") {
             msg = if (withWebSession()) attempt() else "EXPIRED"
-            if (msg == "EXPIRED") msg = "Instapaper : reconnectez le compte (Comptes)"
+            if (msg == "EXPIRED") msg = repo.appCtx.appString(R.string.instapaper_reconnect)
         }
         done(msg)
     }
@@ -2250,7 +2281,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             lockSync()
             try {
                 syncMsg = try {
-                    if (!repo.isOnline()) "Pas de réseau : synchronisation impossible"
+                    if (!repo.isOnline()) repo.appCtx.appString(R.string.sync_no_network)
                     // Verrou partagé : une passe concurrente (lancement, worker) ne doit pas
                     // tourner en même temps que celle de la reconnexion.
                     else if (reconnected && lastSyncIsRecent()) finishSync(repo.withSyncLock { repo.syncPipeline() })
@@ -2278,11 +2309,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         viewModelScope.launch {
             val res = com.pressia.data.remote.FreshRss.login(server, user, password)
             if (res == null) {
-                onDone(
-                    "Connexion refusée : vérifiez l'adresse du serveur (en HTTP simple, écrivez " +
-                        "« http:// » devant), l'identifiant et le mot de passe, et que l'API est " +
-                        "active sur le serveur (FreshRSS → Réglages → API)."
-                )
+                onDone(repo.appCtx.appString(R.string.freshrss_connection_error))
                 return@launch
             }
             connectAccount("freshrss", res.token, res.label)

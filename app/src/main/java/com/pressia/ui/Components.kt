@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import android.content.Context
 import android.content.Intent
@@ -133,7 +136,8 @@ fun ArticleRow(
         }
     }
     // Titres déjà en base avec des entités HTML (« &nbsp; », …) : nettoyés à l'affichage.
-    val title = remember(a.title) { cleanTitle(a.title).ifBlank { "(sans titre)" } }
+    val untitledText = stringResource(R.string.untitled)
+    val title = remember(a.title) { cleanTitle(a.title) }.ifBlank { untitledText }
     /**
      * Où vit le rond lu/non-lu : à gauche dans la vue magazine (sur la ligne de méta), à droite
      * partout ailleurs.
@@ -170,19 +174,19 @@ fun ArticleRow(
                     Icon(
                         // Non lu = plein, lu = vide.
                         if (a.unread) Icons.Filled.Circle else Icons.Filled.RadioButtonUnchecked,
-                        if (a.unread) "marquer lu" else "marquer non lu",
+                        stringResource(if (a.unread) R.string.desc_mark_read else R.string.desc_mark_unread),
                         tint = trailTint,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
-            "share" -> IconButton({ shareArticle(ctx, a) }) { Icon(Icons.Filled.Share, "partager", tint = trailTint) }
-            "instapaper" -> IconButton(onInstapaper) { Icon(Icons.Filled.BookmarkAdd, "envoyer vers Instapaper", tint = trailTint) }
-            "search" -> IconButton(onSearch) { Icon(Icons.Filled.Search, "rechercher", tint = trailTint) }
+            "share" -> IconButton({ shareArticle(ctx, a) }) { Icon(Icons.Filled.Share, stringResource(R.string.ui_partager), tint = trailTint) }
+            "instapaper" -> IconButton(onInstapaper) { Icon(Icons.Filled.BookmarkAdd, stringResource(R.string.ui_envoyer_vers_instapaper), tint = trailTint) }
+            "search" -> IconButton(onSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search_content_desc), tint = trailTint) }
             "star" -> IconButton(onToggleStar) {
                 Icon(
                     if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    if (a.starred) "Retirer des favoris" else "Ajouter aux favoris",
+                    if (a.starred) stringResource(R.string.desc_unstar) else stringResource(R.string.desc_star),
                     tint = trailTint
                 )
             }
@@ -265,7 +269,7 @@ fun ArticleRow(
                 // Décrite : la vignette est cliquable (elle ouvre l'article ou marque lu) et
                 // était annoncée « image » sans libellé.
                 if (!a.imageUrl.isNullOrBlank()) AsyncImage(
-                    thumbModel(ctx, a.imageUrl), "Image de l'article",
+                    thumbModel(ctx, a.imageUrl), stringResource(R.string.article_image_desc),
                     Modifier.fillMaxWidth().height(180.dp).alpha(alpha).longPressInert(leadTap),
                     contentScale = ContentScale.Crop
                 )
@@ -280,7 +284,7 @@ fun ArticleRow(
                     // zéro largeur au bouton.
                     Icon(
                         if (a.unread) Icons.Filled.Circle else Icons.Filled.RadioButtonUnchecked,
-                        if (a.unread) "marquer lu" else "marquer non lu",
+                        stringResource(if (a.unread) R.string.desc_mark_read else R.string.desc_mark_unread),
                         tint = readDotTint(),
                         modifier = Modifier.size(14.dp).clickable(onClick = onToggleRead)
                     )
@@ -307,7 +311,7 @@ fun ArticleRow(
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!a.imageUrl.isNullOrBlank()) AsyncImage(
-                            thumbModel(ctx, a.imageUrl), "Image de l'article",
+                            thumbModel(ctx, a.imageUrl), stringResource(R.string.article_image_desc),
                             Modifier.size(72.dp).alpha(alpha).longPressInert(leadTap),
                             contentScale = ContentScale.Crop
                         )
@@ -337,7 +341,7 @@ fun ArticleRow(
                         fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { MetaLine(src, a.published, dateSp, metaStar, showSource = showSource) },
                     leadingContent = {
-                        if (!a.imageUrl.isNullOrBlank()) Box(Modifier.longPressInert(leadTap)) { AsyncImage(thumbModel(ctx, a.imageUrl), "Image de l'article", Modifier.size(56.dp), contentScale = ContentScale.Crop) }
+                        if (!a.imageUrl.isNullOrBlank()) Box(Modifier.longPressInert(leadTap)) { AsyncImage(thumbModel(ctx, a.imageUrl), stringResource(R.string.article_image_desc), Modifier.size(56.dp), contentScale = ContentScale.Crop) }
                         // Sans image, la place montre le favicon du flux (comme les vues carte et
                         // compacte) : le rond lu/non-lu reste au bout de ligne, avec le bouton de
                         // raccourci — le déplacer ici le retirait du bord droit.
@@ -448,12 +452,12 @@ private fun SwipeAction(
                 ) {
                     val (icon, desc) = when (act) {
                         "read" -> (if (a.unread) Icons.Filled.Circle else Icons.Filled.RadioButtonUnchecked) to
-                            (if (a.unread) "marquer lu" else "marquer non lu")
-                        "share" -> Icons.Filled.Share to "partager"
-                        "instapaper" -> Icons.Filled.BookmarkAdd to "envoyer vers Instapaper"
-                        "search" -> Icons.Filled.Search to "rechercher"
+                            (stringResource(if (a.unread) R.string.desc_mark_read else R.string.desc_mark_unread))
+                        "share" -> Icons.Filled.Share to stringResource(R.string.ui_partager)
+                        "instapaper" -> Icons.Filled.BookmarkAdd to stringResource(R.string.send_to_instapaper)
+                        "search" -> Icons.Filled.Search to stringResource(R.string.search_content_desc)
                         else -> (if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder) to
-                            (if (a.starred) "Retirer des favoris" else "Ajouter aux favoris")
+                            (if (a.starred) stringResource(R.string.desc_unstar) else stringResource(R.string.desc_star))
                     }
                     Icon(
                         icon, desc,
@@ -513,7 +517,7 @@ private fun MetaLine(
             }
         }
         Spacer(Modifier.width(6.dp))
-        Text(fmtTime(published), fontSize = dateSp.sp, lineHeight = lh, color = color, maxLines = 1)
+        Text(fmtTime(published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), fontSize = dateSp.sp, lineHeight = lh, color = color, maxLines = 1)
     }
 }
 
@@ -607,26 +611,27 @@ private fun FeedAvatarContent(feedTitle: String?, iconUrl: String?, sizeDp: Int 
     }
 }
 
-fun fmtDate(ts: Long): String = try {
-    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ts))
+fun fmtDate(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
+    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale).format(Date(ts))
 } catch (_: Exception) { "" }
 
 /** Heure seule (« 14:32 ») : le jour est porté par l'en-tête de groupe du flux. */
-fun fmtTime(ts: Long): String = try {
-    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ts))
+fun fmtTime(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
+    DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(ts))
 } catch (_: Exception) { "" }
 
 /** Date seule (« 5/10/26 »), sans l'heure. */
-fun fmtDay(ts: Long): String = try {
-    DateFormat.getDateInstance(DateFormat.SHORT).format(Date(ts))
+fun fmtDay(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
+    DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(ts))
 } catch (_: Exception) { "" }
 
 /**
- * Date et heure locales complètes en français (« 19/10/2026 à 11:53 ») : dernière
- * synchronisation réussie (menu) et dernière sauvegarde (écran Sauvegarde).
+ * Date et heure locales complètes (« 19/10/2026 à 11:53 ») : dernière synchronisation réussie
+ * (menu) et dernière sauvegarde (écran Sauvegarde). [locale] est celle de l'application
+ * (`resources.configuration.locales[0]`), pas forcément celle du système.
  */
-fun fmtDateTimeFr(ts: Long): String = try {
-    java.text.SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", java.util.Locale.FRANCE).format(Date(ts))
+fun fmtDateTime(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(ts))
 } catch (_: Exception) { "" }
 
 /**
@@ -645,26 +650,27 @@ fun FeedInfoDialog(
     onDismiss: () -> Unit
 ) {
     val sub = vm.subs.firstOrNull { it.id == feedId }
+    val appLocale = LocalContext.current.resources.configuration.locales[0]
     var state by remember(feedId) { mutableStateOf<com.pressia.data.FeedSyncState?>(null) }
     LaunchedEffect(feedId) { state = vm.feedSyncState(feedId) }
     val title = prettyFeedTitle(sub?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle)
         .ifBlank { prettyFeedTitle(feedId) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Informations du flux") },
+        title = { Text(stringResource(R.string.ui_informations_du_flux)) },
         text = {
             Column {
                 if (title.isNotBlank()) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                 }
-                FeedInfoLine("Site", sub?.siteUrl)
+                FeedInfoLine(stringResource(R.string.feed_info_site), sub?.siteUrl)
                 // Feedly range l'adresse du flux derrière le préfixe de son identifiant.
-                FeedInfoLine("Flux", sub?.url?.removePrefix("feed/"))
+                FeedInfoLine(stringResource(R.string.feed_info_feed), sub?.url?.removePrefix("feed/"))
                 sub?.provider?.let { owner ->
                     Text(
-                        if (com.pressia.data.isLocalProvider(owner)) "Flux local"
-                        else "Compte : " + com.pressia.data.feedAccountLabel(owner, vm.accounts),
+                        if (com.pressia.data.isLocalProvider(owner)) stringResource(R.string.feed_info_local)
+                        else stringResource(R.string.feed_info_account, com.pressia.data.feedAccountLabel(owner, vm.accounts)),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(Modifier.height(8.dp))
@@ -673,19 +679,19 @@ fun FeedInfoDialog(
                 Spacer(Modifier.height(8.dp))
                 val s = state
                 if (s == null) {
-                    Text("Lecture du journal…")
+                    Text(stringResource(R.string.ui_lecture_du_journal))
                 } else {
-                    Text("Dernière réussite : " + (s.lastOkAt?.let { fmtDateTimeFr(it) } ?: "jamais"))
+                    Text(stringResource(R.string.ui_derniere_reussite) + (s.lastOkAt?.let { fmtDateTime(it, appLocale) } ?: stringResource(R.string.feed_info_never)))
                     Spacer(Modifier.height(8.dp))
                     if (s.lastErrorAt != null) {
-                        Text("Dernière erreur : ${fmtDateTimeFr(s.lastErrorAt)}")
+                        Text(stringResource(R.string.feed_info_last_error, fmtDateTime(s.lastErrorAt, appLocale)))
                         Text(
-                            "Type : " + when (s.lastErrorKind) {
-                                com.pressia.data.SyncLogKind.IMAGE -> "image non récupérée"
-                                com.pressia.data.SyncLogKind.QUEUE -> "refus de la file"
-                                com.pressia.data.SyncLogKind.ERROR -> "échec de synchronisation"
-                                else -> "erreur"
-                            },
+                            stringResource(R.string.feed_info_type, when (s.lastErrorKind) {
+                                com.pressia.data.SyncLogKind.IMAGE -> stringResource(R.string.sync_kind_image)
+                                com.pressia.data.SyncLogKind.QUEUE -> stringResource(R.string.sync_kind_queue)
+                                com.pressia.data.SyncLogKind.ERROR -> stringResource(R.string.sync_kind_error_sync)
+                                else -> stringResource(R.string.sync_kind_unknown)
+                            }),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -695,12 +701,12 @@ fun FeedInfoDialog(
                             color = MaterialTheme.colorScheme.error
                         )
                     } else {
-                        Text("Aucune erreur enregistrée sur les 48 dernières heures.")
+                        Text(stringResource(R.string.ui_aucune_erreur_enregistree_sur_les_48_dernieres_h))
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("Fermer") } }
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_fermer)) } }
     )
 }
 
@@ -725,6 +731,7 @@ fun dayKey(ts: Long): String {
     val c = java.util.Calendar.getInstance()
     c.timeInMillis = ts
     return "%04d-%02d-%02d".format(
+        java.util.Locale.ROOT,
         c.get(java.util.Calendar.YEAR),
         c.get(java.util.Calendar.MONTH) + 1,
         c.get(java.util.Calendar.DAY_OF_MONTH)
@@ -732,14 +739,20 @@ fun dayKey(ts: Long): String {
 }
 
 /** Libellé lisible d'une clé de jour : « Aujourd'hui », « Hier », sinon la date complète. */
-fun dayLabel(key: String, now: Long = System.currentTimeMillis()): String = when (key) {
-    dayKey(now) -> "Aujourd'hui"
-    dayKey(now - 86400_000L) -> "Hier"
+fun dayLabel(
+    key: String,
+    now: Long = System.currentTimeMillis(),
+    today: String = com.pressia.AppLanguage.stringOr(R.string.today, "Aujourd'hui"),
+    yesterday: String = com.pressia.AppLanguage.stringOr(R.string.yesterday, "Hier"),
+    locale: java.util.Locale = com.pressia.AppLanguage.locale()
+): String = when (key) {
+    dayKey(now) -> today
+    dayKey(now - 86400_000L) -> yesterday
     else -> try {
         val p = key.split("-").map { it.toInt() }
         val c = java.util.Calendar.getInstance()
         c.clear(); c.set(p[0], p[1] - 1, p[2])
-        DateFormat.getDateInstance(DateFormat.FULL).format(c.time)
+        DateFormat.getDateInstance(DateFormat.FULL, locale).format(c.time)
     } catch (_: Exception) { key }
 }
 
@@ -767,12 +780,18 @@ sealed interface StreamItem {
 }
 
 /** Articles (triés du plus récent au plus ancien) + en-têtes de jour intercalés. */
-fun groupByDay(articles: List<ArticleEntity>, now: Long = System.currentTimeMillis()): List<StreamItem> {
+fun groupByDay(
+    articles: List<ArticleEntity>,
+    now: Long = System.currentTimeMillis(),
+    today: String = com.pressia.AppLanguage.stringOr(R.string.today, "Aujourd'hui"),
+    yesterday: String = com.pressia.AppLanguage.stringOr(R.string.yesterday, "Hier"),
+    locale: java.util.Locale = com.pressia.AppLanguage.locale()
+): List<StreamItem> {
     val out = ArrayList<StreamItem>(articles.size + 8)
     var last: String? = null
     articles.forEach { a ->
         val k = dayKey(a.published)
-        if (k != last) { out += StreamItem.Day(k, dayLabel(k, now)); last = k }
+        if (k != last) { out += StreamItem.Day(k, dayLabel(k, now, today, yesterday, locale)); last = k }
         out += StreamItem.Art(a)
     }
     return out
@@ -991,10 +1010,10 @@ fun ScrollJumpOverlay(onTop: () -> Unit, onBottom: () -> Unit, modifier: Modifie
         Surface(shadowElevation = 4.dp, shape = CircleShape) {
             Row {
                 IconButton(onTop, Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.KeyboardArrowUp, "remonter en haut")
+                    Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.ui_remonter_en_haut))
                 }
                 IconButton(onBottom, Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.KeyboardArrowDown, "descendre en bas")
+                    Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.ui_descendre_en_bas))
                 }
             }
         }
@@ -1261,7 +1280,12 @@ fun ArticleList(
         }
     } else {
         val now = remember(articles) { System.currentTimeMillis() }
-        val grouped = remember(articles, now) { groupByDay(articles, now) }
+        val todayLabel = stringResource(R.string.today)
+        val yesterdayLabel = stringResource(R.string.yesterday)
+        val appLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+        val grouped = remember(articles, now, todayLabel, yesterdayLabel, appLocale) {
+            groupByDay(articles, now, todayLabel, yesterdayLabel, appLocale)
+        }
         val listState = rememberLazyListState()
         val scope = rememberCoroutineScope()
         EndReachedEffect(
@@ -1442,10 +1466,10 @@ private fun BoxScope.ArticleLongPressMenu(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
-                MenuRow("Recherche", true, Icons.Filled.Search) { onDismiss(); onSearch?.invoke(article) }
-                MenuRow("Informations du flux", true, Icons.Filled.Info) { onDismiss(); onFeedInfo(article) }
-                MenuRow("Marquer lus les plus récents (${newer.size})", newer.isNotEmpty(), Icons.Filled.KeyboardArrowUp) { send(newer) }
-                MenuRow("Marquer lus les plus anciens (${older.size})", older.isNotEmpty(), Icons.Filled.KeyboardArrowDown) { send(older) }
+                MenuRow(stringResource(R.string.menu_search), true, Icons.Filled.Search) { onDismiss(); onSearch?.invoke(article) }
+                MenuRow(stringResource(R.string.ui_informations_du_flux), true, Icons.Filled.Info) { onDismiss(); onFeedInfo(article) }
+                MenuRow(stringResource(R.string.menu_mark_read_newer, newer.size), newer.isNotEmpty(), Icons.Filled.KeyboardArrowUp) { send(newer) }
+                MenuRow(stringResource(R.string.menu_mark_read_older, older.size), older.isNotEmpty(), Icons.Filled.KeyboardArrowDown) { send(older) }
             }
         }
     }
@@ -1495,13 +1519,13 @@ private fun DayHeader(label: String) {
 
 /** Partage système d'un article (comme Press). */
 fun shareArticle(ctx: android.content.Context, a: ArticleEntity) {
-    val t = cleanTitle(a.title).ifBlank { "(sans titre)" }
+    val t = cleanTitle(a.title).ifBlank { ctx.getString(R.string.untitled) }
     val i = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, t)
         putExtra(Intent.EXTRA_TEXT, "$t\n${a.url}")
     }
-    ctx.startActivity(Intent.createChooser(i, "Partager l'article"))
+    ctx.startActivity(Intent.createChooser(i, ctx.getString(R.string.share_article)))
 }
 
 /**
@@ -1546,7 +1570,7 @@ private fun animatorScale(ctx: Context): Float = runCatching {
  * de la rotation.
  */
 @Composable
-fun SyncButton(vm: PressVM, description: String = "actualiser", onClick: () -> Unit = { vm.sync() }) {
+fun SyncButton(vm: PressVM, description: String = stringResource(R.string.desc_refresh), onClick: () -> Unit = { vm.sync() }) {
     IconButton(onClick) {
         if (vm.syncing) {
             val ctx = LocalContext.current
@@ -1668,7 +1692,7 @@ fun appVersionName(ctx: Context, withBuildDate: Boolean = true): String? = runCa
     val version = info.versionName
     if (!withBuildDate) return@runCatching version
     val buildDate = try { com.pressia.BuildConfig.BUILD_TIME } catch (_: Exception) {
-        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.FRANCE)
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
             .format(java.util.Date(info.lastUpdateTime))
     }
     "$version ($buildDate)"

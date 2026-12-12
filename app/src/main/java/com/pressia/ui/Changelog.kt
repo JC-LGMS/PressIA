@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -47,7 +50,13 @@ data class ChangelogItem(
     val title: String,
     val detail: String? = null,
     val time: String? = null
-)
+) {
+    fun titleIn(lang: String): String =
+        changelogTranslation(changelogKey(date, time, title), lang)?.title ?: title
+
+    fun detailIn(lang: String): String? =
+        changelogTranslation(changelogKey(date, time, title), lang)?.detail ?: detail
+}
 
 /** Une version publiée et ses changements, du plus récent au plus ancien. */
 data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
@@ -64,6 +73,26 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  * l'ouverture de la page ([changelog] n'est pas une constante chargée au démarrage).
  */
 fun changelog(): List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        "1.56",
+        listOf(
+            ChangelogItem(
+                "2026-12-12",
+                "Interface multilingue : six langues",
+                "Traduction complète de l'interface, sur des ressources Android.\n\n" +
+                    "- Langues ajoutées : anglais, espagnol, allemand, italien et portugais ; le " +
+                    "français reste la langue d'origine. Toute l'interface passe par des " +
+                    "ressources, messages de synchronisation et erreurs compris.\n" +
+                    "- Réglages → « Langue » : système ou l'une des six langues. Android 13+ passe " +
+                    "par `LocaleManager` (le choix apparaît aussi dans les réglages système) ; les " +
+                    "versions précédentes par un miroir de préférences, tenu à jour en cours de " +
+                    "session.\n" +
+                    "- Dates, heures, tailles, durées et voix de lecture suivent la langue " +
+                    "choisie ; le journal des modifications et les six README sont traduits aussi.",
+                time = "23:25"
+            )
+        )
+    ),
     ChangelogEntry(
         "1.55",
         listOf(
@@ -2831,8 +2860,8 @@ fun ChangelogScreen(vm: PressVM) {
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Modifications") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Synchronisation") })
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.ui_modifications)) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.ui_synchronisation)) })
         }
         when (tab) {
             0 -> ChangelogTab()
@@ -2851,12 +2880,13 @@ private fun ChangelogTab() {
     // Recherche : le terme filtre sur le titre et le détail, casse ignorée, et reste surligné
     // (`highlightTerm`) pour qu'on voie pourquoi la ligne est là.
     var query by remember { mutableStateOf("") }
-    val shown = remember(query, entries) {
+    val lang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    val shown = remember(query, entries, lang) {
         if (query.isBlank()) entries.map { it to it.items }
         else entries.mapNotNull { entry ->
             val hits = entry.items.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                    (it.detail?.contains(query, ignoreCase = true) == true)
+                it.titleIn(lang).contains(query, ignoreCase = true) ||
+                    (it.detailIn(lang)?.contains(query, ignoreCase = true) == true)
             }
             if (hits.isEmpty()) null else entry to hits
         }
@@ -2872,19 +2902,19 @@ private fun ChangelogTab() {
         OutlinedTextField(
             query, { query = it },
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
-            label = { Text("Rechercher…") },
+            label = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             singleLine = true,
             trailingIcon = if (query.isBlank()) null else {
                 {
-                    IconButton({ query = "" }) { Icon(Icons.Filled.Close, "effacer la recherche") }
+                    IconButton({ query = "" }) { Icon(Icons.Filled.Close, stringResource(R.string.ui_effacer_la_recherche)) }
                 }
             }
         )
         Text(
-            if (query.isBlank()) "$total changement(s) consigné(s), du plus récent au plus ancien"
-            else if (total == 0) "Aucun changement pour « $query »"
-            else "$total changement(s) pour « $query »",
+            if (query.isBlank()) stringResource(R.string.changelog_counter_all, total)
+            else if (total == 0) stringResource(R.string.changelog_none_query, query)
+            else stringResource(R.string.changelog_counter_query, total, query),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth()
@@ -2918,7 +2948,7 @@ private fun ChangelogTab() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Version ${entry.version}",
+                                stringResource(R.string.changelog_version, entry.version),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -2932,7 +2962,7 @@ private fun ChangelogTab() {
                         Spacer(Modifier.height(8.dp))
                     }
                     items.forEach { change ->
-                        item { ChangelogRow(change, query) }
+                        item { ChangelogRow(change, query, lang) }
                     }
                     item {
                         Spacer(Modifier.height(18.dp))
@@ -2962,13 +2992,14 @@ private fun ChangelogTab() {
 /** Un changement du journal : titre puis détail du commit. La date et l'heure sont portées par
  *  l'en-tête de la version, une seule fois. [query] surligne le terme cherché. */
 @Composable
-private fun ChangelogRow(item: ChangelogItem, query: String) {
+private fun ChangelogRow(item: ChangelogItem, query: String, lang: String) {
+    val detail = item.detailIn(lang)
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(changelogText(item.title, query), style = MaterialTheme.typography.bodyMedium)
-        if (!item.detail.isNullOrBlank()) {
+        Text(changelogText(item.titleIn(lang), query), style = MaterialTheme.typography.bodyMedium)
+        if (!detail.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
-                changelogText(item.detail, query),
+                changelogText(detail, query),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

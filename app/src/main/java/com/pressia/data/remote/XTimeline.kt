@@ -97,7 +97,7 @@ data class XTimeline(val articles: List<ArticleEntity>, val title: String?)
  */
 fun xTimeline(json: String, feedId: String, max: Int): LocalFeedFetch {
     val resp = runCatching { fxJson.decodeFromString<FxResponse>(json) }.getOrNull()
-        ?: return LocalFeedFetch(feedId, error = "réponse X illisible")
+        ?: return LocalFeedFetch(feedId, error = com.pressia.AppLanguage.stringOr(com.pressia.R.string.x_response_unreadable, "réponse X illisible"))
     val statuses = resp.results.filter { it.type == "status" && it.id.isNotBlank() }
     val articles = statuses.mapNotNull { s ->
         val link = s.url.ifBlank { "https://x.com/i/status/${s.id}" }
@@ -115,9 +115,9 @@ fun xTimeline(json: String, feedId: String, max: Int): LocalFeedFetch {
         )
     }.take(max)
     if (articles.isEmpty()) {
-        val why = if (resp.code == 404) "compte X introuvable"
+        val why = if (resp.code == 404) com.pressia.AppLanguage.stringOr(com.pressia.R.string.x_account_not_found, "compte X introuvable")
         else resp.message?.trim()?.takeIf { it.isNotBlank() }
-        return LocalFeedFetch(feedId, error = why ?: "compte X sans publication publique")
+        return LocalFeedFetch(feedId, error = why ?: com.pressia.AppLanguage.stringOr(com.pressia.R.string.x_no_publications, "compte X sans publication publique"))
     }
     val name = statuses.firstNotNullOfOrNull { it.author?.name?.trim()?.takeIf { n -> n.isNotBlank() } }
     return LocalFeedFetch(feedId, articles = articles, title = name?.let { "$it (X)" })
@@ -130,7 +130,7 @@ private fun xTitle(s: FxStatus): String {
     if (clean.length > 120) return clean.take(117).trimEnd() + "…"
     if (clean.isNotBlank()) return clean
     val handle = s.author?.screenName?.trim()?.takeIf { it.isNotBlank() }
-    return if (handle != null) "@$handle" else "(sans titre)"
+    return if (handle != null) "@$handle" else ""
 }
 
 /** Corps : le texte en paragraphes (URL et liens cliquables), puis les médias. */

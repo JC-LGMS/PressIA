@@ -1,0 +1,137 @@
+# PressIA - modern Android RSS reader, successor to Press
+
+100% Jetpack Compose, offline-first RSS/Atom reader: Feedly, Inoreader,
+FreshRSS or local feeds, with folders, read/unread, favorites, full articles and
+images kept on the device.
+
+[Français](README.md) · **English** · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md)
+
+## What the app does
+
+- **Accounts**: Feedly and Inoreader through their official embedded page (session
+  token or cookie picked up automatically), FreshRSS through the server address
+  with username and password, and RSS/Atom feeds entered by hand, without an
+  account. Several accounts coexist without being confused.
+- **Folders**: merged (same name across all accounts) or separate (one folder per
+  account). Creating, renaming or deleting a folder goes to the account that owns
+  it; the app creates it there with the first feed filed inside, and shows the
+  account under each folder when moving. "Move up" and "Move down" reorder the
+  screen, merged folder included, and the order goes to Feedly (Inoreader has no
+  folder order).
+- **Feeds**: a "+" icon (Home, folder menu, Accounts) adds a feed - local, or on
+  the chosen account: the subscription goes to the account before being written
+  on the device, and a refusal leaves nothing. "Unsubscribe" also removes it from
+  the account, deletes its articles and images, and reports in the bottom banner,
+  step by step.
+- **Reading**: four views (list, card, magazine, compact - the compact title can
+  span three lines), four font sizes, light/dark/AMOLED theme and automatic
+  appearance based on ambient light. The status bar takes the background color or
+  stays black (black by default when the phone has navigation buttons). An opened
+  article is kept offline (feed excerpt, images).
+- **Selection**: article text can be selected (long press) and the menu offers
+  "Search in the app" (local library, in the article's feed), "Search the web" or
+  "Translate".
+- **Full article**: in-house Readability extraction (Jsoup) on double-tap, kept in
+  the database and preserved across resyncs.
+- **Videos**: YouTube played inside the article (embedded player, app full screen,
+  title below the player); a video file from a feed plays in the page.
+- **Local search** (title, author, or text), **duplicates** (normalized title,
+  grouped, "all except the most recent"), **reading statistics** (opens, time per
+  feed, activity per day, marked read without opening - only foreground app time
+  counts).
+- **Offline**: outgoing queue of read/starred items pushed when the network
+  returns, images and thumbnails downloaded under a cap, "Wi-Fi only" settings,
+  per-feed quota and history duration.
+- **Background sync** (option, off by default): one pass every X hours (1 to 24),
+  app closed - same articles, images and "Read later" as the button, showing
+  nothing. Android decides the exact moment; "Wi-Fi only" becomes a constraint and
+  the pass then waits for the network.
+- **Backup**: JSON export/import by section (settings, stats, accounts, favorites
+  and read items, tokens only if requested), import capped at 20 MB, OPML for
+  local feeds (file charset respected), and silent automatic copy for the phone's
+  Google backup.
+
+## Structure
+
+- `data/local`: Room (`categories`, `subscriptions`, `articles`, `sync_queue`,
+  `reading_events`, `extract_events`) + DataStore `Prefs`.
+- `data/remote`: `FeedProvider` contract and its implementations
+  (`FeedlyProvider`, `InoreaderProvider` - FreshRSS inherits from it -,
+  `LocalProvider`), Retrofit services (`CloudApis.kt`), RSS/Atom parser
+  (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+- `data`: `PressRepository` (downward and upward sync, push queue, retention,
+  rule application), accounts (`AccountService.kt`, `Accounts.kt`), "Read later"
+  (`ReadLaterService.kt`), folders (`FolderService.kt`), search (`SearchService.kt`),
+  statistics (`StatsService.kt`), cache and `VACUUM` (`DbMaintenance.kt`), favicons
+  (`FaviconService.kt`), image pass (`ImagePass.kt`), pure sync rules
+  (`PressPlanning.kt`, `PressText.kt`) and database rules (`Database.kt`),
+  backup (`Backup.kt`, `AutoBackup.kt`, `Opml.kt`), capped reads (`Bytes.kt`).
+- `data/sync`: periodic background pass (`BackgroundSync.kt`, WorkManager).
+- `data/readability`: article body extraction (Jsoup).
+- `di/Locator.kt`: shared repository instantiation.
+- `ui`: Compose Material3 around `PressVM` (list, article, subscriptions, search,
+  duplicates, favorites, stats, settings, accounts, journal).
+- `AppLanguage.kt`: manual language choice (system, French, English, Spanish,
+  German; Android 13+ uses `LocaleManager`, older versions a preferences mirror
+  applied by `attachBaseContext`).
+
+No XML views: the four article presentations are branches of the same composable
+(`ArticleRow`).
+
+## Accounts
+
+**Feedly**: "Sign in with Feedly" opens the official page in a WebView; the
+session token is picked up and checked, with no app credentials to create.
+
+**Inoreader**: same principle (site page, `al` cookie), or OAuth sign-in if you
+declare your own app (`pressia://oauth/inoreader`). The API also requires
+"application authentication" (`AppId`/`AppKey`), provided by default with those of
+the official extension and replaceable in Accounts.
+
+**FreshRSS**: server address (Google Reader API enabled), username and password. A
+plain HTTP server is entered with `http://`.
+
+## Language
+
+Settings → Language offers System, Français, English, Español and Deutsch. On
+Android 13+ the choice is also available in the system app settings; on older
+versions it is stored by the app. Interface strings live in `values/` (French
+reference), `values-en`, `values-es` and `values-de`; a missing key is refused by
+`TranslationsTest`.
+
+## Build
+
+```powershell
+./gradlew :app:assembleDebug          # debug APK
+./gradlew :app:testDebugUnitTest      # unit tests (JVM)
+./gradlew :app:connectedDebugAndroidTest   # instrumented tests (dedicated emulator)
+```
+
+Instrumented tests **wipe the app's database and preferences**: run them on a
+dedicated emulator, never on the one holding your accounts (see `AGENTS.md`).
+
+Min SDK 26, target/compile 37 (Android 17), AGP 9.5 / Gradle 9.9. Kotlin 2.2.10
+provided by AGP, raised to 2.4.20 by the Compose and serialization plugins.
+Compose 1.12.1 (BOM 2026.09.00), Material3 1.4, Room 2.8.5, DataStore 1.3, Coil
+2.7 (SVG included), WorkManager 2.12, Retrofit 3.0 / OkHttp 5.5 /
+kotlinx-serialization 1.13, Jsoup 1.24.
+
+## Version and journal
+
+The version number advances with every delivered change. Touching the version
+number (bottom of the drawer or About screen) opens the changes journal, which
+lists each change with its date, time and details.
+
+## License
+
+Copyright © 2026 Jean-Cyril Poiraud.
+
+PressIA is distributed under the **GNU Affero General Public License v3.0, and
+nothing else** - `AGPL-3.0-only`, not "or any later version" (see `LICENSE`):
+free use, modification and redistribution, provided you keep the copyright
+notices and make the corresponding source code available - including when the
+software is offered as a network service.
+
+**Commercial use without the AGPL obligations** (integration into a closed
+product, online service without publishing the sources) requires a **commercial
+license**, granted on request: see `LICENSING.md`.

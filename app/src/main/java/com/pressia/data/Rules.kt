@@ -37,16 +37,23 @@ data class Rule(
 data class RuleNotice(val rule: Rule, val fresh: Int)
 
 /** Résumé des critères de la règle, affiché tel quel sur la page Règles. */
-fun ruleSearchLabel(rule: Rule): String =
-    "« ${rule.query} » · ${rule.scopeLabel} · " + if (rule.withBody) "titre + texte" else "titre seul"
+fun ruleSearchLabel(rule: Rule): String {
+    // Le libellé « tous les articles » est une chaîne d'interface, pas une donnée : il est relu
+    // dans la langue courante, y compris pour une règle enregistrée avant un changement de langue.
+    val scope = if (rule.feedId == null && rule.categoryId == null) {
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.nav_all_articles, "Tous les articles")
+    } else rule.scopeLabel
+    return "« ${rule.query} » · $scope · " + if (rule.withBody) com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_scope_body, "titre + texte")
+    else com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_scope_title, "titre seul")
+}
 
 /** Résumé des actions automatiques, `null` quand la règle ne fait rien d'autre que chercher. */
 fun ruleActionsLabel(rule: Rule): String? =
     listOfNotNull(
-        "Marquer lu".takeIf { rule.markRead },
-        "Favori".takeIf { rule.star },
-        "Surbrillance".takeIf { rule.highlight },
-        "Notifier".takeIf { rule.notify }
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_read, "Marquer lu").takeIf { rule.markRead },
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_star, "Favori").takeIf { rule.star },
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_highlight, "Surbrillance").takeIf { rule.highlight },
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_notify, "Notifier").takeIf { rule.notify }
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
 fun encodeRules(rules: List<Rule>): String = JSONArray().apply {

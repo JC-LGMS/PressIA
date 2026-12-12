@@ -21,11 +21,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pressia.R
 
 /**
  * Drawer de PressIA.
@@ -84,13 +86,13 @@ fun PressDrawer(vm: PressVM, currentRoute: String, onNavigate: (String) -> Unit,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                AppearanceButton(Icons.Filled.BrightnessAuto, "Apparence automatique", appearance == "auto") {
+                AppearanceButton(Icons.Filled.BrightnessAuto, stringResource(R.string.drawer_appearance_auto), appearance == "auto") {
                     vm.setAppearance("auto")
                 }
-                AppearanceButton(Icons.Filled.LightMode, "Apparence jour", appearance == "light") {
+                AppearanceButton(Icons.Filled.LightMode, stringResource(R.string.drawer_appearance_light), appearance == "light") {
                     vm.setAppearance("light")
                 }
-                AppearanceButton(Icons.Filled.DarkMode, "Apparence nuit", appearance == "night") {
+                AppearanceButton(Icons.Filled.DarkMode, stringResource(R.string.drawer_appearance_night), appearance == "night") {
                     vm.setAppearance("night")
                 }
 
@@ -100,46 +102,47 @@ fun PressDrawer(vm: PressVM, currentRoute: String, onNavigate: (String) -> Unit,
             Spacer(Modifier.height(6.dp))
 
             // ---- navigation principale ------------------------------------------------------
-            DrawerRow(Icons.Filled.Home, "Accueil", currentRoute == "home", feedSp) {
+            val allArticlesLabel = stringResource(R.string.nav_all_articles)
+            DrawerRow(Icons.Filled.Home, stringResource(R.string.nav_home), currentRoute == "home", feedSp) {
                 onNavigate("home"); onClose()
             }
             // La liste à plat de tous les flux n'était atteignable que par le bouton retour depuis
             // un dossier : elle a maintenant sa propre entrée.
             DrawerRow(
-                Icons.AutoMirrored.Filled.List, "Tous les articles",
+                Icons.AutoMirrored.Filled.List, allArticlesLabel,
                 currentRoute == "stream" && vm.scope.feedId == null && vm.scope.categoryId == null, feedSp
             ) {
-                vm.switchScope(Scope(label = "Tous les articles"))
+                vm.switchScope(Scope(label = allArticlesLabel))
                 onNavigate("stream"); onClose()
             }
-            DrawerRow(Icons.Filled.Star, "Favoris", currentRoute == "starred", feedSp) {
+            DrawerRow(Icons.Filled.Star, stringResource(R.string.ui_favoris), currentRoute == "starred", feedSp) {
                 onNavigate("starred"); onClose()
             }
-            DrawerRow(Icons.Filled.ContentCopy, "Doublons", currentRoute == "dedup", feedSp) {
+            DrawerRow(Icons.Filled.ContentCopy, stringResource(R.string.nav_duplicates), currentRoute == "dedup", feedSp) {
                 onNavigate("dedup"); onClose()
             }
             Spacer(Modifier.height(6.dp))
             HorizontalDivider()
             Spacer(Modifier.height(6.dp))
-            DrawerRow(Icons.Filled.Search, "Recherche", currentRoute == "search", feedSp) {
+            DrawerRow(Icons.Filled.Search, stringResource(R.string.ui_recherche), currentRoute == "search", feedSp) {
                 onNavigate("search"); onClose()
             }
-            DrawerRow(Icons.Filled.Rule, "Règles", currentRoute == "rules", feedSp) {
+            DrawerRow(Icons.Filled.Rule, stringResource(R.string.nav_rules), currentRoute == "rules", feedSp) {
                 onNavigate("rules"); onClose()
             }
-            DrawerRow(Icons.Filled.BarChart, "Stats", currentRoute == "stats", feedSp) {
+            DrawerRow(Icons.Filled.BarChart, stringResource(R.string.nav_stats), currentRoute == "stats", feedSp) {
                 onNavigate("stats"); onClose()
             }
-            DrawerRow(Icons.Filled.Settings, "Réglages", currentRoute == "settings", feedSp) {
+            DrawerRow(Icons.Filled.Settings, stringResource(R.string.nav_settings), currentRoute == "settings", feedSp) {
                 onNavigate("settings"); onClose()
             }
-            DrawerRow(Icons.Filled.AccountCircle, "Comptes", currentRoute == "login", feedSp) {
+            DrawerRow(Icons.Filled.AccountCircle, stringResource(R.string.nav_accounts), currentRoute == "login", feedSp) {
                 onNavigate("login"); onClose()
             }
-            DrawerRow(Icons.Filled.Save, "Sauvegarde/Restauration", currentRoute == "backup", feedSp) {
+            DrawerRow(Icons.Filled.Save, stringResource(R.string.nav_backup), currentRoute == "backup", feedSp) {
                 onNavigate("backup"); onClose()
             }
-            DrawerRow(Icons.Filled.Info, "À propos", currentRoute == "about", feedSp) {
+            DrawerRow(Icons.Filled.Info, stringResource(R.string.nav_about), currentRoute == "about", feedSp) {
                 onNavigate("about"); onClose()
             }
             Spacer(Modifier.height(6.dp))
@@ -147,8 +150,8 @@ fun PressDrawer(vm: PressVM, currentRoute: String, onNavigate: (String) -> Unit,
             Spacer(Modifier.height(6.dp))
             // Pied du menu : dernière synchro réussie (français), puis la version de l'app.
             Text(
-                if (lastSyncAt > 0) "Dernière synchro : ${fmtDateTimeFr(lastSyncAt)}"
-                else "Jamais synchronisé",
+                if (lastSyncAt > 0) stringResource(R.string.drawer_last_sync, fmtDateTime(lastSyncAt))
+                else stringResource(R.string.drawer_never_synced),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,

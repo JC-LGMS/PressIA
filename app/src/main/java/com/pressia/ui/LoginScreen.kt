@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -98,7 +103,7 @@ fun LoginScreen(
             if (err == null) {
                 frPass = ""
                 service = null
-                toast(ctx, "Compte FreshRSS connecté")
+                toast(ctx, ctx.getString(R.string.ui_compte_freshrss_connecte))
             } else {
                 frMsg = err
             }
@@ -128,7 +133,7 @@ fun LoginScreen(
         Modifier.padding(horizontal = 8.dp, vertical = 12.dp).verticalScroll(loginScroll).fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Agrégateur de flux RSS", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ui_agregateur_de_flux_rss), style = MaterialTheme.typography.titleMedium)
 
         // ---- Feedly ------------------------------------------------------------------------
         OutlinedButton(
@@ -140,12 +145,10 @@ fun LoginScreen(
         ) {
             Icon(Icons.Filled.RssFeed, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Se connecter avec Feedly")
+            Text(stringResource(R.string.ui_se_connecter_avec_feedly))
         }
         Text(
-            "La page de connexion Feedly s'ouvre dans l'application, avec vos options habituelles " +
-                "(e-mail, Google, Apple). Dès que vous êtes connecté, PressIA récupère votre session et " +
-                "ajoute le compte. Le niveau gratuit suffit, pas besoin de Feedly Pro.",
+            stringResource(R.string.login_feedly_help),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -161,12 +164,10 @@ fun LoginScreen(
         ) {
             Icon(Icons.Filled.RssFeed, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Se connecter avec Inoreader")
+            Text(stringResource(R.string.ui_se_connecter_avec_inoreader))
         }
         Text(
-            "La page Inoreader s'ouvre dans l'application : connectez-vous avec vos identifiants " +
-                "habituels. Dès que vous êtes connecté, PressIA récupère votre session, synchronise " +
-                "vos flux et revient automatiquement. Aucun mot de passe n'est conservé par l'application.",
+            stringResource(R.string.login_inoreader_help),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -187,7 +188,7 @@ fun LoginScreen(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "Identifiants Inoreader",
+                stringResource(R.string.ui_identifiants_inoreader),
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Start,
                 style = MaterialTheme.typography.bodySmall,
@@ -205,15 +206,15 @@ fun LoginScreen(
         ) {
             Icon(Icons.Filled.RssFeed, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(if (service == "inoreader") "Annuler la connexion OAuth Inoreader" else "Connexion OAuth Inoreader (application enregistrée)")
+            Text(stringResource(if (service == "inoreader") R.string.login_oauth_cancel else R.string.login_oauth_start))
         }
         if (service == "inoreader") {
             OutlinedTextField(
-                inoreaderId, { inoreaderId = it }, label = { Text("Inoreader App ID") },
+                inoreaderId, { inoreaderId = it }, label = { Text(stringResource(R.string.ui_inoreader_app_id)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true
             )
             OutlinedTextField(
-                inoreaderKey, { inoreaderKey = it }, label = { Text("Inoreader App Key") },
+                inoreaderKey, { inoreaderKey = it }, label = { Text(stringResource(R.string.ui_inoreader_app_key)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true
             )
             Button({
@@ -225,11 +226,9 @@ fun LoginScreen(
                     vm.repo.refreshInoreaderAppAuth()
                     onOAuth("inoreader")
                 }
-            }, Modifier.fillMaxWidth(), enabled = inoreaderId.isNotBlank()) { Text("Valider et connecter") }
+            }, Modifier.fillMaxWidth(), enabled = inoreaderId.isNotBlank()) { Text(stringResource(R.string.ui_valider_et_connecter)) }
             Text(
-                "Nécessite une application créée sur inoreader.com/developers, avec l'URL de " +
-                    "redirection « pressia://oauth/inoreader ». La page Inoreader s'ouvre ensuite " +
-                    "dans l'application.",
+                stringResource(R.string.login_oauth_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -246,13 +245,13 @@ fun LoginScreen(
             Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (service == "freshrss") "Annuler la connexion FreshRSS"
-                else "Se connecter à un serveur FreshRSS"
+                if (service == "freshrss") stringResource(R.string.login_freshrss_cancel)
+                else stringResource(R.string.login_freshrss_connect)
             )
         }
         if (service == "freshrss") {
             OutlinedTextField(
-                frServer, { frServer = it }, label = { Text("Adresse du serveur") },
+                frServer, { frServer = it }, label = { Text(stringResource(R.string.ui_adresse_du_serveur)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("https://freshrss.exemple.org") },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -261,11 +260,11 @@ fun LoginScreen(
                 )
             )
             OutlinedTextField(
-                frUser, { frUser = it }, label = { Text("Identifiant") },
+                frUser, { frUser = it }, label = { Text(stringResource(R.string.ui_identifiant)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true
             )
             OutlinedTextField(
-                frPass, { frPass = it }, label = { Text("Mot de passe") },
+                frPass, { frPass = it }, label = { Text(stringResource(R.string.ui_mot_de_passe)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -283,17 +282,12 @@ fun LoginScreen(
                 },
                 Modifier.fillMaxWidth(),
                 enabled = frServer.isNotBlank() && frUser.isNotBlank() && frPass.isNotEmpty() && !frBusy
-            ) { Text(if (frBusy) "Connexion…" else "Valider et connecter") }
+            ) { Text(stringResource(if (frBusy) R.string.login_connecting else R.string.ui_valider_et_connecter)) }
             if (frMsg.isNotBlank()) {
                 Text(frMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Text(
-                "L'adresse est celle de l'instance (« https://freshrss.exemple.org » ; un " +
-                    "« /api/greader.php » collé en trop est retiré, et un serveur sans certificat " +
-                    "se saisit avec « http:// » devant). L'API doit être active pour votre " +
-                    "utilisateur (Réglages → API sur le serveur) : son mot de passe d'API y " +
-                    "est préférable à celui du compte. Seul le jeton rendu par le serveur est " +
-                    "conservé dans l'application.",
+                stringResource(R.string.login_freshrss_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -302,7 +296,7 @@ fun LoginScreen(
         // ---- comptes connectés : regroupés avec l'agrégateur ---------------------------------
         if (accounts.isNotEmpty()) {
             HorizontalDivider()
-            Text("Vos comptes", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ui_vos_comptes), style = MaterialTheme.typography.titleMedium)
             accounts.forEach { acc ->
                 AccountRow(
                     account = acc,
@@ -315,15 +309,14 @@ fun LoginScreen(
 
         // ---- flux RSS saisis à la main ------------------------------------------------------
         HorizontalDivider()
-        Text("Flux RSS locaux", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ui_flux_rss_locaux), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Saisis à la main, sans compte : ils restent dans PressIA quoi que vous fassiez d'autre, " +
-                "et peuvent être rangés dans vos propres dossiers.",
+            stringResource(R.string.login_local_help),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         OutlinedTextField(
-            rssUrl, { rssUrl = it }, label = { Text("URL du site ou du flux RSS/Atom") },
+            rssUrl, { rssUrl = it }, label = { Text(stringResource(R.string.ui_url_du_site_ou_du_flux_rss_atom)) },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
@@ -341,7 +334,7 @@ fun LoginScreen(
                     rssBusy = false
                     when {
                         found.isEmpty() ->
-                            toast(ctx, "Aucun flux RSS/Atom trouvé à cette adresse.")
+                            toast(ctx, ctx.getString(R.string.ui_aucun_flux_rss_atom_trouve_a_cette_adresse))
                         found.size == 1 -> vm.addFeed(found[0].url) { res ->
                             msg = res.message
                             // Un flux déjà abonné (ou refusé) ne change rien : le toast le dit,
@@ -360,11 +353,11 @@ fun LoginScreen(
             if (vm.localFeedAdding || rssBusy) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(if (rssBusy) "Recherche des flux…" else "Ajout en cours…")
+                Text(stringResource(if (rssBusy) R.string.login_searching_feeds else R.string.login_adding))
             } else {
                 RssAddIcon()
                 Spacer(Modifier.width(8.dp))
-                Text("Ajouter ce flux")
+                Text(stringResource(R.string.ui_ajouter_ce_flux))
             }
         }
         feedChoices?.let { feeds ->
@@ -394,7 +387,7 @@ fun LoginScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton({ removingFeed = f }) {
-                        Icon(Icons.Filled.Delete, "désabonner", Modifier.size(18.dp))
+                        Icon(Icons.Filled.Delete, stringResource(R.string.ui_desabonner), Modifier.size(18.dp))
                     }
                 }
             }
@@ -404,11 +397,11 @@ fun LoginScreen(
 
         // ---- services tiers -------------------------------------------------------------------
         HorizontalDivider()
-        Text("Services annexes", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ui_services_annexes), style = MaterialTheme.typography.titleMedium)
         // ---- Instapaper --------------------------------------------------------------------
-        Text("Instapaper", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.ui_instapaper), style = MaterialTheme.typography.titleSmall)
         Text(
-            "Pour envoyer un article vers Instapaper, avec ou sans choix de tags et dossiers.",
+            stringResource(R.string.login_instapaper_help),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -421,19 +414,19 @@ fun LoginScreen(
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 TextButton({ confirmInsta = true }) {
-                    Text("Déconnecter", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.ui_deconnecter), color = MaterialTheme.colorScheme.error)
                 }
             }
             if ("instapaper" in expired) {
                 Text(
-                    "Identifiants refusés — vérifiez le mot de passe (ou reconnectez le compte)",
+                    stringResource(R.string.login_instapaper_refused),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
             }
         } else {
             OutlinedTextField(
-                instaUser, { instaUser = it }, label = { Text("Identifiant Instapaper") },
+                instaUser, { instaUser = it }, label = { Text(stringResource(R.string.ui_identifiant_instapaper)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
@@ -441,7 +434,7 @@ fun LoginScreen(
                 )
             )
             OutlinedTextField(
-                instaPass, { instaPass = it }, label = { Text("Mot de passe") },
+                instaPass, { instaPass = it }, label = { Text(stringResource(R.string.ui_mot_de_passe)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -452,27 +445,29 @@ fun LoginScreen(
             Button(
                 {
                     instaBusy = true
-                    vm.connectInstapaper(instaUser, instaPass) {
-                        msg = it
-                        toast(ctx, it)
-                        if (it == "Compte Instapaper connecté") instaPass = ""
+                    vm.connectInstapaper(instaUser, instaPass) { message, connected ->
+                        msg = message
+                        toast(ctx, message)
+                        // Le mot de passe est effacé une fois le compte accepté (pas sur le
+                        // simple texte du message : c'est le résultat qui décide).
+                        if (connected) instaPass = ""
                         instaBusy = false
                     }
                 },
                 Modifier.fillMaxWidth(),
                 enabled = instaUser.isNotBlank() && instaPass.isNotEmpty() && !instaBusy
-            ) { Text(if (instaBusy) "Vérification…" else "Connecter Instapaper") }
+            ) { Text(stringResource(if (instaBusy) R.string.login_verifying else R.string.login_connect_instapaper)) }
         }
         // Les options d'envoi n'apparaissent qu'une fois le compte connecté : avant, seuls
         // l'identifiant, le mot de passe et le bouton de connexion sont visibles.
         if (instaConnected.isNotBlank()) {
         // ---- Mode d'envoi : direct, ou dossier + tags choisis à chaque fois (session web) ----
-        Text("Envoi vers Instapaper", style = MaterialTheme.typography.titleSmall)
-        InstaModeRow(instaMode == "direct", "Envoyer directement",
-            "Sans dossier ni tag.",
+        Text(stringResource(R.string.ui_envoi_vers_instapaper), style = MaterialTheme.typography.titleSmall)
+        InstaModeRow(instaMode == "direct", stringResource(R.string.login_instapaper_direct),
+            stringResource(R.string.login_instapaper_direct_help),
             { vm.setInstapaperMode("direct") })
-        InstaModeRow(instaMode == "choose", "Choisir le dossier et les tags à chaque envoi",
-            "Demande la destination avant chaque envoi.",
+        InstaModeRow(instaMode == "choose", stringResource(R.string.login_instapaper_choose),
+            stringResource(R.string.login_instapaper_choose_help),
             { vm.setInstapaperMode("choose") })
         }
 
@@ -487,84 +482,69 @@ fun LoginScreen(
     if (frInsecure) {
         AlertDialog(
             onDismissRequest = { frInsecure = false },
-            title = { Text("Connexion non chiffrée ?") },
+            title = { Text(stringResource(R.string.ui_connexion_non_chiffree)) },
             text = {
-                Text(
-                    "L'adresse du serveur commence par « http:// » : la connexion n'est pas " +
-                        "chiffrée. Votre mot de passe et votre jeton d'authentification " +
-                        "transiteront en clair sur le réseau, et pourront être interceptés.\n\n" +
-                        "Préférez une adresse en « https:// » si votre serveur le permet."
-                )
+                Text(stringResource(R.string.login_http_warning))
             },
             confirmButton = {
                 TextButton({
                     frInsecure = false
                     frConnect()
-                }) { Text("Se connecter quand même") }
+                }) { Text(stringResource(R.string.ui_se_connecter_quand_meme)) }
             },
-            dismissButton = { TextButton({ frInsecure = false }) { Text("Annuler") } }
+            dismissButton = { TextButton({ frInsecure = false }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     removingFeed?.let { f ->
         AlertDialog(
             onDismissRequest = { removingFeed = null },
-            title = { Text("Désabonner ce flux ?") },
+            title = { Text(stringResource(R.string.ui_desabonner_ce_flux_2)) },
             text = {
-                Text(
-                    "« ${prettyFeedTitle(f.title)} » et ses articles seront supprimés de l'appareil. " +
-                        "Les statistiques de lecture déjà comptées sont conservées."
-                )
+                Text(stringResource(R.string.login_removed_feed_body, prettyFeedTitle(f.title)))
             },
             confirmButton = {
                 TextButton({
                     val id = f.id
                     removingFeed = null
                     vm.deleteFeed(id)
-                }) { Text("Désabonner", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.unsubscribe_action), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ removingFeed = null }) { Text("Annuler") } }
+            dismissButton = { TextButton({ removingFeed = null }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     removing?.let { acc ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Déconnecter ${acc.label} ?") },
+            title = { Text(stringResource(R.string.login_remove_account_title, acc.label)) },
             text = {
-                Text(
-                    "Ce compte ne sera plus synchronisé : ses articles et leurs miniatures " +
-                        "seront supprimés de l'appareil. Le compte et ses dossiers sont retirés " +
-                        "de la liste ; vos flux RSS locaux ne sont pas touchés."
-                )
+                Text(stringResource(R.string.login_remove_account_body))
             },
             confirmButton = {
                 TextButton({
                     removing = null
                     vm.disconnectAccount(acc)
-                    toast(ctx, "Compte déconnecté")
-                }) { Text("Déconnecter", color = MaterialTheme.colorScheme.error) }
+                    toast(ctx, ctx.getString(R.string.ui_compte_deconnecte))
+                }) { Text(stringResource(R.string.ui_deconnecter), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ removing = null }) { Text("Annuler") } }
+            dismissButton = { TextButton({ removing = null }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     if (confirmInsta) {
         AlertDialog(
             onDismissRequest = { confirmInsta = false },
-            title = { Text("Déconnecter Instapaper ?") },
+            title = { Text(stringResource(R.string.ui_deconnecter_instapaper)) },
             text = {
-                Text(
-                    "L'identifiant, le mot de passe et la session web seront effacés ; " +
-                        "il faudra les ressaisir pour envoyer un article."
-                )
+                Text(stringResource(R.string.login_remove_instapaper_body))
             },
             confirmButton = {
                 TextButton({
                     confirmInsta = false
                     vm.disconnectInstapaper()
                     instaUser = ""; instaPass = ""
-                    toast(ctx, "Instapaper déconnecté")
-                }) { Text("Déconnecter", color = MaterialTheme.colorScheme.error) }
+                    toast(ctx, ctx.getString(R.string.ui_instapaper_deconnecte))
+                }) { Text(stringResource(R.string.ui_deconnecter), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ confirmInsta = false }) { Text("Annuler") } }
+            dismissButton = { TextButton({ confirmInsta = false }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     if (showInoreaderIds) {
@@ -617,10 +597,8 @@ fun LoginScreen(
                         inoAppKey = prevKey.ifBlank { BuildConfig.INOREADER_APP_KEY }
                         toast(
                             ctx,
-                            if (newToken != null) "Jeton refusé par Inoreader : l'ancien jeton et " +
-                                "les anciens identifiants d'application sont conservés"
-                            else "Identifiants d'application refusés (ou service injoignable) : " +
-                                "les anciens sont conservés"
+                            if (newToken != null) ctx.getString(R.string.login_token_refused)
+                            else ctx.getString(R.string.login_appids_refused)
                         )
                         return@launch
                     }
@@ -631,9 +609,9 @@ fun LoginScreen(
                     inoAppKey = appKey.ifBlank { BuildConfig.INOREADER_APP_KEY }
                     if (newToken != null) {
                         vm.loadAccount()
-                        toast(ctx, "Jeton de session mis à jour")
+                        toast(ctx, ctx.getString(R.string.ui_jeton_de_session_mis_a_jour))
                     } else {
-                        toast(ctx, "Identifiants Inoreader mis à jour")
+                        toast(ctx, ctx.getString(R.string.ui_identifiants_inoreader_mis_a_jour))
                     }
                 }
             }
@@ -663,7 +641,7 @@ private fun AccountRow(
                 style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
-                "$feeds flux",
+                pluralStringResource(R.plurals.login_account_feeds, feeds, feeds),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -671,13 +649,13 @@ private fun AccountRow(
             // les boutons de connexion plus haut servent à reconnecter.
             if (expired) {
                 Text(
-                    "Session expirée — reconnectez-vous",
+                    stringResource(R.string.session_expired_reconnect),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
             }
         }
-        IconButton(onRemove) { Icon(Icons.Filled.Delete, "déconnecter", Modifier.size(18.dp)) }
+        IconButton(onRemove) { Icon(Icons.Filled.Delete, stringResource(R.string.ui_deconnecter_2), Modifier.size(18.dp)) }
     }
 }
 
@@ -707,15 +685,15 @@ private fun InstaModeRow(selected: Boolean, title: String, help: String, onSelec
  */
 suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String {
     val service = OAuth.oauthService(uri.pathSegments, uri.getQueryParameter("provider"))
-        ?: return "Retour OAuth refusé : service inconnu"
+        ?: return vm.repo.appCtx.getString(R.string.login_oauth_unknown)
     val redirect = if (service == "feedly") BuildConfig.FEEDLY_REDIRECT_URI else BuildConfig.INOREADER_REDIRECT_URI
     val res = OAuth.parseRedirect(uri.toString(), "pressia://oauth")
-    if (res == null) return "Retour OAuth illisible"
+    if (res == null) return vm.repo.appCtx.getString(R.string.login_oauth_unreadable)
     // Le `state` émis au départ doit revenir à l'identique : sans ce contrôle, un lien
     // `pressia://oauth` forgé par une autre application pouvait connecter un compte tiers.
-    if (!OAuth.checkStateFor(service, res.state)) return "Retour OAuth refusé : état de sécurité absent ou différent"
-    res.error?.let { return "Connexion refusée : $it" }
-    val code = res.code?.takeIf { it.isNotBlank() } ?: return "Retour OAuth sans code d'autorisation"
+    if (!OAuth.checkStateFor(service, res.state)) return vm.repo.appCtx.getString(R.string.login_oauth_state)
+    res.error?.let { return vm.repo.appCtx.getString(R.string.login_oauth_denied, it) }
+    val code = res.code?.takeIf { it.isNotBlank() } ?: return vm.repo.appCtx.getString(R.string.login_oauth_no_code)
 
     val d = vm.repo.prefs.data.first()
     // Inoreader : les deux jetons (accès + renouvellement) sont récupérés — le second
@@ -730,7 +708,7 @@ suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String {
         val key = d[Prefs.INOREADER_APP_KEY]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
         OAuth.inoreaderTokens(code, id, key, redirect)?.also { refreshToken = it.refresh }?.access
     }
-    if (token.isNullOrBlank()) return "Échange code→jeton refusé : vérifiez l'identifiant et l'URL de redirection"
+    if (token.isNullOrBlank()) return vm.repo.appCtx.getString(R.string.login_oauth_exchange)
     vm.connectAccount(service, token, "", refreshToken)
-    return "Compte ${if (service == "feedly") "Feedly" else "Inoreader"} connecté"
+    return vm.repo.appCtx.getString(R.string.login_connected, if (service == "feedly") "Feedly" else "Inoreader")
 }

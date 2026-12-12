@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -98,40 +101,39 @@ fun SubscriptionsScreen(
                 title = {
                     ViewTitle(
                             drawerIconFor("home"),
-                            if (totalUnread > 0) "Accueil ($totalUnread)" else "Accueil"
+                            if (totalUnread > 0) stringResource(R.string.home_with_unread, totalUnread) else stringResource(R.string.nav_home)
                         )
                     },
-                    navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } },
+                    navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) } },
                     actions = {
                         IconButton({ vm.toggleHideEmptySubs() }) {
                             Icon(
                                 if (hiddenEmpty) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                if (hiddenEmpty) "afficher les flux sans article non lu"
-                                else "masquer les flux sans article non lu"
+                                stringResource(if (hiddenEmpty) R.string.home_visibility_show else R.string.home_visibility_hide)
                             )
                         }
                         // Actualiser, ajouter un flux et créer un dossier : dans le menu « ⋮ ».
                         Box {
                             IconButton({ menu = true }) {
-                                Icon(Icons.Filled.MoreVert, "plus d'actions")
+                                Icon(Icons.Filled.MoreVert, stringResource(R.string.ui_plus_d_actions))
                             }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Actualiser") },
+                                    text = { Text(stringResource(R.string.ui_actualiser)) },
                                     leadingIcon = { Icon(Icons.Filled.Refresh, null) },
                                     onClick = {
                                         menu = false
-                                        toast(ctx, "Actualisation des abonnements")
+                                        toast(ctx, ctx.getString(R.string.ui_actualisation_des_abonnements))
                                         vm.sync()
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Ajouter un flux") },
+                                    text = { Text(stringResource(R.string.ui_ajouter_un_flux)) },
                                     leadingIcon = { RssAddIcon(null) },
                                     onClick = { menu = false; adding = true }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Nouveau dossier") },
+                                    text = { Text(stringResource(R.string.ui_nouveau_dossier_2)) },
                                     leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
                                     onClick = { menu = false; creating = true }
                                 )
@@ -183,10 +185,10 @@ fun SubscriptionsScreen(
                     if (vm.subs.isEmpty() && vm.loaded && !vm.syncing) {
                         item {
                             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Aucun abonnement.")
+                                Text(stringResource(R.string.ui_aucun_abonnement))
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "Ajoutez un flux RSS ou connectez Feedly depuis Comptes.",
+                                    stringResource(R.string.home_empty),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -195,7 +197,7 @@ fun SubscriptionsScreen(
                     if (nothingUnread && vm.loaded && !vm.syncing) {
                         item {
                             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Aucun flux avec des articles non lus.")
+                                Text(stringResource(R.string.ui_aucun_flux_avec_des_articles_non_lus))
                             }
                         }
                     }
@@ -264,7 +266,7 @@ fun SubscriptionsScreen(
                     if (visibleUncategorized.isNotEmpty()) {
                         item(key = "cat-none") {
                             Text(
-                                "Flux sans dossier", style = MaterialTheme.typography.labelLarge,
+                                stringResource(R.string.stream_no_folder), style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                         }
@@ -304,7 +306,7 @@ fun SubscriptionsScreen(
         )
         if (onSwipeBack != null && swipe.drag > 0f) {
             SwipeBackHint(
-                swipe.progress, Icons.Filled.Home, "retour à Tous les articles",
+                swipe.progress, Icons.Filled.Home, stringResource(R.string.stream_swipe_root),
                 Modifier.align(Alignment.CenterStart)
             )
         }
@@ -317,7 +319,7 @@ fun SubscriptionsScreen(
         val owners = com.pressia.data.folderOwners(vm.accounts, vm.localFeeds)
             .map { it to com.pressia.data.feedAccountLabel(it, vm.accounts) }
         FolderNameDialog(
-            title = "Nouveau dossier",
+            title = stringResource(R.string.ui_nouveau_dossier_2),
             initial = "",
             choices = owners,
             onDismiss = { creating = false },
@@ -327,15 +329,13 @@ fun SubscriptionsScreen(
                     toast(
                         ctx,
                         when {
-                            created == null -> "Dossier non créé"
+                            created == null -> ctx.getString(R.string.folder_not_created)
                             com.pressia.data.isLocalProvider(provider) ||
                                 !com.pressia.data.isLocalProvider(created.providers.first()) ->
-                                "Dossier « ${created.label} » créé"
+                                ctx.getString(R.string.folder_created, created.label)
                             // Inoreader supprime une étiquette vide ; Feedly ne peut rien créer
                             // sans flux. Le dossier reste local jusqu'au premier flux rangé dedans.
-                            else -> "Dossier « ${created.label} » local : il rejoindra " +
-                                com.pressia.data.serviceLabel(com.pressia.data.providerBase(provider)) +
-                                " au premier flux qui y sera rangé"
+                            else -> ctx.getString(R.string.folder_created_local, created.label, com.pressia.data.serviceLabel(com.pressia.data.providerBase(provider)))
                         }
                     )
                 }
@@ -344,13 +344,13 @@ fun SubscriptionsScreen(
     }
     editing?.let { f ->
         FolderNameDialog(
-            title = "Renommer le dossier",
+            title = stringResource(R.string.dialog_rename_folder),
             initial = f.label,
             onDismiss = { editing = null },
             onConfirm = { name, _ ->
                 editing = null
                 vm.renameFolder(f, name) { ok ->
-                    toast(ctx, if (ok) "Dossier renommé" else "Renommage refusé par le compte")
+                    toast(ctx, ctx.getString(if (ok) R.string.rename_done else R.string.rename_refused))
                 }
             }
         )
@@ -358,30 +358,30 @@ fun SubscriptionsScreen(
     toDelete?.let { f ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Supprimer « ${f.label} » ?") },
+            title = { Text(stringResource(R.string.dialog_delete_folder, f.label)) },
             text = {
                 Text(
                     if (f.merged)
-                        "Ce dossier regroupe les dossiers de plusieurs comptes : il ne peut être supprimé que depuis chaque compte. Les flux restent abonnés."
+                        stringResource(R.string.folder_delete_shared)
                     else
-                        "Les flux qu'il contient ne sont pas supprimés : ils repassent dans « Flux sans dossier ». S'il appartient à un compte, il y est supprimé aussi."
+                        stringResource(R.string.folder_delete_local)
                 )
             },
             confirmButton = {
                 TextButton({
                     toDelete = null
-                    if (f.merged && f.providers.size > 1) toast(ctx, "Dossier partagé : supprimez-le depuis chaque compte")
+                    if (f.merged && f.providers.size > 1) toast(ctx, ctx.getString(R.string.ui_dossier_partage_supprimez_le_depuis_chaque_compt))
                     else vm.deleteFolder(f) { ok ->
-                        toast(ctx, if (ok) "Dossier supprimé" else "Suppression refusée par le compte")
+                        toast(ctx, ctx.getString(if (ok) R.string.delete_done else R.string.delete_refused))
                     }
-                }) { Text("Supprimer") }
+                }) { Text(stringResource(R.string.ui_supprimer)) }
             },
-            dismissButton = { TextButton({ toDelete = null }) { Text("Annuler") } }
+            dismissButton = { TextButton({ toDelete = null }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     if (adding) {
         AddFeedDialog(
-            title = "Ajouter un flux",
+            title = stringResource(R.string.ui_ajouter_un_flux),
             choices = feedOwners,
             onDiscover = vm::discoverFeeds,
             onDismiss = { adding = false },
@@ -393,7 +393,7 @@ fun SubscriptionsScreen(
     }
     addingTo?.let { f ->
         AddFeedDialog(
-            title = "Ajouter un flux dans « ${f.label} »",
+            title = stringResource(R.string.dialog_add_feed_in, f.label),
             choices = feedOwners,
             onDiscover = vm::discoverFeeds,
             onDismiss = { addingTo = null },
@@ -408,15 +408,16 @@ fun SubscriptionsScreen(
     removing?.let { s ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Désabonner ce flux ?") },
+            title = { Text(stringResource(R.string.ui_desabonner_ce_flux_2)) },
             text = {
                 val where = if (com.pressia.data.isLocalProvider(s.provider)) ""
-                else " Il sera aussi retiré du compte " +
-                    com.pressia.data.feedAccountLabel(s.provider, vm.accounts) +
-                    ", sinon la synchronisation suivante le ramènerait."
+                else ctx.getString(R.string.unsubscribe_account_suffix, com.pressia.data.feedAccountLabel(s.provider, vm.accounts))
                 Text(
-                    "« ${prettyFeedTitle(s.title)} » et ses articles seront supprimés de l'appareil.$where" +
-                        " Les statistiques de lecture déjà comptées sont conservées."
+                    ctx.getString(
+                        R.string.unsubscribe_feed_body,
+                        prettyFeedTitle(s.title),
+                        where
+                    )
                 )
             },
             confirmButton = {
@@ -424,27 +425,27 @@ fun SubscriptionsScreen(
                     val id = s.id
                     removing = null
                     vm.deleteFeed(id)
-                }) { Text("Désabonner", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.unsubscribe_action), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ removing = null }) { Text("Annuler") } }
+            dismissButton = { TextButton({ removing = null }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     moving?.let { s ->
         AlertDialog(
             onDismissRequest = { moving = null },
-            title = { Text("Déplacer « ${prettyFeedTitle(s.title)} »") },
+            title = { Text(stringResource(R.string.dialog_move_feed, prettyFeedTitle(s.title))) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     // Lignes compactes plutôt que des ListItem : à deux lignes (libellé + compte),
                     // les ListItem laissaient beaucoup de vide entre les dossiers.
                     MoveTargetRow(
-                        label = "Sans dossier",
+                        label = stringResource(R.string.stream_sans_dossier),
                         icon = false,
                         enabled = s.categoryId != null
                     ) {
                         moving = null
                         vm.moveFeed(s.id, null) { ok ->
-                            if (ok) toast(ctx, "Déplacé hors de tout dossier")
+                            if (ok) toast(ctx, ctx.getString(R.string.ui_deplace_hors_de_tout_dossier))
                         }
                     }
                     vm.folders.forEach { f ->
@@ -456,18 +457,18 @@ fun SubscriptionsScreen(
                             account = if (showAccount) f.providers
                                 .map { com.pressia.data.feedAccountLabel(it, vm.accounts) }
                                 .distinct().joinToString(" · ") else null,
-                            hint = if (current) "déjà ici" else null,
+                            hint = if (current) stringResource(R.string.move_here) else null,
                             enabled = !current
                         ) {
                             moving = null
                             vm.moveFeed(s.id, f) { ok ->
-                                if (ok) toast(ctx, "Déplacé dans « ${f.label} »")
+                                if (ok) toast(ctx, ctx.getString(R.string.moved_to, f.label))
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton({ moving = null }) { Text("Annuler") } }
+            confirmButton = { TextButton({ moving = null }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
 }
@@ -517,7 +518,7 @@ private fun FolderRow(
         IconButton(onToggle, Modifier.size(34.dp)) {
             Icon(
                 if (collapsed) Icons.Filled.ChevronRight else Icons.Filled.ExpandMore,
-                if (collapsed) "déplier" else "replier", Modifier.size(18.dp),
+                if (collapsed) stringResource(R.string.desc_expand_folder) else stringResource(R.string.desc_collapse_folder), Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -537,7 +538,7 @@ private fun FolderRow(
             }
         }
         Box {
-            IconButton({ open = true }, Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, "actions du dossier", Modifier.size(18.dp)) }
+            IconButton({ open = true }, Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, stringResource(R.string.ui_actions_du_dossier), Modifier.size(18.dp)) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (account != null) {
                     Text(
@@ -548,7 +549,7 @@ private fun FolderRow(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Recherche") },
+                    text = { Text(stringResource(R.string.ui_recherche)) },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     onClick = { open = false; onSearch() }
                 )
@@ -557,18 +558,18 @@ private fun FolderRow(
                 // `unread()` est relu **ici** : un popup ne se recompose pas sur les valeurs lues
                 // hors de lui (voir le KDoc de FolderRow).
                 DropdownMenuItem(
-                    text = { Text("Tout marquer comme lu") },
+                    text = { Text(stringResource(R.string.ui_tout_marquer_comme_lu)) },
                     enabled = unread() > 0,
                     leadingIcon = { Icon(Icons.Filled.DoneAll, null) },
                     onClick = { open = false; onMarkAllRead() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Renommer") },
+                    text = { Text(stringResource(R.string.ui_renommer)) },
                     leadingIcon = { Icon(Icons.Filled.Edit, null) },
                     onClick = { open = false; onRename() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Ajouter un flux") },
+                    text = { Text(stringResource(R.string.ui_ajouter_un_flux)) },
                     leadingIcon = { RssAddIcon() },
                     onClick = { open = false; onAddFeed() }
                 )
@@ -576,19 +577,19 @@ private fun FolderRow(
                 // en premier ne peut pas remonter, et l'indiquer évite de chercher pourquoi rien
                 // ne se passe.
                 DropdownMenuItem(
-                    text = { Text("Monter") },
+                    text = { Text(stringResource(R.string.ui_monter_2)) },
                     enabled = canMoveUp,
                     leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) },
                     onClick = { open = false; onMoveUp() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Descendre") },
+                    text = { Text(stringResource(R.string.ui_descendre_2)) },
                     enabled = canMoveDown,
                     leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) },
                     onClick = { open = false; onMoveDown() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Supprimer le dossier") },
+                    text = { Text(stringResource(R.string.ui_supprimer_le_dossier)) },
                     leadingIcon = { Icon(Icons.Filled.Delete, null) },
                     onClick = { open = false; onDelete() }
                 )
@@ -619,12 +620,12 @@ internal fun FolderNameDialog(
         text = {
             Column {
                 OutlinedTextField(
-                    name, { name = it }, label = { Text("Nom du dossier") },
+                    name, { name = it }, label = { Text(stringResource(R.string.ui_nom_du_dossier)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 if (choices.size > 1) {
                     Text(
-                        "Créer dans",
+                        stringResource(R.string.dialog_create_in),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 16.dp)
@@ -643,8 +644,8 @@ internal fun FolderNameDialog(
                 }
             }
         },
-        confirmButton = { TextButton({ onConfirm(name, owner) }, enabled = name.isNotBlank()) { Text("Enregistrer") } },
-        dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
+        confirmButton = { TextButton({ onConfirm(name, owner) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.ui_enregistrer)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) } }
     )
 }
 
@@ -702,6 +703,7 @@ internal fun AddFeedDialog(
     onDismiss: () -> Unit,
     onConfirm: (List<String>, String) -> Unit
 ) {
+    val ctx = LocalContext.current
     var url by remember { mutableStateOf("") }
     var owner by remember { mutableStateOf(choices.firstOrNull()?.first ?: com.pressia.data.LOCAL_PROVIDER) }
     // Flux proposés par la page : null tant que rien n'a été cherché.
@@ -724,7 +726,7 @@ internal fun AddFeedDialog(
             searching = false
             when {
                 feeds.isEmpty() -> message =
-                    "Aucun flux RSS/Atom trouvé à cette adresse. Essaie l'adresse directe du flux (/feed, /rss.xml…)."
+                    ctx.getString(R.string.feed_not_found_at_url)
                 feeds.size == 1 -> onConfirm(listOf(feeds[0].url), owner)
                 else -> {
                     found = feeds
@@ -741,7 +743,7 @@ internal fun AddFeedDialog(
                 val feeds = found
                 if (feeds == null) {
                     OutlinedTextField(
-                        url, { url = it }, label = { Text("URL du site, du flux RSS/Atom ou d'un compte X") },
+                        url, { url = it }, label = { Text(stringResource(R.string.ui_url_du_site_du_flux_rss_atom_ou_d_un_compte_x)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
@@ -757,7 +759,7 @@ internal fun AddFeedDialog(
                     }
                     if (choices.size > 1) {
                         Text(
-                            "Ajouter chez",
+                            stringResource(R.string.add_to_account),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 16.dp)
@@ -776,7 +778,7 @@ internal fun AddFeedDialog(
                     }
                 } else {
                     Text(
-                        "Flux trouvés sur cette page :",
+                        stringResource(R.string.feeds_found_on_page),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)
@@ -792,16 +794,16 @@ internal fun AddFeedDialog(
             if (feeds == null) {
                 TextButton({ submit() }, enabled = url.isNotBlank() && !searching) {
                     if (searching) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    else Text("Ajouter")
+                    else Text(stringResource(R.string.ui_ajouter))
                 }
             } else {
                 TextButton(
                     { onConfirm(feeds.map { it.url }.filter { it in picked }, owner) },
                     enabled = picked.isNotEmpty()
-                ) { Text("Ajouter (${picked.size})") }
+                ) { Text(stringResource(R.string.dialog_add_count, picked.size)) }
             }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) } }
     )
 }
 
@@ -838,15 +840,15 @@ internal fun FeedPickDialog(
     var picked by remember { mutableStateOf<Set<String>>(feeds.mapTo(HashSet()) { it.url }) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Flux trouvés") },
+        title = { Text(stringResource(R.string.ui_flux_trouves)) },
         text = { FeedPickList(feeds, picked) { u -> picked = if (u in picked) picked - u else picked + u } },
         confirmButton = {
             TextButton(
                 { onConfirm(feeds.map { it.url }.filter { it in picked }) },
                 enabled = picked.isNotEmpty()
-            ) { Text("Ajouter (${picked.size})") }
+            ) { Text(stringResource(R.string.dialog_add_count, picked.size)) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Annuler") } }
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) } }
     )
 }
 
@@ -898,7 +900,7 @@ private fun SubRow(
             }
         }
         Box {
-            IconButton({ menu = true }, Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, "actions du flux", Modifier.size(18.dp)) }
+            IconButton({ menu = true }, Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, stringResource(R.string.ui_actions_du_flux), Modifier.size(18.dp)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (account != null) {
                     Text(
@@ -909,12 +911,12 @@ private fun SubRow(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Recherche") },
+                    text = { Text(stringResource(R.string.ui_recherche)) },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     onClick = { menu = false; onSearch() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Informations du flux") },
+                    text = { Text(stringResource(R.string.ui_informations_du_flux)) },
                     leadingIcon = { Icon(Icons.Filled.Info, null) },
                     onClick = { menu = false; info = true }
                 )
@@ -922,30 +924,30 @@ private fun SubRow(
                 // `vm.unreads` est relu **ici** : un popup ne se recompose pas sur les valeurs lues
                 // hors de lui — l'entrée restait grisée alors que le flux avait des non-lus.
                 DropdownMenuItem(
-                    text = { Text("Tout marquer comme lu") },
+                    text = { Text(stringResource(R.string.ui_tout_marquer_comme_lu)) },
                     enabled = (vm.unreads[sub.id] ?: 0) > 0,
                     leadingIcon = { Icon(Icons.Filled.DoneAll, null) },
                     onClick = { menu = false; onMarkAllRead() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Déplacer vers un dossier") },
+                    text = { Text(stringResource(R.string.ui_deplacer_vers_un_dossier)) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null) },
                     onClick = { menu = false; onMove() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Monter") },
+                    text = { Text(stringResource(R.string.ui_monter_2)) },
                     enabled = canMoveUp,
                     leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) },
                     onClick = { menu = false; onMoveUp() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Descendre") },
+                    text = { Text(stringResource(R.string.ui_descendre_2)) },
                     enabled = canMoveDown,
                     leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) },
                     onClick = { menu = false; onMoveDown() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Se désabonner") },
+                    text = { Text(stringResource(R.string.ui_se_desabonner)) },
                     leadingIcon = { Icon(Icons.Filled.Delete, null) },
                     onClick = { menu = false; onDelete() }
                 )

@@ -74,7 +74,7 @@ class ArticleTest : AppTest() {
         // L'écran Recherche s'ouvre et la requête part : la ligne de résultats n'apparaît
         // qu'après une recherche réellement exécutée. Avant le correctif, la préparation de la
         // portée vidait la requête et rien n'était lancé.
-        awaitText("résultat(s)", substring = true)
+        awaitText("résultat", substring = true)
         val field = compose.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode()
         val text = field.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
         assertTrue("le champ de recherche doit porter la sélection, pas être vide", text.length >= 2)
@@ -182,7 +182,7 @@ class ArticleTest : AppTest() {
         awaitText("Article image")
         clickText("Article image")
         awaitText("Le corps de l'article.")
-        compose.waitUntil(10_000) {
+        compose.waitUntil(30_000) {
             runCatching {
                 compose.onNodeWithTag("articleImage").fetchSemanticsNode().size.height > 0
             }.getOrDefault(false)

@@ -65,6 +65,14 @@ concernée.
 Vous restez l'auteur de votre contribution : elle est publiée sous votre nom
 dans l'historique Git, et votre mention de copyright est conservée.
 
+## Traductions
+
+Toute chaîne visible ajoutée en français doit être fournie avec ses traductions
+anglaise, espagnole et allemande (`res/values-en`, `values-es`, `values-de`) dans
+le même commit. Une modification du texte français impose la mise à jour des trois
+traductions. Les tests refusent une clé manquante. Les README suivent la même
+règle (`README.md`, `README.en.md`, `README.es.md`, `README.de.md`).
+
 ## Ce qui ne sera pas accepté
 
 - Un code copié d'un projet sous licence incompatible (GPL, AGPL d'un autre

@@ -1,4 +1,6 @@
-# PressIA — lecteur RSS Android, successeur moderne de Press
+# PressIA - lecteur RSS Android, successeur moderne de Press
+
+**Français** · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md)
 
 Lecteur RSS/Atom 100 % Jetpack Compose, hors-ligne d'abord : Feedly, Inoreader,
 FreshRSS ou flux locaux, avec dossiers, lu/non-lu, favoris, article complet et
@@ -88,6 +90,15 @@ par défaut avec celles de l'extension officielle et remplaçables dans Comptes.
 
 **FreshRSS** : adresse du serveur (API Google Reader active), identifiant et mot
 de passe. Un serveur en HTTP simple se saisit avec `http://`.
+
+## Langue
+
+Réglages → Langue propose Système, Français, English, Español et Deutsch. Sur
+Android 13+, le choix est aussi disponible dans les réglages système de
+l'application ; sur les versions précédentes, il est stocké par l'application.
+Les chaînes de l'interface vivent dans `values/` (référence française),
+`values-en`, `values-es` et `values-de` ; une clé manquante est refusée par
+`TranslationsTest`.
 
 ## Build
 

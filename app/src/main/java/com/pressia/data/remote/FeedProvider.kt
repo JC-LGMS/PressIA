@@ -148,14 +148,25 @@ interface FeedProvider {
      * par [moveSubscription]). Défaut : non supporté — l'appelant le dit, plutôt que d'écrire
      * une ligne locale que la synchronisation suivante effacerait.
      */
-    suspend fun addSubscription(token: String?, url: String): String =
-        throw UnsupportedOperationException("ajout de flux non supporté ($id)")
+    suspend fun addSubscription(token: String?, url: String): String = throw UnsupportedOperationException(
+        com.pressia.AppLanguage.stringOr(
+            com.pressia.R.string.provider_add_unsupported,
+            "ajout de flux non supporté ($id)",
+            id
+        )
+    )
     /**
      * Retire un abonnement chez le service. Défaut : non supporté — la suppression locale seule
      * serait annulée à la synchronisation suivante, le flux reviendrait.
      */
     suspend fun removeSubscription(token: String?, feedId: String) {
-        throw UnsupportedOperationException("désabonnement non supporté ($id)")
+        throw UnsupportedOperationException(
+            com.pressia.AppLanguage.stringOr(
+                com.pressia.R.string.provider_remove_unsupported,
+                "désabonnement non supporté ($id)",
+                id
+            )
+        )
     }
     /**
      * Une session web capturée (cookie de session d'une WebView) est-elle acceptée ?

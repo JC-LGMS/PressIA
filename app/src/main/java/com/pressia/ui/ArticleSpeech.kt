@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
 
+import com.pressia.AppLanguage
+import com.pressia.appString
+
+import com.pressia.R
+
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -92,12 +97,12 @@ class ArticleSpeech(private val ctx: Context) {
     fun start(text: String) {
         val parts = speechChunks(text)
         if (parts.isEmpty()) {
-            toast(ctx, "Rien à lire dans cet article")
+            toast(ctx, ctx.appString(R.string.ui_rien_a_lire_dans_cet_article))
             return
         }
         val announce = announceNext
         if (active) stop()
-        chunks = if (announce) listOf("Article suivant.") + parts else parts
+        chunks = if (announce) listOf(ctx.appString(R.string.next_article_announce)) + parts else parts
         announceNext = false
         current = 0
         startedText = text
@@ -218,16 +223,22 @@ class ArticleSpeech(private val ctx: Context) {
     }
 
     /**
-     * Pose la voix choisie, quand le moteur la propose encore ; sinon la voix par défaut reprend
-     * (une voix désinstallée depuis les Réglages ne casse pas la lecture).
+     * Pose la voix choisie quand le moteur la propose encore. Une voix désinstallée depuis les
+     * Réglages n'est pas remplacée : la voix de la langue posée par `configure` reste en place,
+     * donc la lecture continue dans la langue de l'application.
      */
     private fun applyVoice() {
         val e = engine ?: return
+        val locale = AppLanguage.locale()
         if (voiceName.isNotBlank()) {
             e.voices?.firstOrNull { it.name == voiceName }?.let { e.voice = it }
-        } else {
-            e.defaultVoice?.let { e.voice = it }
+            return
         }
+        // « Automatique » relâche la voix posée à la main — le moteur la garde sinon, et le
+        // réglage ne prenait effet qu'au redémarrage. Sans imposer `defaultVoice`, qui ramènerait
+        // la voix du téléphone sur un texte de la langue de l'application.
+        val fallback = e.defaultVoice?.takeIf { it.locale.language == locale.language }
+        if (fallback != null) e.voice = fallback else e.setLanguage(locale)
     }
 
     private fun configure() {
@@ -238,10 +249,13 @@ class ArticleSpeech(private val ctx: Context) {
             fail();
             return
         }
-        var res = e.setLanguage(Locale.getDefault())
-        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            res = e.setLanguage(Locale.FRENCH)
-        }
+        // Langue de l'application (pas celle du téléphone) : les textes sont ceux de
+        // l'interface choisie ; une voix choisie à la main reste prioritaire (`applyVoice`).
+        // Même source que les formateurs de date : elle suit la langue réellement affichée.
+        // Échec net quand le moteur n'a pas cette langue : lire un texte portugais avec une voix
+        // française ne rend rien d'utile, et le repli français d'avant l'application multilingue
+        // n'avait de sens que tant que l'interface était française.
+        var res = e.setLanguage(AppLanguage.locale())
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
             fail();
             return
@@ -267,7 +281,7 @@ class ArticleSpeech(private val ctx: Context) {
         pending = false
         active = false
         stopEngine()
-        toast(ctx, "Synthèse vocale indisponible")
+        toast(ctx, ctx.appString(R.string.ui_synthese_vocale_indisponible))
     }
 
     private fun speakCurrent() {
@@ -303,20 +317,14 @@ class ArticleSpeech(private val ctx: Context) {
 }
 
 /** Étiquette d'une vitesse (« 1× », « 1,25× »…). */
-fun speedLabel(speed: Float): String {
-    val s = String.format(Locale.FRENCH, "%.2f", speed).trimEnd('0').trimEnd(',')
+fun speedLabel(speed: Float, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String {
+    val s = String.format(locale, "%.2f", speed).trimEnd('0').trimEnd('.', ',')
     return "$s×"
 }
 
 /** Étiquette du bouton de hauteur (« 1,0 », « 0,9 »…). */
-fun pitchLabel(pitch: Float): String = when (pitch) {
-    0.8f -> "0,8"
-    0.9f -> "0,9"
-    1f -> "1,0"
-    1.1f -> "1,1"
-    1.2f -> "1,2"
-    else -> "1,0"
-}
+fun pitchLabel(pitch: Float, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String =
+    String.format(locale, "%.1f", pitch)
 
 /**
  * Texte à lire : titre, puis les blocs de texte et le contenu des tableaux (les images et les

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
@@ -113,7 +116,8 @@ private fun sessionCookieHeader(): String? {
 @Composable
 fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Chargement de la page Inoreader…") }
+    val loadingText = stringResource(R.string.ino_loading)
+    var status by remember { mutableStateOf(loadingText) }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -139,7 +143,7 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
         val candidates = cookieHeaders.filter { it.isNotBlank() }
         if (candidates.isEmpty()) return false
         busy = true
-        status = "Vérification de la session Inoreader…"
+        status = vm.repo.appCtx.getString(R.string.ino_checking)
         // Les identifiants d'application (`AppId` / `AppKey`) sont exigés par l'API sur
         // chaque appel : on les publie avant de vérifier, sinon la session serait
         // refusée à tort (403).
@@ -147,22 +151,19 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
         val session = if (hasAppAuth) vm.repo.verifyInoreaderWebSession(candidates) else null
         if (session == null) {
             busy = false
-            status = if (!hasAppAuth) {
-                "Session Inoreader refusée : identifiants d'application Inoreader manquants " +
-                    "(INOREADER_APP_ID / INOREADER_APP_KEY dans local.properties)."
-            } else {
-                "Session Inoreader non valide. Terminez la connexion sur la page puis « Réessayer »."
-            }
+            status = vm.repo.appCtx.getString(
+                if (!hasAppAuth) R.string.ino_appids_missing else R.string.ino_invalid_session
+            )
             return false
         }
         // Le compte est ajouté au registre multi-comptes et rendu actif : écrire seulement
         // TOKEN/PROVIDER le ferait disparaître de la liste des comptes.
         vm.connectAccount("inoreader", session.token, session.label)
-        status = "Connexion réussie — récupération de vos flux…"
+        status = vm.repo.appCtx.getString(R.string.ino_connected)
         vm.loadAccount()
         busy = false
         done = true
-        onDone("Connecté à Inoreader ✓")
+        onDone(vm.repo.appCtx.getString(R.string.ino_connected_done))
         return true
     }
 
@@ -195,9 +196,7 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
                     if (System.currentTimeMillis() - landedAt > 20000) {
                         stuckNotified = true
                         showTokenField = true
-                        status = "PressIA ne voit aucun cookie de session Inoreader (connexion non " +
-                            "terminée, protection anti-robot ou cookies bloqués). Touchez " +
-                            "« Je suis connecté », ou collez un cookie ci-dessous."
+status = vm.repo.appCtx.getString(R.string.ino_no_cookie)
                     }
                 } else if (waiting) {
                     landedAt = 0L
@@ -221,10 +220,10 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
     Scaffold(
         topBar = {
                 TopAppBar(
-                    title = { Text("Connexion Inoreader", fontSize = 19.sp) },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "retour") } },
+                    title = { Text(stringResource(R.string.ui_connexion_inoreader), fontSize = 19.sp) },
+                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_retour)) } },
                     actions = {
-                        IconButton({ webView?.loadUrl(INOREADER_LOGIN_URL) }) { Icon(Icons.Filled.Refresh, "recharger") }
+                        IconButton({ webView?.loadUrl(INOREADER_LOGIN_URL) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.ui_recharger)) }
                     },
                     expandedHeight = 54.dp
                 )
@@ -237,7 +236,7 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
                 url = INOREADER_LOGIN_URL,
                 onView = { webView = it },
                 onLoaded = {
-                    if (status == "Chargement de la page Inoreader…") status = "Connectez-vous sur la page Inoreader ci-dessous."
+                    if (status == vm.repo.appCtx.getString(R.string.ino_loading)) status = vm.repo.appCtx.getString(R.string.ino_page_help)
                 }
             )
             Column(
@@ -246,23 +245,20 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
             ) {
                 Text(status, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Renseignez vos identifiants Inoreader habituels sur la page ci-dessus. " +
-                        "Dès que vous êtes connecté, PressIA récupère votre session, synchronise " +
-                        "vos flux et revient automatiquement. Aucun mot de passe n'est conservé " +
-                        "par l'application.",
+                    stringResource(R.string.ino_help),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (showTokenField) {
                     OutlinedTextField(
                         manualToken, { manualToken = it },
-                        label = { Text("Cookie de session Inoreader") },
-                        placeholder = { Text("al=…; ssid=…") },
+                        label = { Text(stringResource(R.string.ui_cookie_de_session_inoreader)) },
+                        placeholder = { Text(stringResource(R.string.ui_al_ssid)) },
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                     )
                     Button({ scope.launch { tryConnect(listOf(manualToken.trim())) } }, enabled = manualToken.isNotBlank()) {
-                        Text("Utiliser ce cookie")
+                        Text(stringResource(R.string.ui_utiliser_ce_cookie))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -270,16 +266,16 @@ fun InoreaderSignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> U
                         { scope.launch { tryConnect(inoreaderCookieCandidates(sessionCookieHeader())) } },
                         enabled = !busy
                     ) {
-                        Text("Réessayer")
+                        Text(stringResource(R.string.ui_reessayer))
                     }
                     Button(
                         { scope.launch { tryConnect(inoreaderCookieCandidates(sessionCookieHeader())) } },
                         enabled = !busy
                     ) {
-                        Text("Je suis connecté sur Inoreader")
+                        Text(stringResource(R.string.ui_je_suis_connecte_sur_inoreader))
                     }
                     TextButton({ showTokenField = !showTokenField }) {
-                        Text(if (showTokenField) "Masquer la saisie manuelle" else "Connexion bloquée ? Coller un cookie")
+                        Text(stringResource(if (showTokenField) R.string.signin_manual_hide else R.string.ino_stuck))
                     }
                 }
             }

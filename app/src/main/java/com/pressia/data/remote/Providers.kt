@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data.remote
 
+import android.content.Context
+
 import com.pressia.data.isAuthFailure
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.CategoryEntity
@@ -164,7 +166,7 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
         // n'envoyer que la cible effaçait les autres collections du même flux. On relit
         // l'abonnement courant (action rare, un GET) pour les conserver.
         val current = api.subscriptions(auth(token)).firstOrNull { it.id == feedId }?.categories
-            ?: throw IllegalStateException("feedly : abonnement introuvable")
+            ?: throw IllegalStateException(com.pressia.AppLanguage.stringOr(com.pressia.R.string.feedly_subscription_not_found, "feedly : abonnement introuvable"))
         val keepIds = movedFeedlyCategoryIds(current.map { it.id }, fromCategoryId, to?.id)
         val cats = keepIds.map { id ->
             current.firstOrNull { it.id == id } ?: FeedlyCategory(id, to?.label ?: id)
@@ -484,7 +486,9 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
         val link = alternate.firstOrNull()?.href ?: origin?.htmlUrl.orEmpty()
         val html = content?.content ?: summary?.content
         val img = visual?.url ?: ENTRY_IMG_SRC.find(html.orEmpty())?.groupValues?.getOrNull(1)
-        val t = cleanTitle(title).ifBlank { "(sans titre)" }
+        // Titre vide quand l'entrée n'en a pas : « sans titre » est une chaîne d'interface,
+        // résolue à l'affichage — écrite en base, elle resterait dans la langue de la synchro.
+        val t = cleanTitle(title)
         return ArticleEntity(id = id, feedId = origin?.streamId.orEmpty(), title = t,
             author = author, url = link, summary = summary?.content, content = html, imageUrl = img,
             published = published, unread = unread, starred = false,
@@ -655,7 +659,7 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
         call(token) { h ->
             val t = csrf(token, h)
             val added = apiFor(token).quickAdd(h, stream, t)
-            if (added.numResults <= 0) throw IllegalStateException(added.error ?: "flux introuvable")
+            if (added.numResults <= 0) throw IllegalStateException(added.error ?: com.pressia.AppLanguage.stringOr(com.pressia.R.string.feed_not_found, "flux introuvable"))
             // Le serveur rend le flux **résolu** (redirection, barre finale, http→https) : c'est
             // lui qui fait foi, sinon la ligne locale désigne un flux que le compte ne connaît
             // pas - zéro article reçu, dossier refusé, puis ligne supprimée à la passe suivante.
@@ -908,7 +912,7 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
         val link = (canonical + alternate).firstOrNull()?.href.orEmpty()
         val html = content?.content ?: summary?.content
         val img = ENTRY_IMG_SRC.find(html.orEmpty())?.groupValues?.getOrNull(1)
-        val tt = cleanTitle(title).ifBlank { "(sans titre)" }
+        val tt = cleanTitle(title)
         return ArticleEntity(id = id, feedId = origin?.streamId.orEmpty(), title = tt,
             author = author, url = link, summary = summary?.content, content = html, imageUrl = img,
             // Inoreader (API Reader) date en secondes, Feedly en millisecondes : même
@@ -972,7 +976,7 @@ class FreshRssProvider : InoreaderProvider() {
  * mutables : le fournisseur est un singleton, et deux passes qui se chevauchent (passe de
  * fond + ajout d'un flux local) écrasaient le compteur de bandeau de la première.
  */
-class LocalProvider : FeedProvider {
+class LocalProvider(private val ctx: Context? = null) : FeedProvider {
     override val id = "local"
     override suspend fun categories(token: String?) = emptyList<CategoryEntity>()
     override suspend fun subscriptions(token: String?) = emptyList<SubscriptionEntity>()
@@ -1017,7 +1021,7 @@ class LocalProvider : FeedProvider {
         targets.forEach { f ->
             launch {
                 permits.withPermit {
-                    val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max, local.retryX404)
+                    val res = LocalRssFetcher.fetch(f.url.ifBlank { f.id }, f.id, max, local.retryX404, ctx)
                     // Un flux qui échoue ne doit pas disparaître dans le silence : c'est
                     // ainsi qu'une URL enregistrée avec un caractère parasite restait invisible.
                     // L'adresse ne part pas dans le journal (jeton possible) : le journal des

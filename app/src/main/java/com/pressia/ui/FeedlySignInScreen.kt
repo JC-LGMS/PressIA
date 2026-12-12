@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
@@ -146,7 +149,8 @@ private fun forgetFeedlySession() {
 @Composable
 fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Chargement de la page Feedly…") }
+    val loadingText = stringResource(R.string.feedly_loading)
+    var status by remember { mutableStateOf(loadingText) }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -183,11 +187,11 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
     suspend fun tryConnect(token: String): Boolean {
         if (busy || done || token.isBlank()) return false
         busy = true
-        status = "Vérification de la session Feedly…"
+        status = vm.repo.appCtx.getString(R.string.feedly_checking)
         val label = vm.repo.verifyFeedlySession(token)
         if (label == null) {
             busy = false
-            status = "Session Feedly non valide. Terminez la connexion sur la page puis « Réessayer »."
+            status = vm.repo.appCtx.getString(R.string.feedly_invalid_session)
             return false
         }
         // Le compte est ajouté au registre multi-comptes et rendu actif : écrire seulement
@@ -195,11 +199,11 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
         // La première synchro puis l'historique partent dans connectAccount ; on revient
         // à l'accueil aussitôt, sans attendre (le scope du modèle survit à la navigation).
         vm.connectAccount("feedly", token, label)
-        status = "Connexion réussie — récupération de vos flux…"
+        status = vm.repo.appCtx.getString(R.string.feedly_connected)
         vm.loadAccount()
         busy = false
         done = true
-        onDone("Connecté à Feedly ✓")
+        onDone(vm.repo.appCtx.getString(R.string.feedly_connected_done))
         return true
     }
 
@@ -210,10 +214,10 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
      */
     suspend fun connectWithCode(code: String): Boolean {
         if (busy || done || code.isBlank()) return false
-        status = "Échange du code Feedly contre un jeton…"
+        status = vm.repo.appCtx.getString(R.string.feedly_exchanging)
         val token = com.pressia.data.remote.OAuth.feedlyTokenPkce(code, verifier, FEEDLY_REDIRECT_LOGIN)
         if (token.isNullOrBlank()) {
-            status = "Feedly a refusé l'échange du code. Reconnectez-vous sur la page pour un code frais, puis cela devrait passer."
+            status = vm.repo.appCtx.getString(R.string.feedly_exchange_refused)
             return false
         }
         return tryConnect(token)
@@ -247,9 +251,7 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
                     if (System.currentTimeMillis() - landedAt > 20000) {
                         stuckNotified = true
                         showTokenField = true
-                        status = "Feedly vous a renvoyé ici connecté, mais PressIA ne voit aucune " +
-                            "session (protection anti-robot ou cookies bloqués). Touchez « Réessayer », " +
-                            "ou collez un jeton ci-dessous."
+status = vm.repo.appCtx.getString(R.string.feedly_no_session)
                     }
                 } else if (!lastUrl.contains("feedly.com/i/")) {
                     landedAt = 0L
@@ -269,10 +271,10 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
     Scaffold(
         topBar = {
                 TopAppBar(
-                    title = { Text("Connexion Feedly", fontSize = 19.sp) },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "retour") } },
+                    title = { Text(stringResource(R.string.ui_connexion_feedly), fontSize = 19.sp) },
+                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_retour)) } },
                     actions = {
-                        IconButton({ webView?.loadUrl(authUrl) }) { Icon(Icons.Filled.Refresh, "recharger") }
+                        IconButton({ webView?.loadUrl(authUrl) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.ui_recharger)) }
                     },
                     expandedHeight = 54.dp
                 )
@@ -287,10 +289,10 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
                 onUrl = { lastUrl = it },
                 onCode = { code -> scope.launch { connectWithCode(code) } },
                 onAuthError = { err ->
-                    status = "Connexion Feedly refusée : $err. Reconnectez-vous sur la page."
+                    status = vm.repo.appCtx.getString(R.string.feedly_auth_refused, err)
                 },
                 onLoaded = {
-                    if (status == "Chargement de la page Feedly…") status = "Connectez-vous sur la page Feedly ci-dessous."
+                    if (status == vm.repo.appCtx.getString(R.string.feedly_loading)) status = vm.repo.appCtx.getString(R.string.feedly_page_help)
                 }
             )
             Column(
@@ -299,29 +301,27 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
             ) {
                 Text(status, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Renseignez vos identifiants habituels Feedly, ou utilisez le bouton Google / Apple " +
-                        "proposé par la page. Une fois connecté, PressIA récupère la session, " +
-                        "synchronise vos flux et revient automatiquement.",
+                    stringResource(R.string.feedly_help),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (showTokenField) {
                     OutlinedTextField(
                         manualToken, { manualToken = it },
-                        label = { Text("Jeton de session Feedly") },
+                        label = { Text(stringResource(R.string.ui_jeton_de_session_feedly)) },
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                     )
                     Button({ scope.launch { tryConnect(manualToken.trim()) } }, enabled = manualToken.isNotBlank()) {
-                        Text("Utiliser ce jeton")
+                        Text(stringResource(R.string.ui_utiliser_ce_jeton))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ scope.launch { tryConnect(findSession().orEmpty()) } }, enabled = !busy) {
-                        Text("Réessayer")
+                        Text(stringResource(R.string.ui_reessayer))
                     }
                     TextButton({ showTokenField = !showTokenField }) {
-                        Text(if (showTokenField) "Masquer la saisie manuelle" else "Connexion bloquée ? Saisir un jeton")
+                        Text(stringResource(if (showTokenField) R.string.signin_manual_hide else R.string.feedly_stuck))
                     }
                 }
             }

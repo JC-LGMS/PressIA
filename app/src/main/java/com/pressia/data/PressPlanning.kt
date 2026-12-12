@@ -161,10 +161,15 @@ fun withinHistory(
  * le total et le détail, sinon « 17,3 Mo » et « 17.3 Mo » coexisteraient selon l'écran.
  */
 fun formatCacheBytes(b: Long): String {
-    if (b < 1024) return "$b o"
+    val locale = com.pressia.AppLanguage.locale()
+    if (b < 1024) return com.pressia.AppLanguage.stringOr(com.pressia.R.string.size_bytes, "$b o", b)
     val kb = b / 1024.0
-    if (kb < 1024) return String.format(java.util.Locale.FRANCE, "%.1f Ko", kb)
-    return String.format(java.util.Locale.FRANCE, "%.1f Mo", kb / 1024.0)
+    if (kb < 1024) {
+        val v = String.format(locale, "%.1f", kb)
+        return com.pressia.AppLanguage.stringOr(com.pressia.R.string.size_kb, "$v Ko", v)
+    }
+    val v = String.format(locale, "%.1f", kb / 1024.0)
+    return com.pressia.AppLanguage.stringOr(com.pressia.R.string.size_mb, "$v Mo", v)
 }
 
 /**

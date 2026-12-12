@@ -3,6 +3,9 @@
 @file:OptIn(coil.annotation.ExperimentalCoilApi::class)
 
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -83,7 +86,7 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
             OutlinedTextField(
                 vm.searchQuery, { vm.searchQuery = it },
                 Modifier.fillMaxWidth().focusRequester(focus),
-                label = { Text("Rechercher…") },
+                label = { Text(stringResource(R.string.search_hint)) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 // Croix rouge : efface la requête et rend le clavier, pour repartir d'une recherche
                 // neuve sans se battre avec le champ.
@@ -93,7 +96,7 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                             vm.clearSearch()
                             focus.requestFocus()
                             keyboard?.show()
-                        }) { Icon(Icons.Filled.Clear, "effacer la recherche", tint = MaterialTheme.colorScheme.error) }
+                        }) { Icon(Icons.Filled.Clear, stringResource(R.string.ui_effacer_la_recherche), tint = MaterialTheme.colorScheme.error) }
                     }
                 },
                 singleLine = true,
@@ -116,16 +119,16 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Portée : ${vm.searchScope.label}", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.search_scope, vm.searchScope.labelInApp()), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Touchez pour élargir la recherche",
+                        stringResource(R.string.search_widen),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
                     if (showScope) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    "élargir la portée", tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    stringResource(R.string.search_widen_action), tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -163,19 +166,19 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Modification de la règle « ${editing.name} »",
+                        stringResource(R.string.search_modified_rule, editing.name),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { vm.cancelRuleEdit() }) { Text("Annuler") }
+                    TextButton(onClick = { vm.cancelRuleEdit() }) { Text(stringResource(R.string.ui_annuler)) }
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     { keyboard?.hide(); vm.runSearch() },
                     enabled = vm.searchQuery.trim().length >= 2 && !vm.searchLoading
-                ) { Text("Chercher") }
+                ) { Text(stringResource(R.string.ui_chercher)) }
                 if (vm.searchLoading) {
                     Spacer(Modifier.width(10.dp))
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -192,9 +195,9 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                     Switch(checked = vm.searchWithBody, onCheckedChange = { vm.setSearchBody(it) })
                     Spacer(Modifier.width(6.dp))
                     Column {
-                        Text("Inclure le texte", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.ui_inclure_le_texte), style = MaterialTheme.typography.labelLarge)
                         Text(
-                            if (vm.searchWithBody) "titre + texte" else "titre seul",
+                            if (vm.searchWithBody) stringResource(R.string.search_title_body) else stringResource(R.string.search_title_only),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -207,7 +210,7 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                 ) {
                     Icon(Icons.Filled.Rule, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (vm.editingRule != null) "Enregistrer" else "Règle")
+                    Text(stringResource(if (vm.editingRule != null) R.string.ui_enregistrer else R.string.search_rule_button))
                 }
             }
             if (vm.searchRan) {
@@ -224,8 +227,13 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                     // Nombre **total** de résultats (COUNT sur le même prédicat), alors que la liste
                     // continue de se charger par pages de 200 au défilement : le compteur ne bouge
                     // donc plus quand une page arrive.
+                    val resultCount = maxOf(vm.searchTotal, vm.searchResults.size)
                     Text(
-                        "${maxOf(vm.searchTotal, vm.searchResults.size)} résultat(s) · ${vm.searchScope.label}",
+                        when (resultCount) {
+                            0 -> stringResource(R.string.search_results_zero, vm.searchScope.labelInApp())
+                            1 -> stringResource(R.string.search_results_one, resultCount, vm.searchScope.labelInApp())
+                            else -> stringResource(R.string.search_results_many, resultCount, vm.searchScope.labelInApp())
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
@@ -233,25 +241,25 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                     // Œil : ne montrer que les non-lus (les lus restent accessibles d'un appui).
                     IconButton({
                         vm.showOnlyUnread(!vm.searchUnreadOnly)
-                        toast(ctx, if (vm.searchUnreadOnly) "Seulement les non-lus" else "Tous les résultats")
+                        toast(ctx, ctx.getString(if (vm.searchUnreadOnly) R.string.search_unread_only_toast else R.string.search_all_results_toast))
                     }) {
                         Icon(
                             if (vm.searchUnreadOnly) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            if (vm.searchUnreadOnly) "afficher aussi les résultats lus"
-                            else "ne montrer que les résultats non lus"
+                            if (vm.searchUnreadOnly) stringResource(R.string.search_show_read_results)
+                            else stringResource(R.string.search_only_unread_results)
                         )
                     }
                     when {
                         offer != null -> IconButton({ vm.undoMarkRead() }) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Undo,
-                                "annuler le marquage (${offer.label})"
+                                stringResource(R.string.search_undo_label, offer.label)
                             )
                         }
                         vm.searchResults.any { it.unread } -> IconButton(
                             { vm.markAllSearchRead() }, enabled = !vm.syncing
                         ) {
-                            Icon(Icons.Filled.DoneAll, "marquer tous les résultats lus")
+                            Icon(Icons.Filled.DoneAll, stringResource(R.string.ui_marquer_tous_les_resultats_lus))
                         }
                     }
                 }
@@ -282,7 +290,7 @@ fun SearchScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onSearch: (Articl
                 onSave = { rule ->
                     vm.saveRule(rule)
                     showRule = false
-                    toast(ctx, "Règle « ${rule.name} » enregistrée")
+                    toast(ctx, ctx.getString(R.string.search_rule_saved, rule.name))
                 }
             )
         }
@@ -307,6 +315,9 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val feeds = remember(vm.subs) { vm.subs.associateBy { it.id } }
+    // Titre vide = entrée sans titre (la base ne porte plus de libellé) : le libellé d'affichage
+    // est résolu ici.
+    val untitledText = stringResource(R.string.untitled)
     val totalDup = vm.dups.sumOf { it.size - 1 }
     // Balayage de l'article : la liste des doublons affichés, dans l'ordre de l'écran (une
     // retombée est souvent hors du périmètre du flux principal — sans voisins, le geste revenait
@@ -330,7 +341,7 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
                         scope.launch {
                             try {
                                 vm.loadDupsNow()
-                                toast(ctx, "Recherche de doublons terminée")
+                                toast(ctx, ctx.getString(R.string.ui_recherche_de_doublons_terminee))
                             } finally {
                                 scanning = false
                             }
@@ -347,17 +358,17 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
                     }
                     Text(
                         when {
-                            scanning -> "Recherche…"
-                            vm.dupScanned -> "Re-scanner"
-                            else -> "Rechercher les doublons"
+                            scanning -> stringResource(R.string.search_scanning)
+                            vm.dupScanned -> stringResource(R.string.search_rescan)
+                            else -> stringResource(R.string.dedup_search)
                         }
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    if (!vm.dupScanned) "analyse à lancer"
-                    else if (totalDup > 0) "$totalDup doublon${if (totalDup > 1) "s" else ""}"
-                    else "aucun doublon",
+                    if (!vm.dupScanned) stringResource(R.string.search_scan_pending)
+                    else if (totalDup > 0) stringResource(if (totalDup > 1) R.string.dedup_count_many else R.string.dedup_count_one, totalDup)
+                    else stringResource(R.string.search_no_duplicates),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -370,12 +381,12 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
                     {
                         scope.launch {
                             vm.markAllDupsRead()
-                            toast(ctx, "$totalDup doublon(s) marqué(s) lus")
+                            toast(ctx, ctx.getString(R.string.dedup_marked_read, totalDup))
                         }
                     },
                     enabled = !vm.syncing,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Tout marquer lu sauf le + récent") }
+                ) { Text(stringResource(R.string.ui_tout_marquer_lu_sauf_le_recent)) }
                 Spacer(Modifier.height(4.dp))
             }
         }
@@ -386,7 +397,7 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
         vm.undoOffer?.takeIf { it.origin == "dedup" }?.let { o ->
             item(key = "undo") {
                 TextButton({ vm.undoMarkRead() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Annuler - ${o.label}")
+                    Text(stringResource(R.string.search_undo, o.label))
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -398,7 +409,7 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
             Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(Modifier.padding(12.dp)) {
                     Text(
-                        "${group.size} articles pour le même sujet",
+                        stringResource(R.string.search_group_count, group.size),
                         style = MaterialTheme.typography.titleSmall
                     )
                     group.forEach { a ->
@@ -413,13 +424,14 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
                                 }
                             ) {
                                 Text(
-                                    com.pressia.data.remote.cleanTitle(a.title).take(60), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    com.pressia.data.remote.cleanTitle(a.title).ifBlank { untitledText }.take(60),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (newest) FontWeight.Bold else FontWeight.Normal
                                 )
                                 Text(
                                     "${prettyFeedTitle(feeds[a.feedId]?.title ?: a.feedTitle.takeIf { it.isNotBlank() } ?: feeds[a.feedId]?.id)} · " +
-                                        "${fmtDay(a.published)} · ${fmtTime(a.published)}" +
-                                        if (newest) " · le plus récent" else "",
+                                        "${fmtDay(a.published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])} · ${fmtTime(a.published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])}" +
+                                        if (newest) " · " + stringResource(R.string.search_latest) else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -430,7 +442,7 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
                                     scope.launch { vm.setRead(a.id, false) }
                                 }) {
                                     Icon(
-                                        Icons.Filled.RadioButtonUnchecked, "marquer lu",
+                                        Icons.Filled.RadioButtonUnchecked, stringResource(R.string.desc_mark_read),
                                         tint = MaterialTheme.colorScheme.outline,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -443,7 +455,7 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
         }
         if (vm.dupScanned && vm.dups.isEmpty()) {
             item {
-                Text("Aucun doublon détecté.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ui_aucun_doublon_detecte), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -476,10 +488,9 @@ fun SyncDetailDialog(
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Card {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Détail de la synchronisation", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_detail_de_la_synchronisation), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Les comptes en échec et les images non récupérées ; tout le reste est à " +
-                        "jour. Ces cas seront retentés à la prochaine synchronisation.",
+                    stringResource(R.string.sync_detail_intro),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -487,7 +498,7 @@ fun SyncDetailDialog(
                     LazyColumn(Modifier.fillMaxWidth(), state = listState) {
                         if (accounts.isNotEmpty()) {
                             item(key = "titre-comptes") {
-                                SectionTitle("Comptes en échec (${accounts.size})")
+                                SectionTitle(stringResource(R.string.sync_detail_accounts, accounts.size))
                             }
                             items(accounts) { (label, message) ->
                                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -504,7 +515,7 @@ fun SyncDetailDialog(
                         }
                         if (images.isNotEmpty()) {
                             item(key = "titre-images") {
-                                SectionTitle("Images non récupérées (${images.size})")
+                                SectionTitle(stringResource(R.string.sync_detail_images, images.size))
                             }
                             items(images, key = { it.url }) { img ->
                                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -551,15 +562,15 @@ fun SyncDetailDialog(
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (copied) "Adresse copiée" else "",
+                        if (copied) stringResource(R.string.ui_adresse_copiee) else "",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onDismiss) { Text("Fermer") }
+                    TextButton(onDismiss) { Text(stringResource(R.string.ui_fermer)) }
                 }
             }
         }
     }
 }
-
+

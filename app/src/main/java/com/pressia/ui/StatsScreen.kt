@@ -3,6 +3,9 @@
 @file:OptIn(coil.annotation.ExperimentalCoilApi::class)
 
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,11 +89,11 @@ fun StatsScreen(vm: PressVM) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatsPeriod.entries.forEach { p ->
-                FilterChip(period == p && year == 0, { period = p; year = 0 }, { Text(p.label) })
+                FilterChip(period == p && year == 0, { period = p; year = 0 }, { Text(stringResource(p.labelRes)) })
             }
         }
         if (years.size > 1) {
-            Text("Par année", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.ui_par_annee), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 years.take(6).forEach { y ->
                     FilterChip(year == y, { year = if (year == y) 0 else y }, { Text("$y") })
@@ -99,35 +102,34 @@ fun StatsScreen(vm: PressVM) {
         }
         if (s == null) { CircularProgressIndicator(); return@Column }
         val rangeLabel = when {
-            year > 0 -> "année $year"
-            period == StatsPeriod.ALL -> "depuis le début"
-            else -> period.label.lowercase()
+            year > 0 -> stringResource(R.string.stats_year, year)
+            period == StatsPeriod.ALL -> stringResource(R.string.stats_range_all)
+            else -> stringResource(period.labelRes)
         }
         ElevatedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(fmtDuration(s.totalSeconds), style = MaterialTheme.typography.displaySmall)
-                Text("temps de lecture cumulé ($rangeLabel)")
+                Text(stringResource(R.string.stats_total_time, rangeLabel))
                 Text(
-                    "Moyenne : ${fmtDuration(s.avgSeconds)} par article ouvert",
+                    stringResource(R.string.stats_average, fmtDuration(s.avgSeconds)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 // Compté au premier plan seulement : le temps passé dans Chrome ou l'écran
                 // éteint ne gonfle pas le total (voir ArticleScreen).
                 Text(
-                    "Seul le temps passé sur l'article, application au premier plan, est compté : " +
-                        "ouvrir l'article dans Chrome met le chronomètre en pause.",
+                    stringResource(R.string.stats_only_foreground),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("${s.totalOpens}", "articles ouverts", Modifier.weight(1f))
-            StatCard("${s.readWithoutOpening}", "passés en lu sans ouvrir", Modifier.weight(1f))
+            StatCard("${s.totalOpens}", stringResource(R.string.stats_articles_opened), Modifier.weight(1f))
+            StatCard("${s.readWithoutOpening}", stringResource(R.string.stats_read_without_open), Modifier.weight(1f))
         }
         if (s.perCategory.isNotEmpty()) {
-            Text("Temps par dossier", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ui_temps_par_dossier), style = MaterialTheme.typography.titleMedium)
             val maxCat = s.perCategory.maxOfOrNull { it.second } ?: 1
             s.perCategory.forEach { (label, secs) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -146,7 +148,7 @@ fun StatsScreen(vm: PressVM) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Temps par flux", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ui_temps_par_flux), style = MaterialTheme.typography.titleMedium)
             }
             // Un seul bouton par grandeur : recliquer inverse le sens de tri et la flèche.
             val sortByTime = sort == FeedSort.TIME_DESC || sort == FeedSort.TIME_ASC
@@ -154,12 +156,12 @@ fun StatsScreen(vm: PressVM) {
                 FilterChip(
                     selected = sortByTime,
                     onClick = { sort = if (sort == FeedSort.TIME_DESC) FeedSort.TIME_ASC else FeedSort.TIME_DESC },
-                    label = { Text(if (sort == FeedSort.TIME_ASC) FeedSort.TIME_ASC.label else FeedSort.TIME_DESC.label) }
+                    label = { Text(stringResource(if (sort == FeedSort.TIME_ASC) FeedSort.TIME_ASC.labelRes else FeedSort.TIME_DESC.labelRes)) }
                 )
                 FilterChip(
                     selected = !sortByTime,
                     onClick = { sort = if (sort == FeedSort.OPENS_DESC) FeedSort.OPENS_ASC else FeedSort.OPENS_DESC },
-                    label = { Text(if (sort == FeedSort.OPENS_ASC) FeedSort.OPENS_ASC.label else FeedSort.OPENS_DESC.label) }
+                    label = { Text(stringResource(if (sort == FeedSort.OPENS_ASC) FeedSort.OPENS_ASC.labelRes else FeedSort.OPENS_DESC.labelRes)) }
                 )
             }
             val sorted = sortFeeds(s.perFeed, sort)
@@ -167,7 +169,7 @@ fun StatsScreen(vm: PressVM) {
             sorted.forEach { (label, v) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(prettyFeedTitle(label).take(40), modifier = Modifier.weight(1f), maxLines = 1)
-                    Text("${fmtDuration(v.first)} · ${v.second} ouv.")
+                    Text(stringResource(R.string.stats_opens_value, fmtDuration(v.first), v.second))
                 }
                 LinearProgressIndicator(
                     progress = { (v.first.toFloat() / maxFeed).coerceIn(0f, 1f) },
@@ -177,12 +179,14 @@ fun StatsScreen(vm: PressVM) {
         }
         val totalEx = s.readabilityOk + s.readabilityKo
         if (totalEx > 0) {
-            Text("Extraction des articles (Readability)", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ui_extraction_des_articles_readability), style = MaterialTheme.typography.titleMedium)
             Text(
-                "${s.readabilityOk} ${if (s.readabilityOk > 1) "réussites" else "réussite"} · " +
-                    "${s.readabilityKo} ${if (s.readabilityKo > 1) "blocages" else "blocage"} " +
-                    "(paywall, anti-robot, cookies, page JavaScript) " +
-                    "— ${s.readabilityOk * 100 / totalEx} % du temps",
+                stringResource(
+                    R.string.stats_readability_summary,
+                    s.readabilityOk,
+                    s.readabilityKo,
+                    s.readabilityOk * 100 / totalEx
+                ),
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -190,12 +194,12 @@ fun StatsScreen(vm: PressVM) {
         // sur « depuis le début » ou une année entière.
         val showPerDay = year == 0 && (period == StatsPeriod.DAY || period == StatsPeriod.WEEK || period == StatsPeriod.MONTH)
         if (s.perDay.isNotEmpty() && showPerDay) {
-            Text("Ouvertures par jour", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ui_ouvertures_par_jour), style = MaterialTheme.typography.titleMedium)
             val max = s.perDay.maxOfOrNull { it.second } ?: 1
             s.perDay.takeLast(31).forEach { (day, c) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        dayLabelShort(day), fontSize = 12.sp,
+                        dayLabelShort(day, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(76.dp), maxLines = 1
                     )
@@ -213,7 +217,7 @@ fun StatsScreen(vm: PressVM) {
         // obligatoire, la remise à zéro étant irréversible.
         HorizontalDivider(Modifier.padding(top = 8.dp))
         OutlinedButton({ confirmReset = true }, Modifier.fillMaxWidth()) {
-            Text("Remettre les statistiques à zéro")
+            Text(stringResource(R.string.ui_remettre_les_statistiques_a_zero))
         }
         }
         ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
@@ -221,12 +225,10 @@ fun StatsScreen(vm: PressVM) {
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Remettre les statistiques à zéro ?") },
+            title = { Text(stringResource(R.string.ui_remettre_les_statistiques_a_zero_2)) },
             text = {
                 Text(
-                    "Temps de lecture cumulé, articles ouverts, réussites d'extraction : tout " +
-                        "repart de maintenant. Vos articles, leurs états lus/non lus, vos favoris " +
-                        "et vos réglages ne sont pas touchés."
+                    stringResource(R.string.stats_reset_body)
                 )
             },
             confirmButton = {
@@ -238,9 +240,9 @@ fun StatsScreen(vm: PressVM) {
                         withContext(NonCancellable) { vm.repo.resetStats() }
                         vm.loadStats(period, year)
                     }
-                }) { Text("Remettre à zéro", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.ui_remettre_a_zero), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ confirmReset = false }) { Text("Annuler") } }
+            dismissButton = { TextButton({ confirmReset = false }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
 }

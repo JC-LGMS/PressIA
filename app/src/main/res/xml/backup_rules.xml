@@ -12,11 +12,13 @@
         <exclude domain="database" path="pressia.db" />
         <exclude domain="database" path="pressia.db-wal" />
         <exclude domain="database" path="pressia.db-shm" />
+        <exclude domain="sharedpref" path="pressia_language.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="thumbs" />
         <exclude domain="database" path="pressia.db" />
         <exclude domain="database" path="pressia.db-wal" />
         <exclude domain="database" path="pressia.db-shm" />
+        <exclude domain="sharedpref" path="pressia_language.xml" />
     </device-transfer>
 </data-extraction-rules>

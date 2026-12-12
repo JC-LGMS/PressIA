@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia
+import androidx.compose.ui.res.stringResource
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -46,6 +48,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        AppLanguage.load(newBase)
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     /**
      * Dernier retour OAuth reçu, en création comme par [onNewIntent] : la composition le
      * consomme. Sans cet état, un `pressia://oauth` reçu par une activité déjà vivante
@@ -87,6 +94,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // La langue a pu changer depuis les réglages système (API 33+) : sans cette relecture,
+        // les messages hors composition (bandeaux, causes) restaient dans l'ancienne langue.
+        AppLanguage.load(this)
         refreshNavMode()
     }
 
@@ -224,6 +234,7 @@ class MainActivity : ComponentActivity() {
                 // Départ du NavHost (figé) et accueil configuré (suit le réglage).
                 val startRoute = startOf(sessionHome.value ?: "subs")
                 val homeRoute = startOf(home ?: sessionHome.value ?: "subs")
+                val allArticlesLabel = stringResource(R.string.nav_all_articles)
                 // Filet : un NavHost sans entrée ne dessine rien — écran noir persistant, dont
                 // seul un redémarrage sortait. Des retours rapprochés pouvaient vider la pile
                 // (article puis page d'accueil, voir le garde-fou de l'écran article) : la page
@@ -298,7 +309,7 @@ class MainActivity : ComponentActivity() {
                             val a = vm.repo.article(id)
                             val url = a?.url.orEmpty()
                             if (url.isBlank()) {
-                                vm.syncMsg = "Cet article n'a pas de lien lisible"
+                                vm.syncMsg = ctx.getString(R.string.share_no_link)
                             } else {
                                 if (a?.unread == true) vm.setRead(id, false)
                                 if (mode == "custom") openCustomTab(ctx, url) else openUrl(ctx, url)
@@ -351,7 +362,7 @@ class MainActivity : ComponentActivity() {
                     if (hierarchical && current == "home") {
                         // Accueil → racine : dernier niveau, le flux courant redevient
                         // « Tous les articles ».
-                        vm.switchScope(Scope(label = "Tous les articles")); vm.refresh()
+                        vm.switchScope(Scope(label = allArticlesLabel)); vm.refresh()
                         openContent("stream")
                         return
                     }
@@ -445,7 +456,7 @@ class MainActivity : ComponentActivity() {
                     if (orphan) {
                         // Le retour arrière ne quitte pas l'écran : on ne fait que réparer le
                         // périmètre et la destination de retour, l'utilisateur reste où il est.
-                        vm.switchScope(Scope(label = "Tous les articles"))
+                        vm.switchScope(Scope(label = allArticlesLabel))
                         vm.refresh()
                         lastContent = homeRoute
                     }
@@ -483,7 +494,7 @@ class MainActivity : ComponentActivity() {
                 var bannerLift by remember { mutableStateOf(0.dp) }
                 fun launchBanner() {
                     bannerJob = scope.launch {
-                        snackbarHostState.showSnackbar("Synchronisation en cours…", duration = SnackbarDuration.Indefinite)
+                        snackbarHostState.showSnackbar(ctx.getString(R.string.ui_synchronisation_en_cours), duration = SnackbarDuration.Indefinite)
                     }
                 }
                 LaunchedEffect(vm.syncing, vm.syncMsg) {
@@ -630,7 +641,7 @@ class MainActivity : ComponentActivity() {
                                     // ensuite (recherche…).
                                     LaunchedEffect(Unit) {
                                         kotlinx.coroutines.delay(300)
-                                        vm.switchScope(Scope(label = "Tous les articles"))
+                                        vm.switchScope(Scope(label = allArticlesLabel))
                                     }
                                     SubscriptionsScreen(vm,
                                         onOpenStream = { openContent("stream") },
@@ -642,7 +653,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 composable("stream") {
                                     BackRule()
-                                    StreamScaffold(vm, vm.scope.label,
+                                    StreamScaffold(vm, vm.scope.labelInApp(),
                                         onOpen = { openArticle(it.id) },
                                         onMenu = { openDrawer() },
                                         onSearch = { a -> openSearchForArticle(a) },
@@ -660,8 +671,8 @@ class MainActivity : ComponentActivity() {
                                         // d'un niveau ailleurs.
                                         swipeIcon = if (hierarchical && atRoot) Icons.Filled.Menu
                                         else Icons.Filled.Home,
-                                        swipeLabel = if (hierarchical && atRoot) "ouvrir le menu"
-                                        else "retour à l'accueil")
+                                        swipeLabel = if (hierarchical && atRoot) stringResource(R.string.stream_swipe_menu)
+                                        else stringResource(R.string.stream_swipe_back))
                                 }
                                 composable("article") { entry ->
                                     BackRule()
@@ -714,14 +725,14 @@ class MainActivity : ComponentActivity() {
                                 }
                                  composable("search") {
                                      BackRule()
-                                     ScaffoldWithMenu("Recherche", { openDrawer() }, drawerIconFor("search"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.ui_recherche), { openDrawer() }, drawerIconFor("search"), vm) {
                                          SearchScreen(vm, onOpen = { openArticle(it.id) },
                                              onSearch = { a -> openSearchForArticle(a) })
                                      }
                                  }
                                  composable("rules") {
                                      BackRule()
-                                     ScaffoldWithMenu("Règles", { openDrawer() }, drawerIconFor("rules"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_rules), { openDrawer() }, drawerIconFor("rules"), vm) {
                                          RulesScreen(
                                              vm,
                                              onCreate = {
@@ -741,25 +752,25 @@ class MainActivity : ComponentActivity() {
                                  }
                                  composable("dedup") {
                                      BackRule()
-                                     ScaffoldWithMenu("Doublons", { openDrawer() }, drawerIconFor("dedup"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_duplicates), { openDrawer() }, drawerIconFor("dedup"), vm) {
                                          DedupScreen(vm, onOpen = { openArticle(it.id) })
                                      }
                                  }
                                  composable("stats") {
                                      BackRule()
-                                     ScaffoldWithMenu("Stats", { openDrawer() }, drawerIconFor("stats"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_stats), { openDrawer() }, drawerIconFor("stats"), vm) {
                                          StatsScreen(vm)
                                      }
                                  }
                                  composable("settings") {
                                      BackRule()
-                                     ScaffoldWithMenu("Réglages", { openDrawer() }, drawerIconFor("settings"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_settings), { openDrawer() }, drawerIconFor("settings"), vm) {
                                          SettingsScreen(vm)
                                      }
                                  }
                                  composable("login") {
                                      BackRule()
-                                     ScaffoldWithMenu("Comptes", { openDrawer() }, drawerIconFor("login"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_accounts), { openDrawer() }, drawerIconFor("login"), vm) {
                                          LoginScreen(vm, onOAuth = { p -> nav.navigate("oauth/$p") },
                                              onFeedlySignIn = { nav.navigate("feedly-signin") },
                                              onInoreaderSignIn = { nav.navigate("inoreader-signin") })
@@ -767,20 +778,20 @@ class MainActivity : ComponentActivity() {
                                  }
                                  composable("backup") {
                                      BackRule()
-                                     ScaffoldWithMenu("Sauvegarde/Restauration", { openDrawer() }, drawerIconFor("backup"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_backup), { openDrawer() }, drawerIconFor("backup"), vm) {
                                          BackupScreen(vm)
                                      }
                                  }
                                  composable("about") {
                                      BackRule()
-                                     ScaffoldWithMenu("À propos", { openDrawer() }, drawerIconFor("about"), vm) {
+                                     ScaffoldWithMenu(stringResource(R.string.nav_about), { openDrawer() }, drawerIconFor("about"), vm) {
                                          AboutScreen(onChangelog = { nav.navigate("changelog") })
                                      }
                                  }
                                  composable("changelog") {
                                      BackRule()
                                      ScaffoldWithMenu(
-                                         "Journal", { openDrawer() },
+                                         stringResource(R.string.nav_journal), { openDrawer() },
                                          drawerIconFor("changelog"), vm
                                      ) { ChangelogScreen(vm) }
                                  }
@@ -844,14 +855,13 @@ class MainActivity : ComponentActivity() {
                                 }
                                 AlertDialog(
                                     onDismissRequest = { vm.cancelUnsubPrompt() },
-                                    title = { Text("Désabonner ce flux") },
+                                    title = { Text(stringResource(R.string.ui_desabonner_ce_flux)) },
                                     text = {
                                         Column {
                                             Text(p.title.ifBlank { p.feedId })
                                             Spacer(Modifier.height(8.dp))
                                             Text(
-                                                "Ce flux est suivi par plusieurs comptes. Décochez " +
-                                                    "ceux qui doivent continuer à le suivre.",
+                                                stringResource(R.string.unsub_multi_body),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                             p.followers.forEach { f ->
@@ -881,10 +891,10 @@ class MainActivity : ComponentActivity() {
                                         TextButton(
                                             enabled = chosen.isNotEmpty(),
                                             onClick = { vm.confirmDeleteFeed(chosen) }
-                                        ) { Text("Retirer") }
+                                        ) { Text(stringResource(R.string.ui_retirer)) }
                                     },
                                     dismissButton = {
-                                        TextButton({ vm.cancelUnsubPrompt() }) { Text("Annuler") }
+                                        TextButton({ vm.cancelUnsubPrompt() }) { Text(stringResource(R.string.ui_annuler)) }
                                     }
                                 )
                             }
@@ -917,14 +927,18 @@ class MainActivity : ComponentActivity() {
                             // Une session expirée s'accompagne du raccourci « Reconnecter »,
                             // qui ouvre la page de connexion du service concerné.
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text(vm.syncMsg ?: "", Modifier.weight(1f, fill = false))
+                                Text(
+                                    if (vm.syncMsg == EXPIRED_SESSION_MSG) stringResource(R.string.sync_expired)
+                                    else vm.syncMsg ?: "",
+                                    Modifier.weight(1f, fill = false)
+                                )
                                 if (reconnectRoute != null && vm.syncMsg == EXPIRED_SESSION_MSG) {
                                     TextButton(onClick = {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         bannerJob = null
                                         vm.syncMsg = null
                                         nav.navigate(reconnectRoute) { launchSingleTop = true }
-                                    }) { Text("Reconnecter") }
+                                    }) { Text(stringResource(R.string.ui_reconnecter)) }
                                 }
                                 // Fin de synchro incomplète (images manquantes, comptes en échec) :
                                 // le bandeau résume, la modale nomme chaque cas.
@@ -934,7 +948,7 @@ class MainActivity : ComponentActivity() {
                                         bannerJob = null
                                         vm.syncMsg = null
                                         showDetail = true
-                                    }) { Text("Voir le détail") }
+                                    }) { Text(stringResource(R.string.ui_voir_le_detail)) }
                                 }
                             }
                         }
@@ -947,16 +961,16 @@ class MainActivity : ComponentActivity() {
                     vm.backupReminder?.let { message ->
                         AlertDialog(
                             onDismissRequest = { vm.dismissBackupReminder() },
-                            title = { Text("Pense à sauvegarder") },
+                            title = { Text(stringResource(R.string.ui_pense_a_sauvegarder)) },
                             text = { Text(message) },
                             confirmButton = {
                                 TextButton(onClick = {
                                     vm.dismissBackupReminder()
                                     nav.navigate("backup") { launchSingleTop = true }
-                                }) { Text("Sauvegarder") }
+                                }) { Text(stringResource(R.string.ui_sauvegarder)) }
                             },
                             dismissButton = {
-                                TextButton(onClick = { vm.dismissBackupReminder() }) { Text("Plus tard") }
+                                TextButton(onClick = { vm.dismissBackupReminder() }) { Text(stringResource(R.string.ui_plus_tard)) }
                             }
                         )
                     }
@@ -1003,7 +1017,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                                 Text(
-                                    "Envoi du marquage au serveur : $shown/${bulk.total}",
+                                    stringResource(R.string.bulk_progress, shown, bulk.total),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 LinearProgressIndicator(
@@ -1047,7 +1061,7 @@ class MainActivity : ComponentActivity() {
                                     TextButton(
                                         { vm.undoMarkRead() },
                                         colors = ButtonDefaults.textButtonColors(contentColor = androidx.compose.ui.graphics.Color.White)
-                                    ) { Text("Annuler") }
+                                    ) { Text(stringResource(R.string.ui_annuler)) }
                                 }
                             }
                         }
@@ -1180,15 +1194,16 @@ private fun RuleBanners(
                             Icon(Icons.Filled.Rule, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "Règle « ${notice.rule.name} » : ${notice.fresh} " +
-                                    if (notice.fresh > 1) "nouveaux articles"
-                                    else "nouvel article",
+                                stringResource(
+                                    if (notice.fresh > 1) R.string.rule_notice_many else R.string.rule_notice_one,
+                                    notice.rule.name, notice.fresh
+                                ),
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            TextButton(onClick = { onSee(notice.rule) }) { Text("Voir") }
+                            TextButton(onClick = { onSee(notice.rule) }) { Text(stringResource(R.string.ui_voir)) }
                             IconButton(onClick = { onClose(notice.rule.id) }) {
-                                Icon(Icons.Filled.Close, "fermer le bandeau")
+                                Icon(Icons.Filled.Close, stringResource(R.string.ui_fermer_le_bandeau))
                             }
                         }
                     }
@@ -1212,7 +1227,7 @@ fun ScaffoldWithMenu(
 ) {
     Scaffold(topBar = {
         TopAppBar(title = { ViewTitle(icon, title) },
-            navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") } },
+            navigationIcon = { IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) } },
             // Barre resserrée (54 dp au lieu de 64) : l'espace entre la barre d'état et le haut
             // du titre tombe à ~19 dp, et celui sous le titre suit.
             expandedHeight = 54.dp)

@@ -54,7 +54,8 @@ seul coût du découpage ; ne pas regrouper « pour aller plus vite ».
   AGP 9.5, 2.2.10-2.0.2). Room 2.8.5 est le premier Room qui va avec.
 - tests unitaires en JVM dans `app/src/test/java/com/pressia/` (`PressLogicTest.kt`,
   `FeedlyAutoReadTest.kt`, `ReconnectShortcutTest.kt`, `LocalFeedDateTest.kt`, `RulesTest.kt`,
-  `SyncLogTest.kt`, `BackupAuditTest.kt`, `ChangelogMarkdownTest.kt`, `XTimelineTest.kt`) et
+  `SyncLogTest.kt`, `BackupAuditTest.kt`, `ChangelogMarkdownTest.kt`, `ChangelogI18nTest.kt`, `AppLanguageTest.kt`,
+  `XTimelineTest.kt`) et
   **tests instrumentés** dans `app/src/androidTest/java/com/pressia/` (navigation, retour, tiroir,
   sélection, gestes, visionneuse, concurrence — voir « Tests instrumentés »)
 
@@ -194,7 +195,16 @@ Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `r
   (`Changelog.kt` ; l'historique de 208 commits est à part, dans `changelogHistory()` de
   `ChangelogHistory.kt`, jamais édité) :
   compléter l'entrée existante si la version n'a pas changé, en créer une si le build l'a déjà
-  incrémentée. Un commit sans entrée laisse la page mentir sur ce qui a changé. **L'heure est
+  incrémentée. **Chaque entrée doit aussi exister en anglais, espagnol, allemand, italien et
+  portugais** dans `ui/ChangelogI18nEn.kt`, `ChangelogI18nEs.kt`, `ChangelogI18nDe.kt`,
+  `ChangelogI18nIt.kt` et `ChangelogI18nPt.kt` (clé `date|heure|titre français`, titre et
+  détail ; repli français) : `ChangelogI18nTest` échoue
+  sinon. Ajouter l'entrée à la main dans le fichier de chaque langue, à la clé exacte.
+  **Modifier un titre français change la clé** : la traduction retombe en français et le test le
+  dit ; une traduction **abrégée** se voit au nombre de puces `- ` du détail, que le test compare
+  au français (constaté : l'anglais de la 1.56 en manquait trois) ; une reformulation, elle, ne se
+  voit pas : il faut relire les cinq langues dans le même commit.
+  Un commit sans entrée laisse la page mentir sur ce qui a changé. **L'heure est
   celle du commit**, pas celle du build : la noter en dernier, puis recompiler une fois
   (l'incrément en cours est conservé) — deux entrées écrites trop tôt avaient une minute
   d'avance. **Contrôler l'écran après l'installation** (le nombre de changements doit augmenter) :
@@ -217,6 +227,97 @@ Le renommage est effectué par une tâche **par variante** (`renameDebugApk`, `r
 - L'historique initial (208 commits, jusqu'au 2026-10-25) est dans `ui/ChangelogHistory.kt`,
   généré depuis `git log` : **ne plus le modifier**. Seuls les commits qui touchent `app/src/main`
   ou `app/build.gradle.kts` y figurent (ni tests, ni documentation, ni outillage).
+
+### Traductions (règle du projet)
+
+- **Toute chaîne visible ajoutée en français doit avoir ses traductions dans le même commit** :
+  `res/values-en`, `res/values-es`, `res/values-de`, `res/values-it` et `res/values-pt`. Une
+  chaîne française modifiée (texte, ponctuation, arguments) doit être retraduite dans les cinq
+  fichiers au même moment.
+- `res/values/strings.xml` est la **référence française** ; `TranslationsTest` refuse une clé
+  absente ou inconnue dans une traduction, une quantité de pluriel différente, un texte vide et
+  des arguments de format (`%1$s`, `%2$d`) qui ne correspondent pas. Il vérifie aussi que
+  `SUPPORTED_LANGUAGES` (`SupportedLanguages.kt`), `res/xml/locales_config.xml` et les dossiers
+  `values-*` disent la même chose (le français est `values/`, il n'y a pas de `values-fr`).
+- `NoHardcodedFrenchTest` attrape les littéraux français passés directement à un composable
+  (`Text`, `Icon`, `AsyncImage`, `toast`, `contentDescription`, `MenuRow`, `SectionTitle`,
+  `FavChoiceRow`, `StatCard`…) **et** aux messages de la couche données (`error =`, `throw`,
+  `onStep`, `LocalFeedFetch`…) dans **tout le paquet**, journal excepté : un nouveau texte
+  visible passe par une ressource. Il remplace les interpolations (`$x`, `${…}`) par du vide
+  avant de juger, suit les lignes qui **continuent** une chaîne concaténée et ignore ce qui reste
+  technique. Reste grossier (pas d'analyse sémantique, un texte anglais en dur lui échappe).
+- `ReadmeParityTest` compare les six README (nombre de sections `##` et de blocs de code) et
+  vérifie que chacun renvoie aux cinq autres : une section ajoutée dans une langue doit exister
+  dans les cinq autres.
+- Les textes sans traduction possible (commentaires, logs, clés techniques, noms de services)
+  restent hors de `strings.xml` et ne sont pas traduits. Les **entrées du journal des
+  modifications** sont, elles, toutes traduites : un fichier par langue
+  (`ui/ChangelogI18nEn.kt`, `ChangelogI18nEs.kt`, `ChangelogI18nDe.kt`, `ChangelogI18nIt.kt`,
+  `ChangelogI18nPt.kt`) porte, par entrée (clé `date|heure|titre français`), le titre et le
+  détail ; `ChangelogI18n.kt` ne garde que la clé et l'accès. Un fichier à part par langue n'est
+  pas décoratif : seule la table de la langue affichée est initialisée à la première ouverture du
+  journal (~430 Ko au lieu de ~2,6 Mo pour les cinq). `ChangelogI18nTest` refuse une entrée sans
+  ses cinq traductions.
+- La langue se choisit dans **Réglages → Langue**, une **liste déroulante** (`AppLanguage`) :
+  Android 13+ passe par
+  `LocaleManager`, les versions précédentes par le miroir de préférences appliqué dans
+  `attachBaseContext`. Un message produit hors composition passe par `Context.appString(...)`,
+  jamais par `getString` du contexte brut. **Le contexte applicatif retenu par `AppLanguage`
+  vient de `load`, pas de `applicationContext`** : pendant `Application.attachBaseContext` il est
+  nul (le framework n'affecte `mApplication` qu'après), et `stringOr`/`locale()` resteraient au
+  français dans un processus sans activité (worker de synchro) — d'où le repli `?: ctx`. Le
+  contexte **applicatif** n'est pas enveloppé (`PressIAApp` : `super.attachBaseContext(base)`) :
+  ses ressources restent celles du système, et `PressRepository.appCtx` l'enveloppe à la demande.
+  Sans cela, un changement de langue en cours de session (Android 12 et antérieurs : seule
+  l'activité est recréée) laissait les messages de `finishSync` et des écrans de connexion dans
+  l'ancienne langue jusqu'à la mort du processus. La langue
+  **n'est pas dans `Prefs.ENTRIES`** : c'est un
+  état de l'appareil (comme le réglage système), pas un réglage transporté par une sauvegarde.
+  Elle n'est pas dans la sauvegarde Google non plus : un transfert d'appareil repart dans la
+  langue du système (le miroir `pressia_language.xml` est exclu dans `backup_rules.xml` et
+  `backup_content.xml`).
+- **Un libellé d'interface n'est pas une donnée** : le périmètre d'une règle (`Rule.scopeLabel`)
+  est relu à l'affichage quand il s'agit de « tous les articles » (`ruleSearchLabel`,
+  `applyRuleSearch`) ; les dossiers et flux, eux, gardent leur nom d'origine. Le `Scope` du
+  ViewModel aussi : il survit à la recréation d'activité d'un changement de langue, donc son
+  `label` reste dans l'ancienne langue — l'affichage passe par `Scope.labelInApp()`.
+- **La langue est relue à chaque `ON_RESUME`** (`AppLanguage.load` dans `MainActivity.onResume`) :
+  un changement fait depuis les réglages système (API 33+) ne laissait sinon les messages hors
+  composition (bandeaux, causes d'échec) dans l'ancienne langue jusqu'au prochain lancement.
+- **Les formateurs prennent leur locale de `AppLanguage.locale()`**, jamais de
+  `Locale.getDefault()` : dates (`fmtDate`/`fmtTime`/`fmtDay`/`fmtDateTime`), libellés de vitesse,
+  `dayLabel`, `groupByDay` et tailles de cache. Un défaut système affichait « Dernière synchro »
+  ou « 17,3 Mo » dans la langue du téléphone (constaté). En mode « système » sur un téléphone dont
+  la langue n'est pas traduite, `locale()` rend le **français** (langue que les ressources
+  affichent) : des dates italiennes sous des textes français faisaient deux langues dans le même
+  écran. `dayLabelShort` (statistiques) prend l'**ordre jour/mois de la locale** — le mois d'abord
+  en anglais, sinon « 1/10 » s'y lit 10 janvier. Les nombres **techniques** (clé de jour,
+  horodatage du nom de sauvegarde) passent par `Locale.ROOT` : les chiffres arabe-indiens d'une
+  telle locale donneraient des clés et des noms de fichiers non ASCII.
+- Les tailles de cache passent par les ressources `size_bytes`/`size_kb`/`size_mb` : « o/Ko/Mo »
+  était écrit en dur avec `Locale.FRANCE`.
+- La voix de lecture suit `AppLanguage.locale()` :
+  un texte de l'interface allemande était lu avec la voix française du téléphone. « Automatique »
+  n'impose pas `defaultVoice` (la voix du téléphone) : la langue posée décide, et l'écran le dit —
+  mais il **relâche** la voix choisie à la main (`defaultVoice` s'il parle la langue de
+  l'application, sinon `setLanguage`), sinon le moteur la gardait jusqu'au redémarrage.
+- `TranslationsTest` refuse une traduction **identique au français** (liste `sameIn` pour les
+  noms propres et mots réellement identiques, à compléter), vérifie les arguments de format des
+  pluriels et accepte `%s`, `%d`, `%1$.2f`.
+- L'**allemand tutoie** (`du`, `dein`) : pas de « Sie » dans une chaîne d'interface (quatre
+  chaînes y étaient passées). L'italien et le portugais européen tutoient aussi (`tu`), pas de
+  « Lei » ni de « você ».
+- **Un message localisé n'est pas un protocole** : `EXPIRED_SESSION_MSG` est un marqueur
+  technique (`__expired_session__`), jamais affiché — l'écran le remplace par `sync_expired` dans
+  la langue courante. Une phrase française comme valeur de signal ressortirait telle quelle le
+  jour où un écran affiche `syncMsg` brut.
+- `AppLanguageTest` couvre `normalizeLanguage` (code inconnu → système) et la locale de repli.
+- Limite assumée : modifier le texte français d'une chaîne ou d'un détail du journal **ne se
+  détecte pas** (aucune empreinte du texte source) ; la règle est de mettre les cinq traductions
+  à jour dans le même commit.
+- Les six README (`README.md`, `README.en.md`, `README.es.md`, `README.de.md`, `README.it.md`,
+  `README.pt.md`) suivent la même règle : une fonctionnalité documentée est décrite dans les six
+  langues.
 
 ### Avant de commiter
 
@@ -2223,6 +2324,7 @@ Les compromis connus portent un commentaire `shortcut:` dans le code (liste à j
 
 | Où | Limite |
 |---|---|
+| `AppLanguage.kt` | le repli français des messages de données est une copie non vérifiée des ressources |
 | `PressIAApp.kt` | menu de sélection du texte par un drapeau expérimental de Compose |
 | `PressRepository.kt` | une image du corps partagée est purgée puis retéléchargée |
 | `AutoBackup.kt` | la copie n'est pas réécrite juste après une restauration |
@@ -2230,3 +2332,5 @@ Les compromis connus portent un commentaire `shortcut:` dans le code (liste à j
 | `Components.kt` | la miniature d'une URL est figée après la synchro |
 | `XTimeline.kt` | une seule page de publications est lue |
 | `Avif.kt` | pas d'AVIF de plus de 4 000 px de large sur l'émulateur |
+| `values/strings.xml` | les compteurs multi-quantités restent en « (s) » plutôt qu'en `<plurals>` |
+| `SyncLog.kt` | un message du journal est figé dans la langue de la synchronisation |

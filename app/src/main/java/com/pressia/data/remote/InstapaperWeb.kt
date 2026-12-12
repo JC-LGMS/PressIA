@@ -121,7 +121,7 @@ object InstapaperWeb {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.optLong("id")
-                val title = o.optString("title").ifBlank { o.optString("display_title") }.ifBlank { "(sans nom)" }
+                val title = o.optString("title").ifBlank { o.optString("display_title") }.ifBlank { com.pressia.AppLanguage.stringOr(com.pressia.R.string.instapaper_untitled, "(sans nom)") }
                 if (id != 0L) folders += Folder(id, title)
             }
         }
@@ -150,7 +150,7 @@ object InstapaperWeb {
             for (i in 0 until arr.length()) {
                 val f = arr.optJSONObject(i) ?: continue
                 val fid = f.optLong("id")
-                val title = f.optString("name").ifBlank { f.optString("title") }.ifBlank { "(sans nom)" }
+                val title = f.optString("name").ifBlank { f.optString("title") }.ifBlank { com.pressia.AppLanguage.stringOr(com.pressia.R.string.instapaper_untitled, "(sans nom)") }
                 if (fid != 0L) folders += Folder(fid, title)
             }
         }
@@ -306,7 +306,7 @@ object InstapaperWeb {
                 try {
                     val o = JSONObject(it.body?.string().orEmpty())
                     val f = if (o.has("folder")) o.getJSONObject("folder") else o
-                    Folder(f.optLong("id"), f.optString("title").ifBlank { "(sans nom)" })
+                    Folder(f.optLong("id"), f.optString("title").ifBlank { com.pressia.AppLanguage.stringOr(com.pressia.R.string.instapaper_untitled, "(sans nom)") })
                         .takeIf { fd -> fd.id != 0L }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             }

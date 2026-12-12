@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.ui
+import androidx.compose.ui.res.stringResource
+
+import com.pressia.R
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -253,7 +256,7 @@ fun ArticleScreen(
             speech.stopForNavigation()
             onShowArticle(nextId)
         } else {
-            toast(ctx, "Dernier article de la liste")
+            toast(ctx, ctx.getString(R.string.ui_dernier_article_de_la_liste))
         }
     }
 
@@ -280,12 +283,8 @@ fun ArticleScreen(
             article = fresh
             fullIssue = when (res.outcome) {
                 PressRepository.FullOutcome.OK -> null
-                PressRepository.FullOutcome.BLOCKED ->
-                    "Extraction impossible sur ce site (protection anti-robot, abonnement ou page JavaScript). " +
-                        "L'article reste affiché dans sa version du flux RSS."
-                PressRepository.FullOutcome.FAILED ->
-                    "Extraction impossible (site injoignable ou page illisible). " +
-                        "L'article reste affiché dans sa version du flux RSS."
+                PressRepository.FullOutcome.BLOCKED -> ctx.getString(R.string.full_blocked_note)
+                PressRepository.FullOutcome.FAILED -> ctx.getString(R.string.full_failed_note)
             }
             if (res.outcome == PressRepository.FullOutcome.OK && !res.html.isNullOrBlank()) {
                 html = res.html
@@ -298,7 +297,7 @@ fun ArticleScreen(
                 // l'extraction la relâche, sinon elle resterait posée sans effet.
                 if (quiet) vm.readabilityOn = false
             }
-            if (!quiet) toast(ctx, fullIssue ?: "Article complet affiché")
+            if (!quiet) toast(ctx, fullIssue ?: ctx.getString(R.string.article_full_shown))
         } finally { loadingFull = false }
     }
 
@@ -307,7 +306,7 @@ fun ArticleScreen(
         if (a == null) {
             // Ligne partie pendant qu'on était ailleurs (rétention, flux supprimé, compte
             // déconnecté) : l'écran restait blanc, sans rien dire. On revient à la liste.
-            toast(ctx, "Article supprimé")
+            toast(ctx, ctx.getString(R.string.ui_article_supprime))
             onBack()
             return@LaunchedEffect
         }
@@ -413,7 +412,7 @@ fun ArticleScreen(
             // La coupe est persistée : l'article rouvert affiche la version du flux, pas la copie
             // Readability restée en base (l'épingle de session, elle, suit `readabilityOn`).
             if (back != null) vm.repo.revertFullContent(a.id, back)
-            toast(ctx, "Extrait RSS affiché")
+            toast(ctx, ctx.getString(R.string.ui_extrait_rss_affiche))
         } else {
             vm.readabilityOn = true
             loadFull()
@@ -432,13 +431,13 @@ fun ArticleScreen(
             // restait pleine alors que la liste (base) n'affichait plus d'étoile.
             article = if (vm.isSavedInAccount(it)) it.copy(laterSaved = !on, starred = false)
             else it.copy(starred = !on)
-            toast(ctx, if (!on) "Ajouté aux favoris" else "Retiré des favoris")
+            toast(ctx, ctx.getString(if (!on) R.string.article_added_fav else R.string.article_removed_fav))
         }
     }
     fun doRead() {
         article?.let {
             vm.setRead(it.id, !it.unread); article = article?.copy(unread = !it.unread)
-            toast(ctx, if (!it.unread) "Marqué comme non lu" else "Marqué comme lu")
+            toast(ctx, ctx.getString(if (!it.unread) R.string.article_marked_unread else R.string.article_marked_read))
         }
     }
     fun doShare() {
@@ -467,7 +466,7 @@ fun ArticleScreen(
                     title = {},
                     navigationIcon = {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            IconButton({ onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "retour") }
+                            IconButton({ onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_retour)) }
                             FeedAvatar(feedSub, 28)
                         }
                     },
@@ -475,10 +474,10 @@ fun ArticleScreen(
                         topActions.forEach { id ->
                             when (id) {
                                 "search" -> IconButton({ fireArticleAction("search") }) {
-                                    Icon(Icons.Filled.Search, "rechercher")
+                                    Icon(Icons.Filled.Search, stringResource(R.string.search_content_desc))
                                 }
                                 "instapaper" -> IconButton({ doInstapaper() }) {
-                                    Icon(Icons.Filled.BookmarkAdd, "envoyer vers Instapaper")
+                                    Icon(Icons.Filled.BookmarkAdd, stringResource(R.string.ui_envoyer_vers_instapaper))
                                 }
                                 "star" -> IconButton({ doStar() }) {
                                     // Favori dans la couleur dominante de l'application.
@@ -492,12 +491,12 @@ fun ArticleScreen(
                                         // Non lu = plein, lu = vide. Pastille franche (plus sombre que le
                                         // rond des listes) : c'est un bouton d'action, pas un indicateur.
                                         if (article?.unread == true) Icons.Filled.Circle else Icons.Filled.RadioButtonUnchecked,
-                                        if (article?.unread == true) "marquer lu" else "marquer non lu",
+                                        stringResource(if (article?.unread == true) R.string.desc_mark_read else R.string.desc_mark_unread),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                "share" -> IconButton({ doShare() }) { Icon(Icons.Filled.Share, "partager") }
+                                "share" -> IconButton({ doShare() }) { Icon(Icons.Filled.Share, stringResource(R.string.ui_partager)) }
                                 // Épinglé ou affiché en complet : icône pleine (teinte dominante,
                                 // comme le favori actif) ; sinon icône vide. Les deux états
                                 // comptent : sur un site bloquant, l'épingle est active alors que
@@ -505,14 +504,14 @@ fun ArticleScreen(
                                 // de la retirer d'un second appui (voir `toggleReadability`).
                                 "readability" -> IconButton({ scope.launch { toggleReadability() } }) {
                                     Icon(
-                                        Icons.AutoMirrored.Filled.ChromeReaderMode, "article complet",
+                                        Icons.AutoMirrored.Filled.ChromeReaderMode, stringResource(R.string.desc_article_full),
                                         tint = if (fullMode || vm.readabilityOn) MaterialTheme.colorScheme.primary
                                         else LocalContentColor.current
                                     )
                                 }
                             }
                         }
-                        IconButton(onMenu) { Icon(Icons.Filled.Menu, "menu") }
+                        IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) }
                     },
                     // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
                     // entre la barre d'état et le haut du titre tombe à ~19 dp.
@@ -575,8 +574,8 @@ fun ArticleScreen(
                                 dragX >= SWIPE_PX && rightNav && prevId != null -> onShowArticle(prevId)
                                 // Sens « navigation » sans voisin : on revient à la liste (retour)
                                 // et on garde le toast informatif.
-                                dragX <= -SWIPE_PX && leftNav -> { toast(ctx, "Pas d'article plus ancien"); onBack() }
-                                dragX >= SWIPE_PX && rightNav -> { toast(ctx, "Pas d'article plus récent"); onBack() }
+                                dragX <= -SWIPE_PX && leftNav -> { toast(ctx, ctx.getString(R.string.ui_pas_d_article_plus_ancien)); onBack() }
+                                dragX >= SWIPE_PX && rightNav -> { toast(ctx, ctx.getString(R.string.ui_pas_d_article_plus_recent)); onBack() }
                                 dragX <= -SWIPE_PX && !leftNav && swipeLeft != "none" -> fireArticleAction(swipeLeft)
                                 dragX >= SWIPE_PX && !rightNav && swipeRight != "none" -> fireArticleAction(swipeRight)
                             }
@@ -612,8 +611,8 @@ fun ArticleScreen(
                                 dragY >= SWIPE_Y_PX && downNav && prevId != null -> onShowArticle(prevId)
                                 // Sens « navigation » sans voisin : on revient à la liste (comme
                                 // le balayage horizontal), le message disant pourquoi.
-                                dragY <= -SWIPE_Y_PX && upNav -> { toast(ctx, "Pas d'article plus ancien"); onBack() }
-                                dragY >= SWIPE_Y_PX && downNav -> { toast(ctx, "Pas d'article plus récent"); onBack() }
+                                dragY <= -SWIPE_Y_PX && upNav -> { toast(ctx, ctx.getString(R.string.ui_pas_d_article_plus_ancien)); onBack() }
+                                dragY >= SWIPE_Y_PX && downNav -> { toast(ctx, ctx.getString(R.string.ui_pas_d_article_plus_recent)); onBack() }
                                 dragY <= -SWIPE_Y_PX && !upNav && swipeUp != "none" -> fireArticleAction(swipeUp)
                                 dragY >= SWIPE_Y_PX && !downNav && swipeDown != "none" -> fireArticleAction(swipeDown)
                             }
@@ -628,9 +627,11 @@ fun ArticleScreen(
         ) {
             // Le titre ouvre l'article d'origine dans le navigateur externe.
             // Nettoyé une seule fois par titre : `cleanTitle` (jsoup) était rejoué à chaque
-            // image de balayage, avec tout le corps de l'article.
-            val displayTitle = remember(article?.title) {
-                com.pressia.data.remote.cleanTitle(article?.title).ifBlank { article?.title ?: "" }
+            // image de balayage, avec tout le corps de l'article. Un titre vide (entrée sans
+            // titre : la base ne porte plus de libellé) reprend le libellé d'affichage.
+            val untitledText = stringResource(R.string.untitled)
+            val displayTitle = remember(article?.title, untitledText) {
+                com.pressia.data.remote.cleanTitle(article?.title).ifBlank { untitledText }
             }
             Text(
                 displayTitle,
@@ -677,7 +678,7 @@ fun ArticleScreen(
                     }
                 } else Spacer(Modifier.weight(1f))
                 Text(
-                    article?.let { fmtDate(it.published) } ?: "",
+                    article?.let { fmtDate(it.published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]) } ?: "",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(start = 8.dp)
                 )
@@ -693,7 +694,7 @@ fun ArticleScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                 ) {
                     Text(
-                        "$msg Ouvrez l'article dans le navigateur pour le lire en entier.",
+                        msg + " " + stringResource(R.string.full_open_in_browser),
                         Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -765,13 +766,13 @@ fun ArticleScreen(
             article?.url?.takeIf { it.isNotBlank() }?.let { url ->
                 // Bouton centré : c'est l'action de sortie de l'écran, elle doit sauter aux yeux.
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    OutlinedButton({ openUrl(ctx, url) }) { Text("Ouvrir dans le navigateur") }
+                    OutlinedButton({ openUrl(ctx, url) }) { Text(stringResource(R.string.ui_ouvrir_dans_le_navigateur)) }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Spacer(Modifier.height(12.dp))
-            if (fullMode || vm.readabilityOn) AssistChip({ scope.launch { toggleReadability() } }, { Text("Revenir à l'extrait RSS") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, null) })
-            else AssistChip({ scope.launch { toggleReadability() } }, { Text("Readability : article complet") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, null) })
+            if (fullMode || vm.readabilityOn) AssistChip({ scope.launch { toggleReadability() } }, { Text(stringResource(R.string.ui_revenir_a_l_extrait_rss)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, null) })
+            else AssistChip({ scope.launch { toggleReadability() } }, { Text(stringResource(R.string.ui_readability_article_complet)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, null) })
             Spacer(Modifier.height(16.dp))
             // Le bandeau applicatif (fin de synchro…) recouvre le bas de l'écran : quand il
             // est visible, un espace supplémentaire garde la pastille atteignable au scroll
@@ -807,8 +808,8 @@ fun ArticleScreen(
             val unread = article?.unread == true
             val leftBadge: Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when {
                 offsetX > -40f -> null
-                leftNav -> if (nextId != null) Icons.Filled.ChevronRight to "article suivant"
-                else Icons.AutoMirrored.Filled.List to "retour à la liste"
+                leftNav -> if (nextId != null) Icons.Filled.ChevronRight to stringResource(R.string.desc_next_article)
+                else Icons.AutoMirrored.Filled.List to stringResource(R.string.desc_back_to_list)
                 else -> gestureActionIcon(swipeLeft, starred, unread)
             }
             leftBadge?.let { (icon, desc) ->
@@ -820,8 +821,8 @@ fun ArticleScreen(
             }
             val rightBadge: Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when {
                 offsetX < 40f -> null
-                rightNav -> if (prevId != null) Icons.Filled.ChevronLeft to "article précédent"
-                else Icons.AutoMirrored.Filled.List to "retour à la liste"
+                rightNav -> if (prevId != null) Icons.Filled.ChevronLeft to stringResource(R.string.desc_prev_article)
+                else Icons.AutoMirrored.Filled.List to stringResource(R.string.desc_back_to_list)
                 else -> gestureActionIcon(swipeRight, starred, unread)
             }
             rightBadge?.let { (icon, desc) ->
@@ -844,17 +845,17 @@ fun ArticleScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ speech.toggle(speechText) }) {
                             when {
-                                speech.finished -> Icon(Icons.Filled.Replay, "relire")
-                                speech.speaking -> Icon(Icons.Filled.Pause, "pause")
-                                else -> Icon(Icons.Filled.PlayArrow, "lecture")
+                                speech.finished -> Icon(Icons.Filled.Replay, stringResource(R.string.ui_relire))
+                                speech.speaking -> Icon(Icons.Filled.Pause, stringResource(R.string.ui_pause))
+                                else -> Icon(Icons.Filled.PlayArrow, stringResource(R.string.ui_lecture))
                             }
                         }
                         Box {
-                            TextButton({ speedMenu = true }) { Text(speedLabel(speech.speed)) }
+                            TextButton({ speedMenu = true }) { Text(speedLabel(speech.speed, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) }
                             DropdownMenu(speedMenu, { speedMenu = false }) {
                                 SPEECH_SPEEDS.forEach { s ->
                                     DropdownMenuItem(
-                                        text = { Text(speedLabel(s)) },
+                                        text = { Text(speedLabel(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) },
                                         onClick = {
                                             speech.chooseSpeed(s)
                                             vm.setSpeechSpeed((s * 100).roundToInt())
@@ -864,12 +865,12 @@ fun ArticleScreen(
                                 }
                             }
                         }
-                        IconButton({ speech.stop() }) { Icon(Icons.Filled.Close, "arrêter la lecture") }
+                        IconButton({ speech.stop() }) { Icon(Icons.Filled.Close, stringResource(R.string.ui_arreter_la_lecture)) }
                     }
                 }
             } else {
                 SmallFloatingActionButton(onClick = { speech.toggle(speechText) }, modifier = bottom) {
-                    Icon(Icons.Filled.Headphones, "écouter l'article")
+                    Icon(Icons.Filled.Headphones, stringResource(R.string.ui_ecouter_l_article))
                 }
             }
         }
@@ -882,8 +883,8 @@ fun ArticleScreen(
                 offsetY > -40f -> null
                 // Flèche comme l'horizontale : elle pointe d'où arrive la page suivante, pas le
                 // sens du doigt (vers le haut on va au plus ancien, le chevron descend).
-                upNav -> if (nextId != null) Icons.Filled.KeyboardArrowDown to "article suivant"
-                else Icons.AutoMirrored.Filled.List to "retour à la liste"
+                upNav -> if (nextId != null) Icons.Filled.KeyboardArrowDown to stringResource(R.string.desc_next_article)
+                else Icons.AutoMirrored.Filled.List to stringResource(R.string.desc_back_to_list)
                 else -> gestureActionIcon(swipeUp, starred, unread)
             }
             upBadge?.let { (icon, desc) ->
@@ -895,8 +896,8 @@ fun ArticleScreen(
             }
             val downBadge: Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when {
                 offsetY < 40f -> null
-                downNav -> if (prevId != null) Icons.Filled.KeyboardArrowUp to "article précédent"
-                else Icons.AutoMirrored.Filled.List to "retour à la liste"
+                downNav -> if (prevId != null) Icons.Filled.KeyboardArrowUp to stringResource(R.string.desc_prev_article)
+                else Icons.AutoMirrored.Filled.List to stringResource(R.string.desc_back_to_list)
                 else -> gestureActionIcon(swipeDown, starred, unread)
             }
             downBadge?.let { (icon, desc) ->
@@ -947,15 +948,16 @@ private fun swipeTint(armed: Boolean): Color =
  * mêmes visuels que la bande découverte des balayages de liste (voir `ArticleRow`), pour la
  * même action. `null` pour « Aucun » (ou une valeur inconnue) : rien à annoncer.
  */
+@Composable
 private fun gestureActionIcon(act: String, starred: Boolean, unread: Boolean): Pair<androidx.compose.ui.graphics.vector.ImageVector, String>? = when (act) {
     "readability" -> Icons.AutoMirrored.Filled.ChromeReaderMode to "Readability"
     "read" -> (if (unread) Icons.Filled.Circle else Icons.Filled.RadioButtonUnchecked) to
-        (if (unread) "marquer lu" else "marquer non lu")
-    "share" -> Icons.Filled.Share to "partager"
-    "instapaper" -> Icons.Filled.BookmarkAdd to "envoyer vers Instapaper"
-    "search" -> Icons.Filled.Search to "rechercher"
+        stringResource(if (unread) R.string.desc_mark_read else R.string.desc_mark_unread)
+    "share" -> Icons.Filled.Share to stringResource(R.string.ui_partager)
+    "instapaper" -> Icons.Filled.BookmarkAdd to stringResource(R.string.send_to_instapaper)
+    "search" -> Icons.Filled.Search to stringResource(R.string.search_content_desc)
     "star" -> (if (starred) Icons.Filled.Star else Icons.Filled.StarBorder) to
-        (if (starred) "Retirer des favoris" else "Ajouter aux favoris")
+        stringResource(if (starred) R.string.desc_unstar else R.string.desc_star)
     else -> null
 }
 
@@ -1096,8 +1098,8 @@ internal fun SelectionActions(
             shadowElevation = 6.dp
         ) {
             Column(Modifier.padding(vertical = 2.dp).widthIn(max = 240.dp)) {
-                SelectionAction("Copier") { menu.onCopy?.invoke(); toolbar.dismiss() }
-                SelectionAction("Tout sélectionner") { menu.onSelectAll?.invoke(); toolbar.dismiss() }
+                SelectionAction(stringResource(R.string.action_copy)) { menu.onCopy?.invoke(); toolbar.dismiss() }
+                SelectionAction(stringResource(R.string.action_select_all)) { menu.onSelectAll?.invoke(); toolbar.dismiss() }
                 // Champ éditable (recherche de l'À propos) : coller et couper restent utiles.
                 menu.onPaste?.let { paste ->
                     SelectionAction("Coller") { paste(); toolbar.dismiss() }
@@ -1108,12 +1110,12 @@ internal fun SelectionActions(
                 // Recherche dans la bibliothèque locale avec le texte sélectionné (écran article
                 // seulement : les pages À propos et journal n'ont pas de périmètre à offrir).
                 if (onSearchInApp != null) {
-                    SelectionAction("Rechercher dans l'application") {
+                    SelectionAction(stringResource(R.string.search_in_app)) {
                         selectionText(ctx, menu.onCopy)?.let { onSearchInApp(it) }
                         toolbar.dismiss()
                     }
                 }
-                SelectionAction("Rechercher sur Internet") {
+                SelectionAction(stringResource(R.string.ui_rechercher_sur_internet)) {
                     selectionText(ctx, menu.onCopy)?.let {
                         openUrl(ctx, "https://www.google.com/search?q=" + android.net.Uri.encode(it))
                     }
@@ -1221,7 +1223,7 @@ private fun ArticleImage(url: String, onOpen: () -> Unit, onDoubleTap: () -> Uni
     // Une URL différente (balayage d'article) referme un menu resté ouvert.
     var menu by remember(url) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        coil.compose.AsyncImage(thumbModel(ctx, url), "Image de l'article",
+        coil.compose.AsyncImage(thumbModel(ctx, url), stringResource(R.string.article_image_desc),
             Modifier.fillMaxWidth().testTag("articleImage").combinedClickable(
                 // Le second appui d'un double appui est consommé par le détecteur de l'écran :
                 // `combinedClickable` n'en voit qu'un seul et ouvrirait la visionneuse par-dessus
@@ -1246,27 +1248,27 @@ private fun ImageActionsMenu(url: String, expanded: Boolean, onDismiss: () -> Un
     val scope = rememberCoroutineScope()
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
-            text = { Text("Copier l'image") },
+            text = { Text(stringResource(R.string.ui_copier_l_image)) },
             leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
             onClick = {
                 onDismiss()
                 scope.launch {
-                    toast(ctx, if (copyImage(ctx, url)) "Image copiée" else "Image non récupérée")
+                    toast(ctx, ctx.getString(if (copyImage(ctx, url)) R.string.article_image_copied else R.string.ui_image_non_recuperee))
                 }
             }
         )
         DropdownMenuItem(
-            text = { Text("Partager") },
+            text = { Text(stringResource(R.string.ui_partager_2)) },
             leadingIcon = { Icon(Icons.Filled.Share, null) },
             onClick = {
                 onDismiss()
                 scope.launch {
-                    if (!shareImage(ctx, url)) toast(ctx, "Image non récupérée")
+                    if (!shareImage(ctx, url)) toast(ctx, ctx.getString(R.string.ui_image_non_recuperee))
                 }
             }
         )
         DropdownMenuItem(
-            text = { Text("Rechercher sur Internet") },
+            text = { Text(stringResource(R.string.ui_rechercher_sur_internet)) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             onClick = {
                 openUrl(ctx, "https://lens.google.com/uploadbyurl?url=" + android.net.Uri.encode(url))
@@ -1280,7 +1282,7 @@ private fun ImageActionsMenu(url: String, expanded: Boolean, onDismiss: () -> Un
 private suspend fun copyImage(ctx: android.content.Context, url: String): Boolean {
     val uri = shareUri(ctx, url) ?: return false
     val clip = android.content.ClipData(
-        android.content.ClipDescription("Image", arrayOf("image/*")),
+        android.content.ClipDescription(ctx.getString(R.string.image_clip_label), arrayOf("image/*")),
         android.content.ClipData.Item(uri)
     )
     return ctx.getSystemService(android.content.ClipboardManager::class.java)
@@ -1296,7 +1298,7 @@ private suspend fun shareImage(ctx: android.content.Context, url: String): Boole
         putExtra(android.content.Intent.EXTRA_STREAM, uri)
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    ctx.startActivity(android.content.Intent.createChooser(i, "Partager l'image"))
+    ctx.startActivity(android.content.Intent.createChooser(i, ctx.getString(R.string.share_image)))
     return true
 }
 
@@ -1473,7 +1475,7 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
                 // L'appel est **inconditionnel** : `thumbModel` porte un `remember`, et un appel
                 // conditionnel le ferait varyre d'une composition à l'autre.
                 if (original) url else localModel,
-                "Image en plein écran",
+                stringResource(R.string.image_fullscreen_desc),
                 Modifier.fillMaxSize().testTag("viewerImage")
                     .graphicsLayer(
                         scaleX = scale, scaleY = scale,
@@ -1520,7 +1522,7 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
                     // copie locale au lieu de laisser un écran noir.
                     if (original) {
                         original = false
-                        toast(ctx, "Image d'origine indisponible")
+                        toast(ctx, ctx.getString(R.string.ui_image_d_origine_indisponible))
                     }
                 }
             )
@@ -1537,7 +1539,7 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
                         )
                 ) {
                     Icon(
-                        Icons.Filled.OpenInNew, "voir l'image d'origine",
+                        Icons.Filled.OpenInNew, stringResource(R.string.view_original_image),
                         tint = androidx.compose.ui.graphics.Color.White
                     )
                 }

@@ -304,14 +304,14 @@ class ImagePass(
             // Jamais avaler l'annulation : `execute` est suspendable, et une annulation
             // (déconnexion en cours de passe) deviendrait une « cause d'échec d'image ».
             if (it is CancellationException) throw it
-            return imageFailureCause(it)
+            return imageFailureCause(it, ctx)
         }
         if (result is coil.request.SuccessResult) return null
         val e = (result as? coil.request.ErrorResult)?.throwable
         // Coil enveloppe une réponse non 2xx : le code HTTP est plus parlant que « échec ».
         return (e as? coil.network.HttpException)?.response?.code
             ?.let { "HTTP $it" }
-            ?: imageFailureCause(e)
+            ?: imageFailureCause(e, ctx)
     }
 
     /** Remise à zéro au début d'une passe de synchronisation (message final). */

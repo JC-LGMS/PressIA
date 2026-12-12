@@ -22,4 +22,6 @@
     <exclude domain="database" path="pressia.db" />
     <exclude domain="database" path="pressia.db-wal" />
     <exclude domain="database" path="pressia.db-shm" />
+    <!-- La langue est un état de l'appareil : un transfert repart dans la langue du système. -->
+    <exclude domain="sharedpref" path="pressia_language.xml" />
 </full-backup-content>

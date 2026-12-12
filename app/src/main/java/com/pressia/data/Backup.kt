@@ -62,20 +62,27 @@ fun checkBackupFormat(root: JSONObject) {
     val raw = root.opt("backupVersion")
     val format = if (raw == null || raw == JSONObject.NULL) 1 else {
         require(raw is Number && raw.toDouble() == raw.toInt().toDouble()) {
-            "sauvegarde de format illisible ($raw) ; cette version-ci " +
-                "(${BuildConfig.VERSION_NAME}) ne sait pas la lire"
+            com.pressia.AppLanguage.stringOr(
+                com.pressia.R.string.backup_format_unreadable,
+                "sauvegarde de format illisible ($raw) ; cette version-ci (${BuildConfig.VERSION_NAME}) ne sait pas la lire",
+                raw, BuildConfig.VERSION_NAME
+            )
         }
         (raw as Number).toInt()
     }
     require(format <= BACKUP_VERSION) {
-        val author = root.optString("appVersionName").takeIf { it.isNotBlank() } ?: "inconnue"
-        "sauvegarde de la version $author (format $format) ; cette version-ci " +
-            "(${BuildConfig.VERSION_NAME}) ne sait pas la lire"
+        val author = root.optString("appVersionName").takeIf { it.isNotBlank() }
+            ?: com.pressia.AppLanguage.stringOr(com.pressia.R.string.backup_unknown_author, "inconnue")
+        com.pressia.AppLanguage.stringOr(
+            com.pressia.R.string.backup_format_version,
+            "sauvegarde de la version $author (format $format) ; cette version-ci (${BuildConfig.VERSION_NAME}) ne sait pas la lire",
+            author, format, BuildConfig.VERSION_NAME
+        )
     }
     // Les exports portent `app` depuis le premier commit : un JSON quelconque (ou d'une autre
     // application) ne doit pas être importé « à zéro » en effaçant au passage ce qu'il touche.
     require(root.optString("app") == "PressIA") {
-        "ce fichier n'est pas une sauvegarde PressIA"
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.backup_not_pressia, "ce fichier n'est pas une sauvegarde PressIA")
     }
 }
 

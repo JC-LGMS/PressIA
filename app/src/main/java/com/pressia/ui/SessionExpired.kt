@@ -5,13 +5,16 @@ package com.pressia.ui
 import com.pressia.data.CloudAccount
 
 /**
- * Message final du bandeau quand un compte a une session morte (401/403).
+ * Message final du bandeau quand un compte a une session morte (401/403), **sous forme de
+ * marqueur technique** : l'écran l'échange contre `sync_expired` dans la langue courante. Une
+ * phrase française en dur ferait sortir du français le jour où un nouvel écran affiche `syncMsg`
+ * tel quel.
  *
- * Le bandeau y joint le raccourci « Reconnecter » : c'est la même phrase qui sert de signal
+ * Le bandeau y joint le raccourci « Reconnecter » : c'est la même valeur qui sert de signal
  * entre le modèle ([com.pressia.ui.PressVM]) et l'écran ([com.pressia.MainActivity]), plutôt
  * qu'une comparaison de sous-chaîne.
  */
-const val EXPIRED_SESSION_MSG = "Session expirée : reconnectez le compte"
+const val EXPIRED_SESSION_MSG = "__expired_session__"
 
 /**
  * Écran où amène le raccourci « Reconnecter » du bandeau, pour un compte à la session expirée.

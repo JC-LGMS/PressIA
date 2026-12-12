@@ -8,7 +8,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.room.withTransaction
+import com.pressia.AppLanguage
 import com.pressia.BuildConfig
+import com.pressia.R
+import com.pressia.appString
 import com.pressia.data.local.*
 import com.pressia.data.readability.Readability
 import com.pressia.data.remote.*
@@ -76,15 +79,19 @@ class PressRepository(
     private val feedly: FeedProvider = FeedlyProvider(),
     private val inoreader: InoreaderProvider = InoreaderProvider(),
     private val freshrss: FreshRssProvider = FreshRssProvider(),
-    private val local: LocalProvider = LocalProvider()
+    private val local: LocalProvider = LocalProvider(ctx)
 ) {
-    /** Contexte applicatif. */
-    val appCtx: Context get() = ctx.applicationContext
+    /**
+     * Contexte applicatif, dans la langue de l'application. `applicationContext` seul resterait
+     * dans la langue du démarrage (Android 12 et antérieurs) : toute la couche données
+     * (`finishSync`, écrans de connexion) l'appelle pour ses messages.
+     */
+    val appCtx: Context get() = com.pressia.AppLanguage.wrap(ctx.applicationContext)
     private val dao get() = db.dao()
     /** Mesure du cache et VACUUM (voir `data/DbMaintenance.kt`). */
     private val maintenance = DbMaintenance(ctx, db)
     /** Statistiques de lecture (voir `data/StatsService.kt`). */
-    private val statsService = StatsService(db.dao(), prefs, maintenance)
+    private val statsService = StatsService(ctx, db.dao(), prefs, maintenance)
     /** Favicons (voir `data/FaviconService.kt`). */
     private val favicons = FaviconService(ctx, prefs, dao, { imagesAllowed() }, { syncStep.value = it })
     /** Passe images (voir `data/ImagePass.kt`). */
@@ -1094,10 +1101,10 @@ class PressRepository(
 
     /** Cause courte d'un échec de compte, pour le message final. */
     private fun syncFailureCause(e: Throwable): String = when (e) {
-        is java.net.SocketTimeoutException -> "délai dépassé"
-        is java.io.IOException -> "réseau indisponible"
+        is java.net.SocketTimeoutException -> ctx.appString(R.string.cause_timeout)
+        is java.io.IOException -> ctx.appString(R.string.cause_network)
         is retrofit2.HttpException -> "HTTP ${e.code()}"
-        else -> e::class.java.simpleName.ifBlank { "erreur" }
+        else -> e::class.java.simpleName.ifBlank { ctx.appString(R.string.cause_error) }
     }
 
     /**
@@ -1151,22 +1158,22 @@ class PressRepository(
         images.reset()
         val t0 = System.currentTimeMillis()
         try {
-        if (hasPendingSync()) syncStep.value = "Envoi des modifications…"
+        if (hasPendingSync()) syncStep.value = ctx.appString(R.string.sync_send_changes)
         val tPush = System.currentTimeMillis()
         pushQueue()
         val tDown = System.currentTimeMillis()
-        syncStep.value = "Réception des articles…"
-        val n = syncDown(withThumbs = false, onSource = { src -> syncStep.value = "Réception des articles… ($src)" })
+        syncStep.value = ctx.appString(R.string.sync_receiving)
+        val n = syncDown(withThumbs = false, onSource = { src -> syncStep.value = ctx.appString(R.string.sync_receiving_source, src) })
         val tImg = System.currentTimeMillis()
         // Session morte et rien de local : les images, le tableau « Read later » et les
         // favicons ne récupéreraient rien (le tableau répondrait 401 à nouveau). La passe
         // s'arrête sur les articles, et le bandeau annonce la reconnexion.
         val deadSession = allCloudSessionsExpired()
         val withThumbs = !deadSession && imagesAllowed()
-        if (withThumbs) syncStep.value = "Téléchargement des images…"
+        if (withThumbs) syncStep.value = ctx.appString(R.string.sync_downloading_images)
         if (!deadSession) supervisorScope {
             val thumbs = async {
-                if (withThumbs) syncImagesSafely { done, total -> syncStep.value = "Téléchargement des images… $done/$total" }
+                if (withThumbs) syncImagesSafely { done, total -> syncStep.value = ctx.appString(R.string.sync_images_progress, done, total) }
             }
             val later = async { readLater.sync() }
             thumbs.await()
@@ -1187,7 +1194,7 @@ class PressRepository(
         }
         // Journal (48 heures) : la réussite globale, ou une ligne par compte en échec avec sa cause.
         if (failuresByAccount.isEmpty()) {
-            logSync(SyncLogKind.OK, "", "Synchronisation terminée")
+            logSync(SyncLogKind.OK, "", ctx.appString(R.string.sync_done))
         } else {
             val labels = accountService.all().associate { it.id to it.label }
             failuresByAccount.forEach { (id, cause) ->
@@ -1244,14 +1251,14 @@ class PressRepository(
         // Listes et compteurs à jour avant la (longue) passe miniatures : l'accueil n'attend
         // pas la fin de la synchronisation. Les listes d'articles, elles, sont réactives.
         pokeLists()
-        if (withThumbs) syncStep.value = "Téléchargement des images…"
+        if (withThumbs) syncStep.value = ctx.appString(R.string.sync_downloading_images)
         if (readLaterInParallel) {
             // Images et « Read later » ensemble : un échec de l'un ne doit pas interrompre
             // l'autre (supervisorScope), et la passe images ne fait pas échouer la connexion.
             supervisorScope {
                 val imagesJob = async {
                     if (withThumbs) syncImagesSafely { done, total ->
-                        syncStep.value = "Téléchargement des images… $done/$total"
+                        syncStep.value = ctx.appString(R.string.sync_images_progress, done, total)
                     }
                 }
                 val later = async { readLater.sync() }
@@ -1259,7 +1266,7 @@ class PressRepository(
                 later.await()
             }
         } else if (withThumbs) {
-            syncImagesSafely { done, total -> syncStep.value = "Téléchargement des images… $done/$total" }
+            syncImagesSafely { done, total -> syncStep.value = ctx.appString(R.string.sync_images_progress, done, total) }
         }
     }
 
@@ -1290,7 +1297,7 @@ class PressRepository(
                     // Seuls les flux « local » : les abonnements d'un compte ont une URL de flux
                     // interne (« feed/… ») que le lecteur local ne sait pas interroger.
                     val localFeeds = repairLocalFeeds(dao.subscriptions().filter { isLocalProvider(it.provider) })
-                    if (localFeeds.isNotEmpty()) onSource?.invoke("flux locaux")
+                    if (localFeeds.isNotEmpty()) onSource?.invoke(ctx.appString(R.string.sync_local_feeds))
                     // Les flux et les rappels sont des **paramètres de la passe**, pas des champs
                     // d'un singleton : deux passes qui se chevauchent (passe de fond + ajout d'un
                     // flux local) n'écrasaient plus le compteur de bandeau de la première.
@@ -1302,7 +1309,7 @@ class PressRepository(
                         // Un flux nommé au fil de la réception : sans cela le bandeau restait sur
                         // « flux locaux » pendant que plusieurs dizaines de flux défilaient.
                         onFeed = { label, done, total ->
-                            syncStep.value = "Réception des articles… (flux locaux $done/$total : $label)"
+                            syncStep.value = ctx.appString(R.string.sync_receiving_local, done, total, label)
                         },
                         // Flux en échec : une ligne du journal par flux, avec son identifiant.
                         onError = { id, label, err -> logSync(SyncLogKind.ERROR, label, err, id) }
@@ -1349,7 +1356,7 @@ class PressRepository(
                         // celui du compte ; plusieurs comptes en parallèle partagent le bandeau,
                         // comme l'étape elle-même.
                         val step: (Int, Int) -> Unit = { d, t ->
-                            syncStep.value = "Réception des articles… ($label, flux $d/$t)"
+                            syncStep.value = ctx.appString(R.string.sync_receiving_account, label, d, t)
                         }
                         runCatching { syncAccount(account, feedId, max, step) }
                             .onFailure {
@@ -1428,13 +1435,13 @@ class PressRepository(
             rateFailures.clear()
             failuresByAccount.clear()
             val account = accountService.all().firstOrNull { it.id == accountId } ?: return@withContext 0
-            if (hasPendingSync()) syncStep.value = "Envoi des modifications…"
+            if (hasPendingSync()) syncStep.value = ctx.appString(R.string.sync_send_changes)
             pushQueue()
-            syncStep.value = "Réception des articles…"
+            syncStep.value = ctx.appString(R.string.sync_receiving)
             val (n, backfillUnread) = backfillArticles(account)
             // Vérification des flux (découverte + rattrapage, mêmes bornes) : à la connexion,
             // un flux muet reste sinon vide — et ses non-lus avec.
-            syncStep.value = "Vérification des flux…"
+            syncStep.value = ctx.appString(R.string.sync_checking_feeds)
             val prefsData = prefs.data.first()
             val keep = (prefsData[Prefs.MAX_ITEMS] ?: 1000).coerceAtLeast(1)
             val cutoff = historyCutoffMs(System.currentTimeMillis(), prefsData[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT)
@@ -1445,12 +1452,12 @@ class PressRepository(
             // Fenêtre serveur comme le backfill : à 1 mois, Feedly coupe côté serveur.
             val newerThanInit = historyNewerThan(prefsData[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT, cutoff)
             val (provAdded, serverTotal) = provisionHistory(account, subs, counts, keep, cutoff, backfillUnread, newerThanInit) { d, t ->
-                syncStep.value = "Vérification des flux… $d/$t"
+                syncStep.value = ctx.appString(R.string.sync_checking_progress, d, t)
             }
             val completed = n + provAdded
-            syncStep.value = "Réconciliation…"
+            syncStep.value = ctx.appString(R.string.sync_reconcile)
             reconcileAccount(account, completed, serverTotal)
-            syncStep.value = "Application de la rétention…"
+            syncStep.value = ctx.appString(R.string.sync_retention)
             val withThumbs = imagesAllowed()
             finishPass(withThumbs = withThumbs, readLaterInParallel = true)
             // Règles de recherche actives : même application qu'en fin de pipeline, et jamais
@@ -1462,7 +1469,7 @@ class PressRepository(
             }
             // Journal : même ligne de réussite/échec que la fin du pipeline (première connexion).
             if (failuresByAccount.isEmpty()) {
-                logSync(SyncLogKind.OK, "", "Synchronisation terminée (première connexion)")
+                logSync(SyncLogKind.OK, "", ctx.appString(R.string.sync_done_first))
             } else {
                 val labels = accountService.all().associate { it.id to it.label }
                 failuresByAccount.forEach { (id, cause) ->
@@ -2154,7 +2161,7 @@ class PressRepository(
         // par [backfillPages] avec un récit nul, elle reste silencieuse). `base` cumule les
         // flux précédents : le compteur ne repart jamais de zéro en cours de route.
         fun progress(base: Int, feedDone: Int, feedTotal: Int): (Int) -> Unit = { seenNow ->
-            syncStep.value = "Récupération de l'historique… ${minOf(base + seenNow, backfillSafetyCap)}/$backfillSafetyCap (flux $feedDone/$feedTotal)"
+            syncStep.value = ctx.appString(R.string.sync_history_progress, minOf(base + seenNow, backfillSafetyCap), backfillSafetyCap, feedDone, feedTotal)
         }
         val feeds = subs.map { it.id }
         if (feeds.isEmpty()) {
@@ -3055,7 +3062,7 @@ class PressRepository(
                 // Les icônes résolues aussi : une refonte du site change son icône, l'ancienne
                 // résolue serait périmée — tout est redécouvert (voir `syncFavicons`).
                 prefs.set(Prefs.FAVICON_RESOLVED, "")
-                syncStep.value = "Favicons en cours…"
+                syncStep.value = ctx.appString(R.string.sync_favicons)
                 val n = favicons.syncFavicons()
                 // La passe vient d'être refaite de zéro : elle compte comme celle du mois, et
                 // couvre les abonnements présents maintenant.
@@ -3242,7 +3249,7 @@ class PressRepository(
      */
     suspend fun importOpml(xml: String): OpmlImport = withContext(Dispatchers.IO) {
         val feeds = parseOpml(xml)
-        require(feeds.isNotEmpty()) { "aucun flux dans ce fichier" }
+        require(feeds.isNotEmpty()) { AppLanguage.stringOr(R.string.opml_empty, "aucun flux dans ce fichier") }
         val known = dao.subscriptions().filter { it.id.contains("://") }
             .map { feedUrlKey(it.id) }.toMutableSet()
         val rows = ArrayList<SubscriptionEntity>()
@@ -3367,7 +3374,7 @@ class PressRepository(
         val targets = from.filter { f -> accounts.any { it.id == f.accountId } }
         if (targets.isNotEmpty()) {
             val where = targets.joinToString(", ") { feedAccountLabel(it.accountId, accounts) }
-            onStep?.invoke("Retrait du flux chez $where…")
+            onStep?.invoke(ctx.appString(R.string.feed_remove_step, where))
             targets.forEach { f ->
                 val account = accounts.first { it.id == f.accountId }
                 try {
@@ -3398,7 +3405,7 @@ class PressRepository(
      * survivent à un désabonnement comme à une suppression de compte).
      */
     private suspend fun purgeFeed(feedId: String, onStep: ((String) -> Unit)? = null) {
-        onStep?.invoke("Suppression des articles et des images de l'appareil…")
+        onStep?.invoke(ctx.appString(R.string.feed_purge_step))
         // URLs d'images relevées avant la suppression des lignes : miniature déclarée et images
         // du corps (HTML complet ou extrait). Les images des autres flux partageant une URL
         // restent en cache — le filtre est appliqué plus bas, une fois les articles partis.
@@ -3616,8 +3623,8 @@ fun mergeIncomingArticle(
  * bandeau (« Voir le détail »). Pure, testée.
  */
 fun imageFailureNote(count: Int, interrupted: Boolean): String? = when {
-    interrupted -> ". Images non récupérées (téléchargement interrompu)"
-    count > 0 -> ". Images non récupérées : $count image${if (count > 1) "s" else ""}"
+    interrupted -> com.pressia.AppLanguage.stringOr(com.pressia.R.string.images_interrupted_suffix, ". Images non récupérées (téléchargement interrompu)")
+    count > 0 -> com.pressia.AppLanguage.stringOr(com.pressia.R.string.images_failed_suffix, ". Images non récupérées : $count image${if (count > 1) "s" else ""}", count)
     else -> null
 }
 

@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data.local
 
+import com.pressia.appString
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.os.Build
+import com.pressia.R
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
 import com.pressia.data.remote.awaitResponse
@@ -32,7 +35,7 @@ import java.util.concurrent.TimeUnit
 /** Corps d'image au-delà du plafond ([ThumbStore.MAX_SOURCE_BYTES]) : le vrai motif dans le
  *  détail de synchro. Les CDN servent des originales de 30 Mo, qui n'ont pas à descendre sur un
  *  téléphone — sans ce plafond la requête allait jusqu'au délai et s'annonçait « délai dépassé ». */
-class ImageTooLargeException : IOException("image trop lourde")
+class ImageTooLargeException : IOException(com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_too_large, "image trop lourde"))
 
 /**
  * Intercepteur OkHttp (client de Coil) qui coupe le téléchargement dès que le plafond est
@@ -103,13 +106,13 @@ fun avifOriginInterceptor(): okhttp3.Interceptor = okhttp3.Interceptor { chain -
  * `InterruptedIOException` couvre le délai **total** d'un appel OkHttp (son message est
  * « timeout ») : une image lourde qui dépasse le plafond de temps était dite « connexion
  * impossible », alors que la connexion marchait. */
-fun imageFailureCause(e: Throwable?): String = when {
-    e is ImageTooLargeException -> "image trop lourde"
-    e is InterruptedIOException -> "délai dépassé"
-    e is UnknownHostException -> "hôte introuvable"
-    e is SocketException -> "connexion coupée"
-    e is IOException -> "connexion impossible"
-    else -> "échec"
+fun imageFailureCause(e: Throwable?, ctx: Context? = null): String = when {
+    e is ImageTooLargeException -> ctx?.appString(R.string.image_too_large) ?: "image trop lourde"
+    e is InterruptedIOException -> ctx?.appString(R.string.image_timeout) ?: "délai dépassé"
+    e is UnknownHostException -> ctx?.appString(R.string.image_unknown_host) ?: "hôte introuvable"
+    e is SocketException -> ctx?.appString(R.string.image_connection_lost) ?: "connexion coupée"
+    e is IOException -> ctx?.appString(R.string.image_connection_impossible) ?: "connexion impossible"
+    else -> ctx?.appString(R.string.image_failure) ?: "échec"
 }
 
 /** Le corps téléchargé est-il un SVG ? BitmapFactory ne sait pas le décoder, AndroidSVG si ;
@@ -320,35 +323,35 @@ object ThumbStore {
                 val decoded = http.newCall(Request.Builder().url(url).get().build())
                     .awaitResponse().use { resp ->
                         if (!resp.isSuccessful) return@withContext "HTTP ${resp.code}"
-                        val body = resp.body ?: return@withContext "réponse vide"
+                        val body = resp.body ?: return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.local_empty_response, "réponse vide")
                         // Taille annoncée au-delà du plafond : inutile de la télécharger.
-                        if (exceedsCap(body.contentLength(), MAX_SOURCE_BYTES)) return@withContext "image trop lourde"
+                        if (exceedsCap(body.contentLength(), MAX_SOURCE_BYTES)) return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_too_large, "image trop lourde")
                         contentType = body.contentType()?.toString()
                         val capped = CappedInputStream(body.byteStream(), MAX_SOURCE_BYTES.toLong())
                         val stream = BufferedInputStream(capped, HEAD_BUFFER)
                         head = readHead(stream, SVG_SNIFF_BYTES)
-                        if (head.isEmpty()) return@withContext "image vide"
+                        if (head.isEmpty()) return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_empty, "image vide")
                         stream.reset()
                         if (isSvgImage(head)) {
                             // Un SVG se lit entier (quelques kilo-octets) : AndroidSVG veut le
                             // document, et BitmapFactory rendrait `null` — l'image resterait
                             // éternellement en échec.
                             val bytes = readCapped(stream, MAX_SOURCE_BYTES)
-                                ?: return@withContext "image trop lourde"
-                            decodeSvg(bytes, maxW, maxH) ?: return@withContext "image illisible"
+                                ?: return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_too_large, "image trop lourde")
+                            decodeSvg(bytes, maxW, maxH) ?: return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_unreadable, "image illisible")
                         } else if (isAvifImage(head)) {
                             // AVIF : lu entier (voir `decodeAvif`), et seulement à partir
                             // d'Android 12 — avant, le système ne connaît pas le format.
-                            if (Build.VERSION.SDK_INT < 31) return@withContext "AVIF non pris en charge"
+                            if (Build.VERSION.SDK_INT < 31) return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_avif_unsupported, "AVIF non pris en charge")
                             val bytes = readCapped(stream, MAX_SOURCE_BYTES)
-                                ?: return@withContext "image trop lourde"
-                            decodeAvif(bytes, maxW, maxH) ?: return@withContext "image illisible"
+                                ?: return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_too_large, "image trop lourde")
+                            decodeAvif(bytes, maxW, maxH) ?: return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_unreadable, "image illisible")
                         } else {
                             val decoded = decodeRaster(stream, maxW, maxH)
                             // BitmapFactory avale parfois l'exception d'E/S : le drapeau du
                             // flux plafonné dit alors le vrai motif.
-                            if (decoded == null && capped.overflowed) return@withContext "image trop lourde"
-                            decoded ?: return@withContext "image illisible"
+                            if (decoded == null && capped.overflowed) return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_too_large, "image trop lourde")
+                            decoded ?: return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.image_unreadable, "image illisible")
                         }
                     }
                 val (w, h) = fitSize(decoded.width, decoded.height, maxW, maxH)
@@ -377,7 +380,7 @@ object ThumbStore {
                     }
                     if (!tmp.renameTo(target)) {
                         tmp.delete()
-                        return@withContext "écriture impossible"
+                        return@withContext com.pressia.AppLanguage.stringOr(com.pressia.R.string.write_impossible, "écriture impossible")
                     }
                     // L'ancienne miniature de l'autre format resterait prioritaire à
                     // l'affichage (`cachedFile` essaie .jpg avant .png) : elle part.

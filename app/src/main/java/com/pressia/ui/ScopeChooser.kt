@@ -14,12 +14,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pressia.R
 import com.pressia.data.PressRepository
 import com.pressia.data.local.SubscriptionEntity
 
@@ -30,6 +32,15 @@ import com.pressia.data.local.SubscriptionEntity
 data class ScopeEntry(val scope: Scope, val feed: SubscriptionEntity? = null) {
     val folder: Boolean get() = feed == null && scope.categoryId != null
 }
+
+/**
+ * Libellé affiché d'une portée : « tous les articles » est une chaîne d'interface, relue dans la
+ * langue courante — le [Scope] du ViewModel garde sinon le libellé figé à sa création, et changer
+ * de langue recrée l'activité sans recréer le ViewModel. Un dossier ou un flux garde son nom.
+ */
+@Composable
+fun Scope.labelInApp(): String =
+    if (feedId == null && categoryId == null) stringResource(R.string.nav_all_articles) else label
 
 /**
  * Entrées de choix de portée **dans l'ordre de la page Accueil** : les dossiers tels que
@@ -112,7 +123,7 @@ fun ScopeChooser(
     selectedFeedId: String?,
     onPick: (Scope) -> Unit,
     modifier: Modifier = Modifier,
-    allLabel: String = "Tous les articles"
+    allLabel: String = stringResource(R.string.nav_all_articles)
 ) {
     val entries = remember(vm.folders, vm.subs) { scopeEntries(vm.folders, vm.subs) }
     Column(modifier) {
