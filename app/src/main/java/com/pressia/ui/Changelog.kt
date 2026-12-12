@@ -74,6 +74,20 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.57",
+        listOf(
+            ChangelogItem(
+                "2026-12-12",
+                "Sélection d'article : le menu reste après « Tout sélectionner »",
+                "Le menu de sélection d'un article (appui long) se refermait dès « Tout " +
+                    "sélectionner » : il fallait réappuyer sur le texte pour copier, chercher ou " +
+                    "traduire. Il reste désormais affiché, posé sur la sélection complète, pour " +
+                    "enchaîner directement sur une action.",
+                time = "23:53"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.56",
         listOf(
             ChangelogItem(

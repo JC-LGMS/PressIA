@@ -1099,7 +1099,10 @@ internal fun SelectionActions(
         ) {
             Column(Modifier.padding(vertical = 2.dp).widthIn(max = 240.dp)) {
                 SelectionAction(stringResource(R.string.action_copy)) { menu.onCopy?.invoke(); toolbar.dismiss() }
-                SelectionAction(stringResource(R.string.action_select_all)) { menu.onSelectAll?.invoke(); toolbar.dismiss() }
+                // Le menu reste affiché : « Tout sélectionner » sert justement à enchaîner sur
+                // une action (copier, rechercher, traduire) ; Compose le repositionne sur la
+                // nouvelle sélection.
+                SelectionAction(stringResource(R.string.action_select_all)) { menu.onSelectAll?.invoke() }
                 // Champ éditable (recherche de l'À propos) : coller et couper restent utiles.
                 menu.onPaste?.let { paste ->
                     SelectionAction("Coller") { paste(); toolbar.dismiss() }

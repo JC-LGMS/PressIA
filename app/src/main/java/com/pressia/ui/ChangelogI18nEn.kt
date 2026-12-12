@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-12|23:53|Sélection d'article : le menu reste après « Tout sélectionner »" to ChangelogTranslation(
+    "Article selection: the menu stays after “Select all”",
+    "The article selection menu (long press) closed as soon as “Select all” was tapped: you had to press the text again to copy, search or translate. It now stays open, placed on the full selection, so you can go straight on to an action."
+    ),
     "2026-12-12|23:25|Interface multilingue : six langues" to ChangelogTranslation(
     "Multilingual interface: six languages",
     "Full translation of the interface, using Android resources.\n" +
