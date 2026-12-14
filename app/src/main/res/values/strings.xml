@@ -41,6 +41,7 @@
     <string name="ui_partager_2">Partager</string>
     <string name="ui_image_non_recuperee">Image non récupérée</string>
     <string name="ui_rechercher_sur_internet">Rechercher sur Internet</string>
+    <string name="ui_traduire">Traduire</string>
     <string name="ui_image_d_origine_indisponible">Image d\'origine indisponible</string>
     <string name="ui_rien_a_lire_dans_cet_article">Rien à lire dans cet article</string>
     <string name="ui_synthese_vocale_indisponible">Synthèse vocale indisponible</string>
@@ -439,7 +440,7 @@
     <string name="about_4_title">Lecture hors-ligne et article complet</string>
     <string name="about_4_body">Extraits, images et articles complets (extraits via Readability) sont conservés pour lire sans réseau. « Images hors-ligne » et « Wi-Fi uniquement » règlent ce qui se télécharge et quand. Quand l\'extraction échoue (site protégé ou injoignable), l\'article reste affiché dans sa version du flux, avec un message qui dit pourquoi.</string>
     <string name="about_5_title">Écran article : texte, tableaux, vidéos</string>
-    <string name="about_5_body">Le contenu du flux est mis en forme : titres, gras, italique, souligné, barré, surligné, listes, citations, légendes et tableaux (en-tête et lignes alternées). Un lien reste dans sa phrase. Le texte se sélectionne (appui long) avec deux actions en plus de Copier : « Rechercher sur Internet » et « Traduire » ; le même menu sert dans À propos et dans le Journal des modifications. Une vidéo YouTube se lit dans l\'article (plein écran par le bouton d\'agrandir, titre sous le lecteur) ; une iframe qui n\'est pas une vidéo — carte d\'un autre article, formulaire — s\'affiche en lien, jamais comme un lecteur.</string>
+    <string name="about_5_body">Le contenu du flux est mis en forme : titres, gras, italique, souligné, barré, surligné, listes, citations, légendes et tableaux (en-tête et lignes alternées). Un lien reste dans sa phrase. Le texte se sélectionne (appui long) avec nos actions ajoutées au menu de sélection : « Rechercher dans l\'application », « Rechercher sur Internet » et « Traduire » (les deux dernières aussi dans À propos et dans le Journal des modifications). Une vidéo YouTube se lit dans l\'article (plein écran par le bouton d\'agrandir, titre sous le lecteur) ; une iframe qui n\'est pas une vidéo — carte d\'un autre article, formulaire — s\'affiche en lien, jamais comme un lecteur.</string>
     <string name="about_6_title">Images : grand format sans re-téléchargement</string>
     <string name="about_6_body">Toucher une image de l\'article l\'ouvre en plein écran (pincer pour zoomer, tap pour fermer). PressIA y affiche la copie déjà téléchargée — la miniature conservée par la synchronisation, ou l\'image du corps servie par le cache disque : ouvrir une image ne redemande rien au réseau.</string>
     <string name="about_7_title">Vues : compacte, liste, carte, magazine</string>

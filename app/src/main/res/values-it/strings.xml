@@ -41,6 +41,7 @@
     <string name="ui_partager_2">Condividi</string>
     <string name="ui_image_non_recuperee">Immagine non scaricata</string>
     <string name="ui_rechercher_sur_internet">Cerca su Internet</string>
+    <string name="ui_traduire">Traduci</string>
     <string name="ui_image_d_origine_indisponible">Immagine originale non disponibile</string>
     <string name="ui_rien_a_lire_dans_cet_article">Niente da leggere in questo articolo</string>
     <string name="ui_synthese_vocale_indisponible">Sintesi vocale non disponibile</string>
@@ -437,7 +438,7 @@
     <string name="about_4_title">Lettura offline e articolo completo</string>
     <string name="about_4_body">Estratti, immagini e articoli completi (estratti tramite Readability) sono conservati per leggere senza rete. « Immagini offline » e « Solo Wi-Fi » regolano cosa si scarica e quando. Quando l\'estrazione fallisce (sito protetto o irraggiungibile), l\'articolo resta mostrato nella sua versione del feed, con un messaggio che ne spiega il motivo.</string>
     <string name="about_5_title">Schermata articolo: testo, tabelle, video</string>
-    <string name="about_5_body">Il contenuto del feed viene formattato: titoli, grassetto, corsivo, sottolineato, barrato, evidenziato, elenchi, citazioni, didascalie e tabelle (intestazione e righe alternate). Un link resta nella sua frase. Il testo si seleziona (pressione lunga) con due azioni oltre a Copia: « Cerca su Internet » e « Traduci »; lo stesso menu serve in Informazioni e nel Diario delle modifiche. Un video YouTube si guarda nell\'articolo (schermo intero con il pulsante di ingrandimento, titolo sotto il lettore); un iframe che non è un video — mappa di un altro articolo, modulo — viene mostrato come link, mai come lettore.</string>
+    <string name="about_5_body">Il contenuto del feed viene formattato: titoli, grassetto, corsivo, sottolineato, barrato, evidenziato, elenchi, citazioni, didascalie e tabelle (intestazione e righe alternate). Un link resta nella sua frase. Il testo si seleziona (pressione lunga) con le nostre azioni aggiunte al menu di selezione: «Cerca nell\'app», «Cerca su Internet» e «Traduci» (le ultime due anche in Informazioni e nel Diario delle modifiche). Un video YouTube si guarda nell\'articolo (schermo intero con il pulsante di ingrandimento, titolo sotto il lettore); un iframe che non è un video — mappa di un altro articolo, modulo — viene mostrato come link, mai come lettore.</string>
     <string name="about_6_title">Immagini: grande formato senza riscaricare</string>
     <string name="about_6_body">Toccare un\'immagine dell\'articolo la apre a schermo intero (pizzica per lo zoom, tocca per chiudere). PressIA mostra la copia già scaricata — la miniatura conservata dalla sincronizzazione, o l\'immagine del corpo servita dalla cache su disco: aprire un\'immagine non chiede nulla di nuovo alla rete.</string>
     <string name="about_7_title">Viste: compatta, elenco, scheda, rivista</string>

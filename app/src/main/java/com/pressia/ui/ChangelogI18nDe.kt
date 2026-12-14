@@ -4,6 +4,16 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-14|01:20|Sélection de texte : les actions passent par le menu du système" to ChangelogTranslation(
+    "Textauswahl: die Aktionen wandern ins Systemmenü",
+    "Compose 1.12 zeichnet das Auswahlmenü selbst: die App zeichnet jetzt ihr eigenes, das die Einträge des Systems übernimmt und eigene hinzufügt.\n" +
+        "\n" +
+        "- Das Menü behält die Textbefehle des Systems und die Aktionen anderer Apps (zum Beispiel \"Übersetzen\" von Google Übersetzer) und fügt dann die drei Leseaktionen hinzu: In der App suchen, Im Internet suchen, Übersetzen.\n" +
+        "- Diese Aktionen kommen nur an, wenn das Manifest sie deklariert (`<queries>`): Seit Android 11 blendet das System andere Apps aus, und das Menü zeigte keine.\n" +
+        "- Der ausgewählte Text wird direkt gelesen, ohne Umweg über die Zwischenablage.\n" +
+        "- Die Übersetzung behält die Textstruktur: Titel, Zwischentitel, Aufzählungspunkte und Zitate stehen je auf ihrer eigenen Zeile und sind als solche gekennzeichnet.\n" +
+        "- Die eigene Leiste und das experimentelle Compose-Flag, das sie am Leben hielt, entfallen."
+    ),
     "2026-12-12|23:53|Sélection d'article : le menu reste après « Tout sélectionner »" to ChangelogTranslation(
     "Artikelauswahl: das Menü bleibt nach „Alles auswählen“ offen",
     "Das Auswahlmenü eines Artikels (langes Drücken) schloss sich, sobald du „Alles auswählen“ angetippt hast: du musstest den Text erneut antippen, um zu kopieren, zu suchen oder zu übersetzen. Es bleibt jetzt offen, über der ganzen Auswahl platziert, damit du direkt eine Aktion anschließen kannst."

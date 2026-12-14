@@ -1189,47 +1189,73 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   (`inPlayer`), qui garde son double appui. `lastDoubleTapAt` empêche l'image tapée par ce second
   appui d'ouvrir la visionneuse (`combinedClickable` ne voit qu'un appui simple).
   Les trois actions de lecture — « Rechercher dans l'application », « Rechercher sur Internet » et
-  « Traduire » — viennent d'un `TextToolbar` propre à l'écran (`ArticleTextToolbar`, posé dans
-  `LocalTextToolbar` autour du `SelectionContainer`). **Compose 1.12 ignore `LocalTextToolbar`**
-  quand son nouveau menu contextuel est actif : `SelectionContainer` passe par
-  `ContextMenuArea` et affiche la barre système (« Copier », « Lire à voix haute »), nos entrées
-  disparaissent. `PressIAApp.onCreate` pose donc
-  `ComposeFoundationFlags.isNewContextMenuEnabled = false` (avant `super.onCreate()`, comme le
-  demande la documentation du drapeau) : c'est le seul chemin qui passe par notre barre.
-  `shortcut:` ce drapeau est expérimental ; la vraie sortie est l'API `TextContextMenuProvider`,
-  qui ajoutera nos entrées au menu système quand elle sera stable. Compose ne livre pas le texte
-  sélectionné à la barre, si bien que chaque action **copie** la sélection (même rappel que
-  « Copier ») puis relit le presse-papiers (`selectionText`). La recherche **dans l'application**
-  (écran article seulement, pas les pages À propos/journal) pose la portée du flux de l'article
-  (`onSearch(Scope(feedId = …))`), écrit le texte dans `vm.searchQuery` et lance `vm.runSearch()`
-  aussitôt. Depuis Compose 1.12, la sélection a une API publique : `SelectionContainer(state =
-  rememberSelectionState())` et `SelectionState.clear()` — c'est ce qui remplace le contournement
-  par recréation (voir plus bas).
-  **Le menu est dessiné dans la fenêtre de l'écran, pas en `Popup`** (`SelectionActions`) : un
-  `Popup` focusable n'y recevait ni l'appui à côté ni Retour (constaté sur l'émulateur). Il se pose
-  à **écart constant du doigt** (`MENU_GAP`, 40 dp — plus haut qu'une ligne, sinon il couvre le mot
-  touché, et assez large pour laisser voir les poignées) : au-dessus quand il y a la place, sinon
-  dessous. Ne pas s'ancrer au `rect` de `showMenu` : c'est bien le rectangle de la sélection (un mot
-  fait 160 px de large), mais Compose 1.7 le décale de ~65 dp vers le haut (mesuré à l'écran), d'où
-  un menu plusieurs lignes au-dessus du mot touché. `selectionAnchor` (même fichier) mémorise le
-  doigt en passant `Initial`, sans rien consommer — sauf le **relâchement d'un appui long** : un
-  lien est un `clickable`, qui ouvre son adresse au relâchement même après un appui long ; le
-  consommer annule ce clic, et l'appui long sélectionne le mot (les liens ne sont plus des
-  `LinkAnnotation`, voir plus haut). Le menu reste **invisible tant que rien ne permet de le
-  poser** (`placed` : origine de la zone, taille de la fenêtre et hauteur mesurée) : à la première
-  composition ces trois valeurs manquent, et le menu apparaissait à l'emplacement par défaut avant
-  de sauter à sa place (visiblement, un saut de plusieurs dizaines de pixels). Un voile transparent
-  ferme au premier appui
-  ailleurs, et `BackHandler` le ferme aussi. **L'appui à côté ferme le menu et retire la sélection
-  d'un seul geste**, par `SelectionState.clear()` (API de Compose 1.12) : la recréation de la zone
-  (`key`) qui servait avant rejouait toute la page, images comprises. Le `BackHandler`, lui, ne
-  ferme que le menu : la sélection reste, avec ses poignées.
-  Deux garde-fous dans `ArticleTextToolbar` : un `hide()` moins de
-  250 ms après un `showMenu` est ignoré (un champ éditable voisin le déclenche), et la sélection
-  fermée par l'utilisateur n'est pas rallumée par Compose (`dismissedRect`, 800 ms).
+  « Traduire » — sont **ajoutées au menu de sélection** (`selectionMenu`, `ArticleScreen.kt` :
+  `Modifier.appendTextContextMenuComponents` + `item`), et c'est **notre** menu qui les affiche.
+  Depuis Compose 1.12, `ContextMenuArea` remplace `LocalTextToolbar` (l'ancienne barre maison
+  `ArticleTextToolbar` et le drapeau `ComposeFoundationFlags.isNewContextMenuEnabled = false` ont
+  disparu). Le seul point d'extension public est l'**interface** `TextContextMenuProvider`
+  (`basicTextContextMenuProvider` et `ProvideBasicTextContextMenu` sont *internal in file*) :
+  `PressiaSelectionMenu` l'implémente, est posé sur `LocalTextContextMenuToolbarProvider` et
+  `…DropdownProvider`, et `showTextContextMenu` reste **suspendu** jusqu'à la fermeture
+  (`suspendCancellableCoroutine`). `TextContextMenuDataProvider` donne les entrées toutes faites —
+  `Copier`, `Tout sélectionner`, Coller et Couper d'un champ éditable, actions `PROCESS_TEXT` des
+  autres applications — que `SelectionMenu` affiche **dans cet ordre** : commandes du système, puis
+  actions des applications installées (c'est par là qu'arrive le « Traduire » de Google
+  Traduction), puis les nôtres. **Sans `<queries>` dans le manifeste, aucune n'arrive** : la
+  visibilité des paquets (API 30+) filtre `queryIntentActivities`, y compris pour Compose, qui
+  tourne dans notre processus — le menu PROCESS_TEXT est alors vide (constaté : deux activités sur
+  l'émulateur, aucune affichée). Seule exception : **« Lire à voix haute »**, qui est lui aussi un
+  `PROCESS_TEXT` (celui de TalkBack) et non une action sur le texte ; la plateforme n'offre aucun
+  autre critère pour l'isoler, `readAloudLabels` résout donc les activités `PROCESS_TEXT` et
+  retient celles dont le nom contient `selecttospeak`/`readaloud` — aucune correspondance, rien
+  n'est caché.
+  Pourquoi ce détour : la barre du système renvoyait nos trois entrées dans son **débordement
+  `⋮`** (deux appuis au lieu d'un, constaté à l'écran), et un test Compose ne la voit pas.
+  `data.position(anchor())` rend le doigt **dans la zone** (mesuré : 986 pour un appui à 1 290
+  alors que la zone commence à 284) — rien à retrancher ; `contentBounds`, le rectangle de la
+  sélection, est dans la même zone et sert désormais d'ancre : le menu est **centré sur la
+  sélection** et posé juste au-dessus d'elle (ou juste en dessous), et non plus sur le doigt —
+  qui n'est plus dans la sélection dès qu'on tire une poignée. Sa largeur est celle du libellé le
+  plus long (`width(IntrinsicSize.Max)` sur la colonne, dont les lignes prennent
+  `fillMaxWidth()` ; `widthIn(max = MENU_MAX_WIDTH)` = 240 dp la plafonne — sans l'intrinsèque,
+  `fillMaxWidth` remplissait ce plafond et le menu restait large comme lui), et c'est la taille
+  mesurée par `onSizeChanged` qui sert à le centrer et à le contenir dans l'écran. Le menu est
+  dessiné dans la fenêtre : `MENU_GAP` **20 dp** au-dessus du rectangle, et **en dessous**
+  `MENU_BELOW_INSET` **18 dp** *retirés* du bas de ce rectangle — mesuré, `contentBounds.bottom`
+  tombe 38 dp sous les jambages et 17 dp sous la poignée de sélection, si bien que le même écart
+  y laissait deux fois plus de vide qu'au-dessus (46 dp visibles constatés). Pas en `Popup` : un
+  `Popup` focusable ne recevait ni l'appui à côté ni Retour (constaté).
+  **L'appui à côté et Retour ferment
+  le menu et retirent la sélection** (`Menu.dismiss` → `SelectionState.clear()`) : `close()` seul
+  laissait Compose rouvrir le menu aussitôt (constaté à l'écran) ; une action du menu, elle, garde
+  la sélection. Dans un **champ éditable** (recherche de l'À propos, du Journal) la sélection n'est
+  pas la nôtre, `clear()` ne la touche donc pas : d'où `DISMISS_GUARD_MS` (300 ms), délai pendant
+  lequel une demande d'affichage juste après un refus est ignorée — sans lui le menu ne se fermait
+  plus du tout dans ces champs (constaté, et couvert par
+  `le_menu_de_selection_se_ferme_dans_un_champ_editable`). `showTextContextMenu` ferme aussi le menu
+  précédent s'il en restait un (clic secondaire pendant un menu ouvert) : sinon sa coroutine
+  resterait suspendue pour toujours. Le texte de nos entrées vient de `SelectionState.selectedTexts`, tenu à jour par
+  `SelectionContainer` : plus de copie par le presse-papiers pour le lire. La recherche **dans
+  l'application** (écran article seulement, pas les pages À propos/journal) pose la portée du flux
+  de l'article (`onSearch(Scope(feedId = …))`), écrit le texte dans `vm.searchQuery` et lance
+  `vm.runSearch()` aussitôt, puis `close()` referme le menu. La sélection a une API publique :
+  `SelectionContainer(state = rememberSelectionState())` et `SelectionState.clear()` — c'est ce qui
+  remplace le contournement par recréation (voir plus bas).
+  **La traduction garde la structure** (`translateSource`, `ArticleBlocks.kt`, testée) : chaque
+  bloc sélectionné part sur sa propre ligne, et le titre de l'article, les intertitres, les puces et
+  les citations prennent un préfixe Markdown (`#`, `##`, `- `, `>`). La sélection ne transporte que
+  du texte, sans son genre : `translateSource` le retrouve en reconnaissant le fragment dans les
+  blocs affichés, en avançant dans l'ordre du document (un même fragment deux fois tombe ainsi sur
+  son propre bloc ; un fragment non reconnu reste du texte courant). Le titre n'est reconnu que sur
+  le **premier** fragment et s'il **ouvre** le titre : un mot du corps repris dans le titre reste du
+  texte courant. Le texte part par `ACTION_PROCESS_TEXT` ciblé sur Google Traduction (puis par un
+  partage) : cela ouvre son **panneau flottant** avec le texte, là où l'URL se faisait détourner par
+  le navigateur vers l'application, qui en perdait le texte. Les actions du classifieur système
+  (celles qui donnent ce panneau dans les autres applications) sont `internal` dans Compose :
+  impossible de les dessiner ici.
   **Les pages de texte ont le même menu** : `SelectableArea` (À propos, Journal des modifications)
-  pose le même `SelectionContainer` + barre, avec Coller/Couper en plus quand la zone contient un
-  champ éditable.
+  pose le même `SelectionContainer`, sans l'entrée « Rechercher dans l'application » (pas de
+  périmètre à offrir) ; Coller et Couper viennent du système quand la zone porte un champ éditable.
 
 ### Images : appui long et visionneuse
 
@@ -2325,7 +2351,6 @@ Les compromis connus portent un commentaire `shortcut:` dans le code (liste à j
 | Où | Limite |
 |---|---|
 | `AppLanguage.kt` | le repli français des messages de données est une copie non vérifiée des ressources |
-| `PressIAApp.kt` | menu de sélection du texte par un drapeau expérimental de Compose |
 | `PressRepository.kt` | une image du corps partagée est purgée puis retéléchargée |
 | `AutoBackup.kt` | la copie n'est pas réécrite juste après une restauration |
 | `ArticleSpeech.kt` | le TTS système n'offre ni pause ni progression |

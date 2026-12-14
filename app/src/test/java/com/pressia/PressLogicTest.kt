@@ -72,6 +72,7 @@ import com.pressia.ui.theme.toHex
 import com.pressia.ui.ABlock
 import com.pressia.ui.articleSpeechText
 import com.pressia.ui.speechChunks
+import com.pressia.ui.translateSource
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.*
 import org.junit.Test
@@ -292,6 +293,68 @@ class PressLogicTest {
         // Page sans flux : rien à proposer.
         assertTrue(discoverFeedsInHtml("<html><head></head></html>", "https://ex.com/").isEmpty())
     }
+    @Test fun `traduction, la structure des blocs est gardee`() {
+        // La sélection ne transporte que du texte : le genre est retrouvé dans les blocs, en
+        // avançant dans l'ordre du document (deux fois le même fragment ne se confond pas).
+        val blocks = listOf(
+            ABlock.T("Premier paragraphe du corps.", kind = ABlock.Kind.Body),
+            ABlock.T("Un intertitre", kind = ABlock.Kind.Title2),
+            ABlock.T("Second paragraphe du corps.", kind = ABlock.Kind.Body),
+            ABlock.T("Une puce", kind = ABlock.Kind.Bullet),
+            ABlock.T("Une citation", kind = ABlock.Kind.Quote),
+            ABlock.T("Une légende", kind = ABlock.Kind.Caption)
+        )
+        val chunks = listOf(
+            "Titre de l'article",
+            "Premier paragraphe",
+            "Un intertitre",
+            "Second paragraphe",
+            "Une puce",
+            "Une citation",
+            "Une légende"
+        )
+        assertEquals(
+            "# Titre de l'article\n\n" +
+                "Premier paragraphe\n\n" +
+                "## Un intertitre\n\n" +
+                "Second paragraphe\n\n" +
+                "- Une puce\n\n" +
+                "> Une citation\n\n" +
+                "Une légende",
+            translateSource(chunks, "Titre de l'article", blocks)
+        )
+        // Sans titre ni blocs (pages À propos, journal) : le texte, tel quel.
+        assertEquals("un\n\ndeux", translateSource(listOf("un", "deux"), null, emptyList()))
+    }
+
+    @Test fun `traduction, un fragment repete tombe sur son propre bloc`() {
+        // Deux blocs de même texte et de genres différents : le pointeur avance après chaque
+        // trouvaille, sinon les deux fragments prendraient le genre du premier.
+        val blocks = listOf(
+            ABlock.T("En bref", kind = ABlock.Kind.Bullet),
+            ABlock.T("En bref", kind = ABlock.Kind.Body)
+        )
+        assertEquals("- En bref\n\nEn bref", translateSource(listOf("En bref", "En bref"), null, blocks))
+    }
+
+    @Test fun `traduction, un mot du corps repris dans le titre n'est pas un titre`() {
+        // Le titre est le premier texte de la page : seul le fragment qui l'ouvre en premier est
+        // un titre. Ici le second fragment (« Nvidia ») ouvre bien le titre, mais il vient après
+        // et c'est un mot du corps : il reste du texte courant.
+        val blocks = listOf(
+            ABlock.T("Nvidia", kind = ABlock.Kind.Body),
+            ABlock.T("Le reste du corps.", kind = ABlock.Kind.Body)
+        )
+        assertEquals(
+            "# Nvidia dévoile la RTX 6090\n\nNvidia",
+            translateSource(
+                listOf("Nvidia dévoile la RTX 6090", "Nvidia"),
+                "Nvidia dévoile la RTX 6090, la carte à 2 000 euros",
+                blocks
+            )
+        )
+    }
+
     @Test fun `lecture vocale, texte lu et decoupage sous la limite`() {
         // Titre et auteur en tête ; images et vidéos muettes ; tableau lu cellule par cellule.
         val blocks = listOf(

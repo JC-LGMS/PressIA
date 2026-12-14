@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -78,6 +80,42 @@ class ArticleTest : AppTest() {
         val field = compose.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode()
         val text = field.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
         assertTrue("le champ de recherche doit porter la sélection, pas être vide", text.length >= 2)
+    }
+
+    @Test
+    fun le_menu_de_selection_se_ferme_a_l_appui_a_cote() {
+        openAlpha()
+
+        compose.onNodeWithText("Le corps de l'article.").performTouchInput { longClick() }
+        compose.waitUntil(10_000) { exists("Copier") }
+        // Le voile couvre la zone : un appui loin du menu le referme (et retire la sélection,
+        // sans quoi Compose le rouvrirait aussitôt). Le titre est en haut, le menu au milieu.
+        compose.onNodeWithText("Alpha news").performTouchInput { click() }
+        compose.waitUntil(10_000) { !exists("Copier") }
+    }
+
+    /**
+     * Le même geste dans le champ de recherche de l'À propos : sa sélection n'est pas celle de la
+     * zone, donc la retirer ne la ferme pas — sans le délai de garde du fournisseur, Compose
+     * redemandait le menu et il ne se fermait plus ni par appui à côté ni par Retour.
+     */
+    @Test
+    fun le_menu_de_selection_se_ferme_dans_un_champ_editable() {
+        seedDefault()
+        launch()
+        openDrawer()
+        clickText("À propos")
+        awaitDisplayed("Fonctionnalités et règles")
+
+        val field = searchField()
+        field.performClick()
+        field.performTextInput("menu")
+        field.performTouchInput { longClick(Offset(width * 0.15f, centerY)) }
+        compose.waitUntil(10_000) { exists("Copier") }
+
+        // Appui dans le champ, à l'écart du menu (posé à gauche, centré sur la sélection).
+        field.performTouchInput { click(Offset(width * 0.9f, centerY)) }
+        compose.waitUntil(10_000) { !exists("Copier") }
     }
 
     @Test

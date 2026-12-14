@@ -4,6 +4,16 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-14|01:20|Sélection de texte : les actions passent par le menu du système" to ChangelogTranslation(
+    "Selección de texto: las acciones pasan al menú del sistema",
+    "Compose 1.12 dibuja él mismo el menú de selección: la aplicación ahora dibuja el suyo, que conserva las entradas del sistema y añade las propias.\n" +
+        "\n" +
+        "- El menú conserva los comandos de texto del sistema y las acciones de otras aplicaciones (el «Traducir» de Google Traducción, por ejemplo), y añade las tres acciones de lectura: Buscar en la aplicación, Buscar en Internet, Traducir.\n" +
+        "- Esas acciones solo llegan si el manifiesto las declara (`<queries>`): desde Android 11 el sistema oculta las demás aplicaciones y el menú no mostraba ninguna.\n" +
+        "- El texto seleccionado se lee directamente, sin pasar por el portapapeles.\n" +
+        "- La traducción conserva la estructura del texto: título, subtítulos, viñetas y citas van cada uno en su propia línea, marcados como tales.\n" +
+        "- Desaparecen la barra propia y el indicador experimental de Compose que la mantenía."
+    ),
     "2026-12-12|23:53|Sélection d'article : le menu reste après « Tout sélectionner »" to ChangelogTranslation(
     "Selección de artículo: el menú se mantiene tras «Seleccionar todo»",
     "El menú de selección de un artículo (pulsación larga) se cerraba en cuanto se tocaba «Seleccionar todo»: había que volver a pulsar el texto para copiar, buscar o traducir. Ahora se mantiene abierto, colocado sobre la selección completa, para encadenar directamente una acción."

@@ -41,6 +41,7 @@
     <string name="ui_partager_2">Partilhar</string>
     <string name="ui_image_non_recuperee">Imagem não obtida</string>
     <string name="ui_rechercher_sur_internet">Pesquisar na Internet</string>
+    <string name="ui_traduire">Traduzir</string>
     <string name="ui_image_d_origine_indisponible">Imagem original indisponível</string>
     <string name="ui_rien_a_lire_dans_cet_article">Nada para ler neste artigo</string>
     <string name="ui_synthese_vocale_indisponible">Síntese de voz indisponível</string>
@@ -437,7 +438,7 @@
     <string name="about_4_title">Leitura offline e artigo completo</string>
     <string name="about_4_body">Extratos, imagens e artigos completos (extratos via Readability) ficam guardados para ler sem rede. « Imagens offline » e « Apenas Wi-Fi » regulam o que se descarrega e quando. Quando a extração falha (site protegido ou inacessível), o artigo continua a mostrar-se na versão do feed, com uma mensagem que diz porquê.</string>
     <string name="about_5_title">Ecrã artigo: texto, tabelas, vídeos</string>
-    <string name="about_5_body">O conteúdo do feed é formatado: títulos, negrito, itálico, sublinhado, riscado, realçado, listas, citações, legendas e tabelas (cabeçalho e linhas alternadas). Um link fica na sua frase. O texto seleciona-se (toque longo) com duas ações além de Copiar: « Pesquisar na Internet » e « Traduzir »; o mesmo menu serve em Acerca e no Diário de alterações. Um vídeo do YouTube vê-se no artigo (ecrã inteiro pelo botão de ampliar, título por baixo do leitor); um iframe que não é um vídeo — mapa de outro artigo, formulário — aparece como link, nunca como leitor.</string>
+    <string name="about_5_body">O conteúdo do feed é formatado: títulos, negrito, itálico, sublinhado, riscado, realçado, listas, citações, legendas e tabelas (cabeçalho e linhas alternadas). Um link fica na sua frase. O texto seleciona-se (toque longo) com as nossas ações acrescentadas ao menu de seleção: «Pesquisar na aplicação», «Pesquisar na Internet» e «Traduzir» (as duas últimas também em Acerca e no Diário de alterações). Um vídeo do YouTube vê-se no artigo (ecrã inteiro pelo botão de ampliar, título por baixo do leitor); um iframe que não é um vídeo — mapa de outro artigo, formulário — aparece como link, nunca como leitor.</string>
     <string name="about_6_title">Imagens: grande formato sem voltar a descarregar</string>
     <string name="about_6_body">Tocar numa imagem do artigo abre-a em ecrã inteiro (pinça para ampliar, toque para fechar). O PressIA mostra a cópia já descarregada — a miniatura guardada pela sincronização, ou a imagem do corpo servida pela cache em disco: abrir uma imagem não volta a pedir nada à rede.</string>
     <string name="about_7_title">Vistas: compacta, lista, cartão, revista</string>

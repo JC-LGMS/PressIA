@@ -74,6 +74,32 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.58",
+        listOf(
+            ChangelogItem(
+                "2026-12-14",
+                "Sélection de texte : les actions passent par le menu du système",
+                "Compose 1.12 dessine lui-même le menu de sélection : l'application le remplace " +
+                    "désormais par le sien, qui reprend les entrées du système et y ajoute les " +
+                    "siennes.\n\n" +
+                    "- Le menu garde les commandes de texte du système et les actions des autres " +
+                    "applications (le « Traduire » de Google Traduction, par exemple), puis y " +
+                    "ajoute les trois actions de lecture : Rechercher dans l'application, " +
+                    "Rechercher sur Internet, Traduire.\n" +
+                    "- Ces actions n'arrivent que si le manifeste les déclare (`<queries>`) : " +
+                    "depuis Android 11, le système masque les autres applications, et le menu " +
+                    "n'en montrait aucune.\n" +
+                    "- Le texte sélectionné est lu directement, sans passer par le " +
+                    "presse-papiers.\n" +
+                    "- La traduction garde la structure du texte : titre, intertitres, puces et " +
+                    "citations partent chacun sur leur propre ligne, marqués comme tels.\n" +
+                    "- La barre maison et le drapeau expérimental de Compose qui la maintenait " +
+                    "disparaissent.",
+                time = "01:20"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.57",
         listOf(
             ChangelogItem(

@@ -27,26 +27,36 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.data.ProcessTextKey
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -156,10 +166,8 @@ fun ArticleScreen(
     // Readability, changement d'article) : aucun relevé n'arrive plus et le drapeau resterait
     // vrai, coupant double-appui et balayages jusqu'à la sortie de l'écran.
     LaunchedEffect(articleId, html) { inPlayer.value = false }
-    // Barre de sélection du texte : celle du système (copier, tout sélectionner) complétée par
-    // « Rechercher sur Internet » et « Traduire ».
-    val textToolbar = remember { ArticleTextToolbar() }
-    // État de sélection de Compose (1.12) : `clear()` retire la sélection sans recréer le texte —
+    // Barre de sélection du système (Compose 1.12), complétée de nos entrées : voir `selectionMenu`.
+    // État de sélection de Compose : `clear()` retire la sélection sans recréer le texte —
     // recréer la zone (`key`) rafraîchissait toute la page, images comprises.
     val selectionState = rememberSelectionState()
     LaunchedEffect(articleId) { selectionState.clear() }
@@ -537,9 +545,29 @@ fun ArticleScreen(
         ) {
         // Texte sélectionnable (appui long, puis poignées ou « Tout sélectionner ») : la
         // sélection vit dans la colonne défilante, donc dans le texte lui-même, et la barre de
-        // défilement comme les badges de balayage restent en dehors.
-        CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
-        SelectionContainer(state = selectionState, modifier = selectionAnchor(textToolbar)) {
+        // défilement comme les badges de balayage restent en dehors. Nos entrées s'ajoutent au
+        // menu de sélection du système (voir `selectionMenu`).
+        // Menu de sélection : Compose fournit les entrées (Copier, Tout sélectionner, nos
+        // actions) et l'ancre, le dessin est à nous (`SelectionMenu`).
+        SelectionMenuProvider(selectionState) {
+        SelectionContainer(
+            state = selectionState,
+            modifier = selectionMenu(
+                selectionState,
+                title = article?.title?.let { com.pressia.data.remote.cleanTitle(it) },
+                blocks = blocks
+            ) { text ->
+                // Recherche locale avec le texte sélectionné, sur le périmètre du flux de
+                // l'article (même portée que l'action « Recherche ») et lancée aussitôt.
+                // **L'ordre compte** : `onSearch` prépare la portée et vide la requête
+                // précédente, donc le texte de la sélection s'écrit après.
+                article?.let {
+                    onSearch(Scope(feedId = it.feedId, label = prettyFeedTitle(feedName ?: it.feedTitle)))
+                }
+                vm.searchQuery = text
+                vm.runSearch()
+            }
+        ) {
         Column(
             Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
                 .verticalScroll(scrollState)
@@ -781,7 +809,7 @@ fun ArticleScreen(
             if (bannerLift > 0.dp) Spacer(Modifier.height(bannerLift + 20.dp))
         }
         }  // fin de SelectionContainer
-        }
+        }  // fin du menu de sélection (fournisseur)
         // Barre de défilement : au bord droit, dans la marge de 8 dp que le texte laisse libre.
         // Elle vit hors de la colonne défilante pour deux raisons — ne pas partir avec le
         // contenu quand le balayage horizontal translate la page, et ne pas suivre le
@@ -909,18 +937,6 @@ fun ArticleScreen(
             }
         }
         }
-        // En dernier : le menu de sélection passe devant tout le reste de l'écran.
-        SelectionActions(textToolbar, ctx, onClearSelection = { selectionState.clear() }, onSearchInApp = { text ->
-            // Recherche locale avec le texte sélectionné, sur le périmètre du flux de l'article
-            // (même portée que l'action « Recherche ») et lancée aussitôt.
-            // **L'ordre compte** : `onSearch` prépare la portée et vide la requête précédente
-            // (ouverture depuis un menu), donc le texte de la sélection s'écrit après.
-            article?.let {
-                onSearch(Scope(feedId = it.feedId, label = prettyFeedTitle(feedName ?: it.feedTitle)))
-            }
-            vm.searchQuery = text
-            vm.runSearch()
-        })
     }
     viewerUrl?.let { ImageViewer(it) { viewerUrl = null } }
 }
@@ -962,240 +978,359 @@ private fun gestureActionIcon(act: String, starred: Boolean, unread: Boolean): P
 }
 
 /**
- * Barre de sélection de l'application : les commandes du système (copier, coller, couper, tout
- * sélectionner) et deux actions propres à la lecture — chercher le texte sur Internet, le
- * traduire. Partagée par l'écran article et les pages de texte (À propos, journal), pour que la
- * sélection s'y comporte pareil.
+ * Entrées PressIA ajoutées au menu de sélection : recherche dans la bibliothèque, recherche sur
+ * Internet, traduction du texte sélectionné. Partagé par l'écran article et les pages de texte
+ * (À propos, journal), pour que la sélection s'y comporte pareil.
  *
- * Compose ne livre pas le texte sélectionné à la barre : les deux actions passent donc par la
- * copie (comme « Copier »), puis relisent le presse-papiers. La sélection est copiée au passage.
+ * Le texte vient de [SelectionState], qui le tient à jour : plus de copie par le presse-papiers
+ * (l'ancienne barre maison n'avait pas d'autre moyen de lire la sélection).
  */
-internal class ArticleTextToolbar : TextToolbar {
-    /** Sélection en cours : rectangle (coordonnées de fenêtre) et commandes disponibles. */
-    var menu by mutableStateOf<Menu?>(null)
-        private set
-    /** Point touché qui a créé la sélection (coordonnées de fenêtre). `showMenu` ne donne que le
-     *  rectangle de la sélection, décalé de ~65 dp vers le haut dans Compose 1.7 (mesuré) : s'y
-     *  accrocher posait le menu plusieurs lignes au-dessus du mot touché. On se sert du doigt, qui
-     *  est sur le mot. */
-    var anchor by mutableStateOf<Offset?>(null)
-    /** Horodatage du dernier `showMenu` : un `hide` immédiat vient d'un autre champ, pas de
-     *  l'utilisateur (voir `hide`). */
-    private var shownAt = 0L
-    /** Sélection que l'utilisateur vient de fermer : Compose la rallume aussitôt après notre
-     *  `hide` (la sélection, elle, est toujours active) — on la reconnaît un court instant pour
-     *  ne pas la rouvrir. Passé ce délai, une nouvelle sélection au même endroit reste possible. */
-    private var dismissedRect: Rect? = null
-    private var dismissedAt = 0L
-
-    class Menu(
-        val rect: Rect,
-        val onCopy: (() -> Unit)?,
-        val onSelectAll: (() -> Unit)?,
-        val onPaste: (() -> Unit)?,
-        val onCut: (() -> Unit)?
-    )
-
-    override val status: TextToolbarStatus
-        get() = if (menu == null) TextToolbarStatus.Hidden else TextToolbarStatus.Shown
-
-    override fun showMenu(
-        rect: Rect,
-        onCopyRequested: (() -> Unit)?,
-        onPasteRequested: (() -> Unit)?,
-        onCutRequested: (() -> Unit)?,
-        onSelectAllRequested: (() -> Unit)?
-    ) {
-        // Le texte des articles est en lecture seule (copier, tout sélectionner) ; un champ
-        // éditable (recherche de l'À propos) fournit aussi coller et couper, qui doivent rester
-        // disponibles là où on peut écrire.
-        if (rect == dismissedRect &&
-            android.os.SystemClock.uptimeMillis() - dismissedAt < 800
-        ) return
-        dismissedRect = null
-        shownAt = android.os.SystemClock.uptimeMillis()
-        menu = Menu(rect, onCopyRequested, onSelectAllRequested, onPasteRequested, onCutRequested)
-    }
-
-    override fun hide() {
-        // Un champ éditable de la page (recherche de l'À propos) appelle hide() juste après le
-        // showMenu d'un texte voisin — le menu disparaissait aussitôt. Un masquage demandé par
-        // l'utilisateur (appui à côté, Retour, action) arrive bien plus tard.
-        if (android.os.SystemClock.uptimeMillis() - shownAt < 250) return
-        dismiss()
-    }
-
-    /** Fermeture demandée par l'utilisateur (Retour, appui à côté) : le garde-fou de [hide] ne
-     *  s'applique pas, sinon un Retour juste après l'appui restait sans effet. */
-    fun dismiss() {
-        dismissedRect = menu?.rect
-        dismissedAt = android.os.SystemClock.uptimeMillis()
-        menu = null
+@Composable
+private fun selectionMenu(
+    state: androidx.compose.foundation.text.selection.SelectionState,
+    title: String? = null,
+    blocks: List<ABlock> = emptyList(),
+    onSearchInApp: ((String) -> Unit)? = null
+): Modifier {
+    val ctx = LocalContext.current
+    val inApp = stringResource(R.string.search_in_app)
+    val onWeb = stringResource(R.string.ui_rechercher_sur_internet)
+    val translate = stringResource(R.string.ui_traduire)
+    // Langue cible du repli web : celle de l'application, jamais un « fr » en dur. Le panneau de
+    // l'application, lui, garde sa propre cible — c'est son réglage, pas le nôtre.
+    val target = com.pressia.AppLanguage.locale().language
+    return Modifier.appendTextContextMenuComponents {
+        // Texte lu **à l'ouverture** du menu, pas au clic : Compose peut effacer la sélection
+        // entre les deux (changement d'article, rechargement), et l'action partait alors sur une
+        // page de recherche ou de traduction vide. Sans texte, nos entrées n'ont rien à faire là —
+        // cas d'un champ éditable, dont la sélection n'est pas la nôtre : on n'en ajoute aucune.
+        val chunks = state.selectedTexts.map { it.text }
+        val text = chunks.joinToString(" ").trim()
+        if (text.isEmpty()) return@appendTextContextMenuComponents
+        if (onSearchInApp != null) {
+            item(SEARCH_IN_APP_KEY, inApp) {
+                onSearchInApp(text)
+                // La sélection est retirée : sans cela Compose redemande le menu derrière l'écran
+                // qui vient de s'ouvrir (constaté avec le panneau de Traduction).
+                state.clear()
+                close()
+            }
+        }
+        item(SEARCH_WEB_KEY, onWeb) {
+            openUrl(ctx, "https://www.google.com/search?q=" + android.net.Uri.encode(text))
+            state.clear()
+            close()
+        }
+        item(TRANSLATE_KEY, translate) {
+            // À la traduction, la structure du texte : blocs sur des lignes séparées et titres
+            // marqués (`translateSource`), sinon tout arrive en un seul paragraphe.
+            val source = translateSource(chunks, title, blocks)
+            // Le panneau flottant de Google Traduction vient d'une action du classifieur système,
+            // interne à Compose : impossible à dessiner dans notre menu. On envoie donc le texte à
+            // l'application — par le canal des actions de texte, puis par un partage — au lieu
+            // d'une URL que le navigateur lui remet sans le texte (constaté : app vide).
+            val processText = android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT)
+                .setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, source)
+                .putExtra(android.content.Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+                .setPackage(TRANSLATE_PACKAGE)
+            val share = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, source)
+                .setPackage(TRANSLATE_PACKAGE)
+            if (runCatching { ctx.startActivity(processText) }.isFailure &&
+                runCatching { ctx.startActivity(share) }.isFailure
+            ) {
+                openUrl(ctx, "https://translate.google.com/?sl=auto&tl=" + target + "&text=" + android.net.Uri.encode(source))
+            }
+            state.clear()
+            close()
+        }
     }
 }
 
-/** Actions proposées sur le texte sélectionné, posées **au-dessus** de la sélection : sous elle
- *  vivent les poignées, et le menu les couvrait. Dessiné dans la fenêtre de l'écran (et non en
- *  `Popup`) : ici, un appui à côté le ferme **et** Retour aussi — le `Popup` focusable ne
- *  recevait ni l'un ni l'autre (constaté sur l'émulateur). */
+/** Clés des entrées ajoutées au menu de sélection (Compose s'en sert pour les reconnaître). */
+private val SEARCH_IN_APP_KEY = Any()
+private val SEARCH_WEB_KEY = Any()
+private val TRANSLATE_KEY = Any()
+
+/** Google Traduction : destinataire du texte sélectionné quand on traduit (voir `selectionMenu`). */
+private const val TRANSLATE_PACKAGE = "com.google.android.apps.translate"
+
+/** Commandes de texte du système : copier, tout sélectionner, couper, coller, remplissage auto. */
+private val SYSTEM_KEYS = setOf(
+    TextContextMenuKeys.CopyKey,
+    TextContextMenuKeys.SelectAllKey,
+    TextContextMenuKeys.CutKey,
+    TextContextMenuKeys.PasteKey,
+    TextContextMenuKeys.AutofillKey
+)
+
+/** Nos entrées (voir `selectionMenu`). */
+private val OUR_KEYS = setOf(SEARCH_IN_APP_KEY, SEARCH_WEB_KEY, TRANSLATE_KEY)
+
+/**
+ * Libellés des activités `PROCESS_TEXT` qui répondent à [match]. Ce que le système ferait lire au
+ * menu de sélection (`TextContextMenuDataProvider` interroge la même chose), dans la langue de
+ * l'appareil : c'est la seule façon de reconnaître une action précise, `ProcessTextKey` ne portant
+ * qu'un identifiant.
+ */
 @Composable
-internal fun SelectionActions(
-    toolbar: ArticleTextToolbar,
-    ctx: android.content.Context,
-    onClearSelection: () -> Unit,
-    onSearchInApp: ((String) -> Unit)? = null
+private fun processTextLabels(match: (android.content.pm.ActivityInfo) -> Boolean): Set<String> {
+    val ctx = LocalContext.current
+    return remember(ctx) {
+        runCatching {
+            val pm = ctx.packageManager
+            val intent = android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT)
+                .setType("text/plain")
+            pm.queryIntentActivities(intent, 0)
+                .filter { match(it.activityInfo) }
+                .map { it.loadLabel(pm).toString() }
+                .toSet()
+        }.getOrElse { emptySet() }
+    }
+}
+
+/**
+ * Libellés des activités `PROCESS_TEXT` de lecture à voix haute (« Lire à voix haute », celui de
+ * TalkBack), que le menu écarte. La plateforme n'offre aucun autre moyen de distinguer une lecture
+ * d'une vraie action de texte — elles arrivent par le même chemin et portent la même clé
+ * `ProcessTextKey` ; on reconnaît donc l'activité à son nom. Aucune correspondance (autre appareil,
+ * autre lecteur) : rien n'est caché.
+ */
+@Composable
+private fun readAloudLabels(): Set<String> = processTextLabels { info ->
+    val name = info.name.lowercase()
+    "selecttospeak" in name || "readaloud" in name || "read_aloud" in name
+}
+
+/** Libellés de l'action de texte de Google Traduction, s'il est installé (voir `SelectionMenu`). */
+@Composable
+private fun translateLabels(): Set<String> = processTextLabels { it.packageName == TRANSLATE_PACKAGE }
+
+/**
+ * Fournisseur du menu de sélection : Compose lui demande d'afficher le menu (appel suspendu
+ * jusqu'à sa fermeture) et lui passe les entrées toutes faites ; le dessin est à nous.
+ *
+ * [Menu.dismiss] (appui à côté, Retour) retire **aussi** la sélection : Compose la garde active
+ * et rouvrirait le menu aussitôt (`close` seul ne suffisait pas — constaté à l'écran). Une action
+ * du menu, elle, ne touche pas à la sélection : après « Copier », elle reste utilisable.
+ */
+private class PressiaSelectionMenu(
+    private val state: androidx.compose.foundation.text.selection.SelectionState
+) : TextContextMenuProvider {
+    var menu by mutableStateOf<Menu?>(null)
+        private set
+
+    /** Instant du dernier refus **de l'utilisateur**. Compose redemande le menu juste après, tant
+     *  que la sélection est active : dans un champ éditable, `clearSelection` ne la touche pas et
+     *  le menu se rouvrait aussitôt — ni l'appui à côté ni Retour ne le fermaient (constaté). */
+    private var dismissedAt = 0L
+
+    inner class Menu(
+        val data: TextContextMenuDataProvider,
+        centered: Boolean,
+        private val onClose: () -> Unit
+    ) : TextContextMenuSession {
+        /** Posé quand l'utilisateur touche « Tout sélectionner » : le menu se replace au centre de
+         *  l'écran (voir `SelectionMenu`). C'est nous qui dessinons cette entrée, donc le signal ne
+         *  dépend d'aucun détail de Compose. Il survit à une réouverture du menu : Compose le
+         *  redemande parfois au lieu de le mettre à jour (le drapeau est repris à la création). */
+        var centered by mutableStateOf(centered)
+            internal set
+
+        private var closed = false
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            onClose()
+        }
+
+        /** Fermeture demandée par l'utilisateur, hors des entrées du menu. */
+        fun dismiss() {
+            dismissedAt = SystemClock.uptimeMillis()
+            state.clear()
+            close()
+        }
+    }
+
+    override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+        if (SystemClock.uptimeMillis() - dismissedAt < DISMISS_GUARD_MS) return
+        // « Tout sélectionner » fait redemander le menu par Compose : le centrage le suit. Un seul
+        // menu à la fois, sinon la coroutine du précédent resterait suspendue pour toujours.
+        val keepCentered = menu?.centered == true
+        menu?.close()
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            val m = Menu(dataProvider, keepCentered) {
+                menu = null
+                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+            }
+            cont.invokeOnCancellation { if (menu === m) menu = null }
+            menu = m
+        }
+    }
+}
+
+/** Délai pendant lequel une demande d'affichage qui suit un refus de l'utilisateur est ignorée
+ *  (voir `dismissedAt`). 800 ms : la réouverture demandée par Compose arrive parfois tard sur un
+ *  appareil lent, et 300 ms la laissaient passer (un test sur deux). */
+private const val DISMISS_GUARD_MS = 800L
+
+/** Pose [PressiaSelectionMenu] sur les deux voies de Compose (barre de la sélection, clic
+ *  secondaire) et dessine son menu au-dessus du contenu. */
+@Composable
+private fun SelectionMenuProvider(
+    selectionState: androidx.compose.foundation.text.selection.SelectionState,
+    content: @Composable () -> Unit
 ) {
-    val menu = toolbar.menu ?: return
-    androidx.activity.compose.BackHandler { toolbar.dismiss() }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    // Origine de la zone dans la fenêtre : `menu.rect` est en coordonnées de fenêtre.
-    var origin by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    val provider = remember(selectionState) { PressiaSelectionMenu(selectionState) }
+    val anchor = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    CompositionLocalProvider(
+        LocalTextContextMenuToolbarProvider provides provider,
+        LocalTextContextMenuDropdownProvider provides provider
+    ) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { anchor.value = it }) {
+            content()
+            provider.menu?.let { menu ->
+                SelectionMenu(menu) { anchor.value ?: error("menu sans zone") }
+            }
+        }
+    }
+}
+
+/**
+ * Menu de sélection de l'application ([PressiaSelectionMenu] fournit la session, les entrées et
+ * l'ancre ; le dessin est à nous). Sans lui, Compose 1.12 renvoie nos entrées dans le débordement
+ * `⋮` de sa barre flottante : ici elles sont dans le menu même, deux appuis plus tôt.
+ *
+ * Dessiné dans la fenêtre de l'écran (et non en `Popup`) : un `Popup` focusable n'y recevait ni
+ * l'appui à côté ni Retour (constaté sur l'émulateur). Il est posé **par rapport à la sélection**
+ * (`session.data.contentBounds`) : centré horizontalement sur elle, juste au-dessus avec
+ * `MENU_GAP` (20 dp) ou, faute de place, juste en dessous en remontant de `MENU_BELOW_INSET` ;
+ * quand la sélection est plus haute que l'écran (« Tout sélectionner »), il se pose au milieu.
+ * S'ancrer au doigt (`position`) collait le menu au mot d'où l'appui long est parti, et pas à la
+ * sélection qu'il est devenu en tirant une poignée.
+ */
+@Composable
+private fun SelectionMenu(
+    session: PressiaSelectionMenu.Menu,
+    anchor: () -> LayoutCoordinates
+) {
+    androidx.activity.compose.BackHandler { session.dismiss() }
+    val density = LocalDensity.current
+    // Taille de la zone : le rectangle de la sélection y est relatif (voir plus bas).
     var area by remember { mutableStateOf(IntSize.Zero) }
-    // Hauteur du menu, 0 tant qu'il n'a pas été mesuré (le nombre d'entrées varie selon le champ).
-    var menuH by remember { mutableStateOf(0) }
-    // Tout ce qui sert à le poser (origine de la zone, taille de la fenêtre, hauteur) manque à la
-    // première composition : le menu reste invisible jusque-là, sinon on le voit apparaître à
+    // Position de la zone dans la fenêtre : « centré dans l'écran » se mesure depuis la fenêtre,
+    // pas depuis la zone (qui commence sous la barre de titre).
+    var origin by remember { mutableStateOf(IntOffset.Zero) }
+    // Taille du menu une fois mesurée : sa largeur suit son contenu (le libellé le plus long),
+    // elle n'est donc connue qu'après la première composition — plafonnée par `MENU_MAX_WIDTH`.
+    var menuSize by remember { mutableStateOf(IntSize.Zero) }
+    // Fenêtre : le centre de l'écran, barres système comprises.
+    val window = LocalWindowInfo.current.containerSize
+    // Tout ce qui sert à le poser (taille de la zone, du menu) manque à la première
+    // composition : le menu reste invisible jusque-là, sinon on le voit apparaître à
     // l'emplacement par défaut puis sauter à sa place.
-    val placed = origin != null && menuH > 0
-    val menuW = with(density) { 240.dp.toPx() }
+    val placed = area != IntSize.Zero && menuSize != IntSize.Zero
     Box(
         Modifier.fillMaxSize().onGloballyPositioned {
-            origin = it.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
             area = it.size
+            val at = it.localToWindow(Offset.Zero)
+            origin = IntOffset(at.x.roundToInt(), at.y.roundToInt())
         }
     ) {
-        val o = origin ?: androidx.compose.ui.geometry.Offset.Zero
-        // Voile transparent : tout appui hors du menu le referme **et** retire la sélection,
-        // d'un seul geste (un appui = menu fermé, texte désélectionné).
+        // Voile transparent : tout appui hors du menu le referme et retire la sélection.
         Box(
             Modifier.matchParentSize().clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null
-            ) {
-                // Action de l'utilisateur : `hide()` écarte les appuis des 250 premières ms
-                // (garde-fou pour un champ éditable voisin) et laisserait le menu ouvert.
-                toolbar.dismiss()
-                onClearSelection()
-            }
+            ) { session.dismiss() }
         )
-        val x = (menu.rect.left - o.x).roundToInt()
-            .coerceIn(0, (area.width - menuW.toInt()).coerceAtLeast(0))
-        // Au-dessus quand il y a la place, sinon dessous. Le doigt est **dans** la ligne touchée :
-        // un écart plus court que la hauteur d'une ligne posait le menu sur le texte sélectionné
-        // (constaté). Et l'ancrage est le doigt, pas `menu.rect` : Compose 1.7 y donne un
-        // rectangle décalé de ~65 dp vers le haut (mesuré), d'où un menu plusieurs lignes trop
-        // haut. Même écart dans les deux sens : la distance ne dépend pas de la position à l'écran.
+        // `contentBounds` est dans la zone (comme `position`, mesuré), pas dans la fenêtre.
+        val selection = runCatching { session.data.contentBounds(anchor()) }.getOrNull() ?: Rect.Zero
+        val w = menuSize.width
         val gap = with(density) { MENU_GAP.roundToPx() }
-        val from = ((toolbar.anchor?.y ?: menu.rect.top) - o.y).roundToInt()
-        val y = (from - menuH - gap).takeIf { it >= 0 }
-            ?: (from + gap).coerceAtMost((area.height - menuH).coerceAtLeast(0))
+        val inset = with(density) { MENU_BELOW_INSET.roundToPx() }
+        val top = selection.top.roundToInt() - menuSize.height - gap
+        val below = selection.bottom.roundToInt() - inset
+        // La barre de défilement de l'écran est une voisine dessinée après ce menu (elle occupe
+        // le bord droit) : le menu s'arrête avant elle au lieu de passer dessous.
+        val edge = with(density) { (ScrollBarInset + ScrollBarWidth).roundToPx() }
+        val maxX = (area.width - w - edge).coerceAtLeast(0)
+        // « Tout sélectionner » : au centre de l'écran, dans les deux sens.
+        val centeredX = ((window.width - w) / 2 - origin.x).coerceIn(0, maxX)
+        val centeredY = ((window.height - menuSize.height) / 2 - origin.y)
+            .coerceIn(0, (area.height - menuSize.height).coerceAtLeast(0))
+        val x = if (session.centered) centeredX
+        else (selection.center.x - w / 2f).roundToInt().coerceIn(0, maxX)
+        val y = when {
+            session.centered -> centeredY
+            top >= 0 -> top
+            // La sélection laisse la place en dessous (texte courant) : on s'y pose.
+            below + menuSize.height <= area.height -> below
+            // Sélection plus haute que l'écran : au milieu, plutôt que rognée en bas.
+            else -> centeredY
+        }
         Surface(
             Modifier.offset { IntOffset(x, y) }
                 .graphicsLayer { alpha = if (placed) 1f else 0f }
-                .onSizeChanged { menuH = it.height },
+                .onSizeChanged { menuSize = it },
             shape = RoundedCornerShape(10.dp),
             tonalElevation = 3.dp,
             shadowElevation = 6.dp
         ) {
-            Column(Modifier.padding(vertical = 2.dp).widthIn(max = 240.dp)) {
-                SelectionAction(stringResource(R.string.action_copy)) { menu.onCopy?.invoke(); toolbar.dismiss() }
-                // Le menu reste affiché : « Tout sélectionner » sert justement à enchaîner sur
-                // une action (copier, rechercher, traduire) ; Compose le repositionne sur la
-                // nouvelle sélection.
-                SelectionAction(stringResource(R.string.action_select_all)) { menu.onSelectAll?.invoke() }
-                // Champ éditable (recherche de l'À propos) : coller et couper restent utiles.
-                menu.onPaste?.let { paste ->
-                    SelectionAction("Coller") { paste(); toolbar.dismiss() }
-                }
-                menu.onCut?.let { cut ->
-                    SelectionAction("Couper") { cut(); toolbar.dismiss() }
-                }
-                // Recherche dans la bibliothèque locale avec le texte sélectionné (écran article
-                // seulement : les pages À propos et journal n'ont pas de périmètre à offrir).
-                if (onSearchInApp != null) {
-                    SelectionAction(stringResource(R.string.search_in_app)) {
-                        selectionText(ctx, menu.onCopy)?.let { onSearchInApp(it) }
-                        toolbar.dismiss()
-                    }
-                }
-                SelectionAction(stringResource(R.string.ui_rechercher_sur_internet)) {
-                    selectionText(ctx, menu.onCopy)?.let {
-                        openUrl(ctx, "https://www.google.com/search?q=" + android.net.Uri.encode(it))
-                    }
-                    toolbar.dismiss()
-                }
-                SelectionAction("Traduire") {
-                    selectionText(ctx, menu.onCopy)?.let {
-                        openUrl(
-                            ctx,
-                            "https://translate.google.com/?sl=auto&tl=fr&text=" + android.net.Uri.encode(it)
-                        )
-                    }
-                    toolbar.dismiss()
-                }
-            }
-        }
-    }
-}
-
-/** Écart entre le doigt et le menu de sélection (tient compte des poignées, sous le texte, et
- *  dépasse la hauteur d'une ligne pour ne jamais couvrir la ligne touchée). */
-private val MENU_GAP = 40.dp
-
-/**
- * Zones de texte sélectionnables avec les actions de l'application (Copier, Tout sélectionner,
- * Rechercher sur Internet, Traduire) : le même menu que l'écran article, pour les pages qui ne
- * sont pas des articles (À propos, journal des modifications).
- */
-@Composable
-fun SelectableArea(content: @Composable () -> Unit) {
-    val toolbar = remember { ArticleTextToolbar() }
-    val selectionState = rememberSelectionState()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalTextToolbar provides toolbar
-        ) {
-            SelectionContainer(state = selectionState, modifier = selectionAnchor(toolbar)) {
-                content()
-            }
-        }
-        SelectionActions(toolbar, ctx, onClearSelection = { selectionState.clear() })
-    }
-}
-
-/** Mémorise le doigt qui touche le texte, pour poser le menu juste à côté (voir
- *  [ArticleTextToolbar.anchor]). Simple observateur (`Initial`, rien n'est consommé) : la
- *  sélection de Compose, elle, reçoit l'évènement intact.
- *
- *  Seul le **relâchement d'un appui long** est consommé : un lien est un `clickable`, qui déclenche
- *  son ouverture au relâchement même après un appui long — l'appui long doit sélectionner le mot,
- *  pas ouvrir l'adresse. Consommer le relâchement annule ce clic (`waitForUpOrCancellation`). */
-@Composable
-private fun selectionAnchor(toolbar: ArticleTextToolbar): Modifier {
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    return Modifier
-        .onGloballyPositioned { origin = it.localToWindow(Offset.Zero) }
-        .pointerInput(toolbar) {
-            awaitPointerEventScope {
-                var downAt = 0L
-                while (true) {
-                    val e = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = e.changes.firstOrNull() ?: continue
-                    when (e.type) {
-                        androidx.compose.ui.input.pointer.PointerEventType.Press -> {
-                            toolbar.anchor = change.position + origin
-                            downAt = change.uptimeMillis
+            Column(
+                Modifier.padding(vertical = 2.dp)
+                    // Largeur = celle du libellé le plus long (`fillMaxWidth` des lignes prend
+                    // alors cette largeur-là), plafonnée.
+                    .width(IntrinsicSize.Max)
+                    .widthIn(max = MENU_MAX_WIDTH)
+            ) {
+                // Ordre des autres applications : les commandes de texte du système, puis les
+                // actions des applications installées (`PROCESS_TEXT`), puis les nôtres.
+                // « Lire à voix haute » est écarté : c'est aussi une action système, et la
+                // plateforme n'offre aucun autre moyen de la distinguer (voir `readAloudLabels`).
+                // Les actions du classifieur système (le panneau « Traduire » de Google) sont
+                // `internal` dans Compose : impossible de les dessiner ici, voir notre entrée.
+                val readAloud = readAloudLabels()
+                val translateApp = translateLabels()
+                val items = session.data.data().components.filterIsInstance<TextContextMenuItem>()
+                val others = items.filter { it.key is ProcessTextKey && it.label !in readAloud }
+                val ours = items.filter { it.key in OUR_KEYS }
+                    // Notre « Traduire » s'efface devant celui de l'application : le sien part
+                    // avec le texte dans son intention. Comparaison de libellés dans la langue de
+                    // l'appareil des deux côtés (`loadLabel`), donc valable quelle que soit la
+                    // langue choisie dans l'application.
+                    .filterNot { it.key == TRANSLATE_KEY && others.any { o -> o.label in translateApp } }
+                (items.filter { it.key in SYSTEM_KEYS } + others + ours)
+                    .forEach { component ->
+                        SelectionAction(component.label) {
+                            // « Tout sélectionner » : la sélection remplit la zone, le menu se
+                            // replace au centre de l'écran au lieu de rester sous le texte.
+                            if (component.key == TextContextMenuKeys.SelectAllKey) session.centered = true
+                            component.onClick(session)
                         }
-                        androidx.compose.ui.input.pointer.PointerEventType.Release ->
-                            if (change.uptimeMillis - downAt >= viewConfiguration.longPressTimeoutMillis) {
-                                change.consume()
-                            }
                     }
-                }
             }
         }
+    }
 }
+
+/** Écart entre la sélection et le menu, quand il s'ouvre **au-dessus** : `contentBounds` porte la
+ *  hauteur de la ligne, un écart plus court collerait le menu au texte. */
+private val MENU_GAP = 20.dp
+
+/** Quand le menu s'ouvre **en dessous**, on remonte d'autant le bas de `contentBounds` : il
+ *  descend sous les jambages (descente de la ligne) et sous la poignée de sélection, si bien
+ *  que le même écart y laissait deux fois plus de vide qu'au-dessus (mesuré : 46 dp visibles
+ *  pour 8 dp demandés). Calibré sur le corps de l'article, dont la taille est fixe ; sous un
+ *  titre réglé très grand (12 à 28 sp), l'écart varie de quelques dp. */
+private val MENU_BELOW_INSET = 18.dp
+
+/** Largeur maximale du menu : au-delà, le libellé le plus long passerait à la ligne pour rien. La
+ *  largeur réelle suit le contenu (mesurée par `SelectionMenu`). */
+private val MENU_MAX_WIDTH = 240.dp
 
 @Composable
 private fun SelectionAction(label: String, onClick: () -> Unit) {
@@ -1207,12 +1342,19 @@ private fun SelectionAction(label: String, onClick: () -> Unit) {
     )
 }
 
-/** Texte sélectionné : la copie demandée à Compose, relue dans le presse-papiers. */
-private fun selectionText(ctx: android.content.Context, copy: (() -> Unit)?): String? {
-    copy?.invoke()
-    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java) ?: return null
-    return cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()
-        ?.takeIf { it.isNotEmpty() }
+/**
+ * Zones de texte sélectionnables avec les actions de l'application (Rechercher sur Internet,
+ * Traduire) : le même menu que l'écran article, pour les pages qui ne sont pas des articles
+ * (À propos, journal des modifications).
+ */
+@Composable
+fun SelectableArea(content: @Composable () -> Unit) {
+    val selectionState = rememberSelectionState()
+    SelectionMenuProvider(selectionState) {
+        SelectionContainer(state = selectionState, modifier = selectionMenu(selectionState)) {
+            content()
+        }
+    }
 }
 
 /**

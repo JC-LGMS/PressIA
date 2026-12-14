@@ -41,6 +41,7 @@
     <string name="ui_partager_2">Share</string>
     <string name="ui_image_non_recuperee">Image not retrieved</string>
     <string name="ui_rechercher_sur_internet">Search the web</string>
+    <string name="ui_traduire">Translate</string>
     <string name="ui_image_d_origine_indisponible">Original image unavailable</string>
     <string name="ui_rien_a_lire_dans_cet_article">Nothing to read in this article</string>
     <string name="ui_synthese_vocale_indisponible">Text-to-speech unavailable</string>
@@ -437,7 +438,7 @@
     <string name="about_4_title">Offline reading and full article</string>
     <string name="about_4_body">Excerpts, images and full articles (excerpts via Readability) are kept for reading without a network. “Offline images” and “Wi-Fi only” control what is downloaded and when. When extraction fails (protected or unreachable site), the article stays displayed in its feed version, with a message explaining why.</string>
     <string name="about_5_title">Article screen: text, tables, videos</string>
-    <string name="about_5_body">Feed content is formatted: headings, bold, italic, underline, strike-through, highlight, lists, quotes, captions and tables (header and alternating rows). A link stays inside its sentence. Text can be selected (long press) with two actions besides Copy: “Search the web” and “Translate”; the same menu works in About and in the Changes journal. A YouTube video plays inside the article (full screen via the enlarge button, title below the player); an iframe that is not a video — another article\'s card, a form — is shown as a link, never as a player.</string>
+    <string name="about_5_body">Feed content is formatted: headings, bold, italic, underline, strike-through, highlight, lists, quotes, captions and tables (header and alternating rows). A link stays inside its sentence. Text can be selected (long press) with our actions added to the selection menu: “Search the app”, “Search the web” and “Translate” (the last two also in About and in the Changes journal). A YouTube video plays inside the article (full screen via the enlarge button, title below the player); an iframe that is not a video — another article\'s card, a form — is shown as a link, never as a player.</string>
     <string name="about_6_title">Images: full size without re-downloading</string>
     <string name="about_6_body">Touching an image in the article opens it full screen (pinch to zoom, tap to close). PressIA shows the copy already downloaded there — the thumbnail kept by the sync, or the body image served from the disk cache: opening an image asks the network for nothing.</string>
     <string name="about_7_title">Views: compact, list, card, magazine</string>

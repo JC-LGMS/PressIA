@@ -103,7 +103,6 @@ sealed interface ABlock {
 
     /** Plage cliquable d'un texte : [start] inclus, [end] exclu, et l'URL qu'elle ouvre. */
     data class Link(val start: Int, val end: Int, val url: String)
-
     /** Plage de mise en forme (gras, italique, surlignage, soulignement, barré) d'un texte. */
     data class Span(
         val start: Int,
@@ -120,6 +119,46 @@ sealed interface ABlock {
 internal val ARTICLE_BLOCK_TAGS =
     setOf("p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "figcaption")
 
+/**
+ * Texte envoyé à la traduction : chaque bloc sélectionné sur **sa propre ligne**, et un préfixe
+ * Markdown pour ce qui n'est pas du texte courant — titre de l'article, intertitres, puces,
+ * citations. Sans cela, tout part en un seul paragraphe et le traducteur ne distingue plus un
+ * titre d'une phrase.
+ *
+ * La sélection ne transporte que du texte, sans son genre : on le retrouve en la reconnaissant
+ * dans les blocs affichés, en avançant dans l'ordre du document (un même fragment présent deux
+ * fois tombe ainsi sur le bon). Un fragment qu'on ne reconnaît pas reste du texte courant.
+ *
+ * Le titre n'est reconnu que sur le **premier** fragment, et seulement si le titre commence par
+ * lui : c'est le premier texte de la page, quand la sélection l'inclut. Un mot du corps qui se
+ * retrouve aussi dans le titre (fréquent) ne devient donc pas un titre.
+ */
+internal fun translateSource(chunks: List<String>, title: String?, blocks: List<ABlock>): String {
+    var from = 0
+    var first = true
+    val head = title?.trim()
+    return chunks.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n") { chunk ->
+        val kind: ABlock.Kind? = when {
+            first && head != null && head.startsWith(chunk) -> ABlock.Kind.Title1
+            else -> {
+                val i = (from until blocks.size).firstOrNull { at ->
+                    (blocks[at] as? ABlock.T)?.text?.contains(chunk) == true
+                }
+                if (i != null) from = i + 1
+                if (i == null) null else (blocks[i] as? ABlock.T)?.kind
+            }
+        }
+        first = false
+        when (kind) {
+            ABlock.Kind.Title1 -> "# $chunk"
+            ABlock.Kind.Title2 -> "## $chunk"
+            ABlock.Kind.Title3 -> "### $chunk"
+            ABlock.Kind.Bullet -> "- $chunk"
+            ABlock.Kind.Quote -> "> $chunk"
+            else -> chunk
+        }
+    }
+}
 /** Sélecteur des blocs de contenu : les conteneurs de texte, plus les médias et les tableaux. */
 internal val ARTICLE_SELECTOR =
     (ARTICLE_BLOCK_TAGS + listOf("img", "video", "iframe", "table")).joinToString(", ")
