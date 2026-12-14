@@ -1413,12 +1413,16 @@ elle-même vit dans `ImagePass`.)*
   autres en file : une image lente d'un même CDN retardait toutes les suivantes.
 - Suivi : `ArticleEntity.imageCached` = « toutes les images de cet article sont là ». La passe
   (`ImagePass`, `data/ImagePass.kt`, sous son propre verrou `mutex` ; `syncImagesSafely` du dépôt
-  n'en est que la délégation) prend les articles à `imageCached = 0` (lus + non lus, 6
+  n'en est que la délégation) prend les articles **non lus** à `imageCached = 0` (6
   en parallèle, inactif si « Images hors-ligne » coupé ou « Wi-Fi uniquement » hors Wi-Fi), liste
   leurs images (`articleImageUrls` : miniature déclarée puis `<img>` de `content`/`summary`,
   dédoublonnées), met la miniature dans `ThumbStore` et les autres via Coil, puis marque
   l'article — une image manquante le laisse en attente (elle sera reprise ; marquage par article,
-  pas par URL). **L'ordre de la file est la priorité** (`pendingImageWork`) : articles les plus
+  pas par URL). **Un article passé en lu sort de la passe** (`unread = 1` dans les quatre
+  requêtes, relevé des miniatures perdues compris) : ses images ne sont plus retéléchargées en
+  arrière-plan, elles arrivent à l'ouverture (`thumbModel` → réseau). Il revient dans la file
+  s'il est rouvert (non lu), et `imageCached` peut donc rester à 0 pour un article lu sans que
+  rien ne bloque. **L'ordre de la file est la priorité** (`pendingImageWork`) : articles les plus
   récents d'abord (ordre de la requête), miniature puis images du corps de chacun, les
   miniatures perdues en dernier — deux tas (toutes les miniatures, puis tous les corps)
   reléguaient les images du dernier article derrière celles de la veille, alors que six

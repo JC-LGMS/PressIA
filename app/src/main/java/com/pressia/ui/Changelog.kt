@@ -74,6 +74,29 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.59",
+        listOf(
+            ChangelogItem(
+                "2026-12-14",
+                "Images : un article lu ne déclenche plus de téléchargement",
+                "Les images d'un article déjà lu n'étaient plus montrées nulle part, mais la " +
+                    "synchronisation continuait de les télécharger en arrière-plan : la passe " +
+                    "retentait sans fin des adresses dont personne n'avait besoin, et les " +
+                    "articles lus occupaient la file devant les non-lus.\n\n" +
+                    "- La passe images ne prend plus que les articles non lus " +
+                    "(`imageCached = 0 AND unread = 1`, pages suivantes comprises) ; le relevé " +
+                    "des miniatures disparues du disque suit la même règle.\n" +
+                    "- Les images d'un article lu arrivent à son ouverture, comme avant (fichier " +
+                    "local s'il existe, réseau sinon).\n" +
+                    "- Un article remis en non lu revient dans la file ; son drapeau " +
+                    "`imageCached` peut rester à 0 tant qu'il est lu, sans rien bloquer.\n" +
+                    "- Aucune migration : le filtre s'ajoute aux requêtes, l'index sur " +
+                    "`imageCached` reste le même.",
+                time = "01:39"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.58",
         listOf(
             ChangelogItem(

@@ -4,6 +4,15 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-14|01:39|Images : un article lu ne déclenche plus de téléchargement" to ChangelogTranslation(
+    "Bilder: Ein gelesener Artikel löst keine Downloads mehr aus",
+    "Die Bilder eines bereits gelesenen Artikels wurden nirgends mehr angezeigt, doch die Synchronisierung lud sie weiter im Hintergrund: der Durchlauf probierte endlos Adressen, die niemand brauchte, und gelesene Artikel belegten die Warteschlange vor ungelesenen.\n" +
+        "\n" +
+        "- Der Bilddurchlauf nimmt nur noch ungelesene Artikel (`imageCached = 0 AND unread = 1`, Folgeseiten inklusive); die Prüfung auf vom Datenträger verschwundene Vorschaubilder folgt derselben Regel.\n" +
+        "- Die Bilder eines gelesenen Artikels kommen beim Öffnen, wie zuvor (lokale Datei, falls vorhanden, sonst Netz).\n" +
+        "- Wird ein Artikel wieder ungelesen, kehrt er in die Warteschlange zurück; sein Kennzeichen `imageCached` darf bei 0 bleiben, solange er gelesen ist, ohne etwas zu blockieren.\n" +
+        "- Keine Migration: der Filter kommt in die Abfragen, der Index auf `imageCached` bleibt gleich."
+    ),
     "2026-12-14|01:20|Sélection de texte : les actions passent par le menu du système" to ChangelogTranslation(
     "Textauswahl: die Aktionen wandern ins Systemmenü",
     "Compose 1.12 zeichnet das Auswahlmenü selbst: die App zeichnet jetzt ihr eigenes, das die Einträge des Systems übernimmt und eigene hinzufügt.\n" +

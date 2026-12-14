@@ -487,15 +487,19 @@ interface PressDao {
     @Query("UPDATE articles SET content = :html, fullFetched = 0 WHERE id = :id")
     suspend fun revertFullContent(id: String, html: String)
     /**
-     * Articles dont les images restent à récupérer — miniature déclarée **et** images du corps :
-     * les plus récents d'abord (ordre d'affichage), **par pages** ([limit]) pour que la passe ne
-     * charge jamais toute la bibliothèque en mémoire. Les colonnes lourdes (`summary`, `content`)
-     * sont lues à part, par paquets bornés (voir `mediaOfIds`).
+     * Articles **non lus** dont les images restent à récupérer — miniature déclarée **et** images
+     * du corps : les plus récents d'abord (ordre d'affichage), **par pages** ([limit]) pour que la
+     * passe ne charge jamais toute la bibliothèque en mémoire. Les colonnes lourdes (`summary`,
+     * `content`) sont lues à part, par paquets bornés (voir `mediaOfIds`).
+     *
+     * Un article déjà lu sort de la passe (`unread = 1`) : ses images ne sont plus téléchargées en
+     * arrière-plan, elles arrivent à l'ouverture de l'article (`thumbModel` → réseau).
      */
     @Query(
         "SELECT id, feedId, feedTitle, title, imageUrl, url, published, " +
             "LENGTH(COALESCE(content, '')) + LENGTH(COALESCE(summary, '')) AS htmlSize " +
-            "FROM articles WHERE imageCached = 0 ORDER BY published DESC, id DESC LIMIT :limit"
+            "FROM articles WHERE imageCached = 0 AND unread = 1 " +
+            "ORDER BY published DESC, id DESC LIMIT :limit"
     )
     suspend fun articlesPendingImages(limit: Int): List<PendingArticleImages>
     /**
@@ -505,7 +509,7 @@ interface PressDao {
     @Query(
         "SELECT id, feedId, feedTitle, title, imageUrl, url, published, " +
             "LENGTH(COALESCE(content, '')) + LENGTH(COALESCE(summary, '')) AS htmlSize " +
-            "FROM articles WHERE imageCached = 0 AND (published < :afterPublished OR " +
+            "FROM articles WHERE imageCached = 0 AND unread = 1 AND (published < :afterPublished OR " +
             "(published = :afterPublished AND id < :afterId)) " +
             "ORDER BY published DESC, id DESC LIMIT :limit"
     )
@@ -514,8 +518,8 @@ interface PressDao {
         afterId: String,
         limit: Int
     ): List<PendingArticleImages>
-    /** Nombre d'articles dont les images restent à récupérer (avancement de la passe). */
-    @Query("SELECT COUNT(*) FROM articles WHERE imageCached = 0")
+    /** Nombre d'articles non lus dont les images restent à récupérer (avancement de la passe). */
+    @Query("SELECT COUNT(*) FROM articles WHERE imageCached = 0 AND unread = 1")
     suspend fun pendingImageCount(): Int
     /**
      * HTML des articles d'un paquet (voir [articlesPendingImages]) : la passe miniatures les lit
@@ -527,13 +531,14 @@ interface PressDao {
     @Query("SELECT DISTINCT imageUrl FROM articles WHERE imageUrl IS NOT NULL AND imageUrl != ''")
     suspend fun allThumbUrls(): List<String>
     /**
-     * Miniatures annoncées comme téléchargées (drapeau `imageCached`).
+     * Miniatures annoncées comme téléchargées (drapeau `imageCached`) d'articles **non lus**.
      *
      * Le drapeau peut mentir : le fichier a pu disparaître (purge, cache vidé à la main,
      * synchronisation interrompue). La comparaison avec le disque est faite par l'appelant —
-     * une image déjà là n'est jamais retéléchargée.
+     * une image déjà là n'est jamais retéléchargée. Un article lu est écarté, comme du reste de
+     * la passe : sa miniature revient à l'affichage (`thumbModel` → réseau).
      */
-    @Query("SELECT imageUrl, feedId, feedTitle, title FROM articles WHERE imageCached = 1 AND imageUrl IS NOT NULL AND imageUrl != '' GROUP BY imageUrl")
+    @Query("SELECT imageUrl, feedId, feedTitle, title FROM articles WHERE imageCached = 1 AND unread = 1 AND imageUrl IS NOT NULL AND imageUrl != '' GROUP BY imageUrl")
     suspend fun cachedThumbUrls(): List<CachedThumb>
     /**
      * Remplace l'URL d'un flux local par le nom qu'il annonce (nom de la chaîne YouTube).

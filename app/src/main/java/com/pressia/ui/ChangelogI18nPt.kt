@@ -4,6 +4,15 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-14|01:39|Images : un article lu ne déclenche plus de téléchargement" to ChangelogTranslation(
+    "Imagens: um artigo lido já não desencadeia transferências",
+    "As imagens de um artigo já lido deixaram de ser mostradas em qualquer sítio, mas a sincronização continuava a transferi-las em segundo plano: a passagem repetia sem fim endereços de que ninguém precisava, e os artigos lidos ocupavam a fila à frente dos não lidos.\n" +
+        "\n" +
+        "- A passagem de imagens só pega artigos não lidos (`imageCached = 0 AND unread = 1`, páginas seguintes incluídas); o levantamento das miniaturas desaparecidas do disco segue a mesma regra.\n" +
+        "- As imagens de um artigo lido chegam ao abri-lo, como antes (ficheiro local se existir, rede caso contrário).\n" +
+        "- Um artigo reposto como não lido volta à fila; o seu indicador `imageCached` pode ficar a 0 enquanto está lido, sem bloquear nada.\n" +
+        "- Sem migração: o filtro junta-se às consultas, o índice sobre `imageCached` mantém-se igual."
+    ),
     "2026-12-14|01:20|Sélection de texte : les actions passent par le menu du système" to ChangelogTranslation(
     "Seleção de texto: as ações passam para o menu do sistema",
     "O Compose 1.12 desenha o próprio menu de seleção: a aplicação passa a desenhar o seu, que mantém as entradas do sistema e acrescenta as suas.\n" +
