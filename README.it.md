@@ -35,8 +35,9 @@ completo e immagini conservati sul dispositivo.
 - **Articolo completo**: estrazione Readability interna (Jsoup) con doppio tocco,
   conservata nel database e preservata tra le risincronizzazioni.
 - **Video**: YouTube riprodotto dentro l'articolo (lettore incorporato, schermo
-  intero dell'app, titolo sotto il lettore); un file video di un feed si riproduce
-  nella pagina.
+  intero dell'app, titolo sotto il lettore); un feed di canale YouTube mostra il
+  suo video in cima all'articolo e la descrizione in paragrafi (link e hashtag
+  cliccabili); un file video di un feed si riproduce nella pagina.
 - **Ascoltare un articolo**: il pulsante delle cuffie legge ad alta voce titolo e
   testo; riproduci e pausa, articolo precedente e successivo si comandano dal
   pannello delle notifiche e dalla schermata di blocco (scheda multimediale del

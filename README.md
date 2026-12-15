@@ -35,8 +35,9 @@ images conservés sur l'appareil.
 - **Article complet** : extraction Readability maison (Jsoup) au double-tap,
   conservée en base et préservée par les resynchronisations.
 - **Vidéos** : YouTube lu dans l'article (lecteur intégré, plein écran de
-  l'application, titre sous le lecteur) ; un fichier vidéo d'un flux se lit dans
-  la page.
+  l'application, titre sous le lecteur) ; un flux de chaîne YouTube affiche sa
+  vidéo en tête de l'article et sa description en paragraphes (liens et hashtags
+  cliquables) ; un fichier vidéo d'un flux se lit dans la page.
 - **Écouter un article** : le bouton casque lit le titre et le texte à voix haute ;
   lecture et pause, article précédent et suivant se commandent depuis le volet des
   notifications et l'écran verrouillé (carte média du système), un appui sur la

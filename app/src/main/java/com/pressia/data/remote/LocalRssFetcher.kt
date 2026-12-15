@@ -86,6 +86,99 @@ fun feedUrlKey(url: String): String {
 /** Un flux proposé par la découverte d'une page : son adresse et le nom qu'elle lui donne. */
 data class DiscoveredFeed(val url: String, val title: String)
 
+private val DESC_URL = Regex("https?://[^\\s<>]+")
+private val DESC_HASHTAG = Regex("(?<![\\p{L}\\p{N}_#])#[\\p{L}\\p{N}_]{2,}")
+private val DESC_SEPARATOR = Regex("^[_\\-─═=]{3,}$")
+
+/** Échappe le texte nu d'une description pour l'insérer dans le HTML affiché par l'article. */
+private fun escapeDescription(s: String): String = buildString(s.length) {
+    for (c in s) when (c) {
+        '&' -> append("&amp;")
+        '<' -> append("&lt;")
+        '>' -> append("&gt;")
+        '"' -> append("&quot;")
+        else -> append(c)
+    }
+}
+
+/** Texte hors URL : échappé, les hashtags pointant vers la page du hashtag sur YouTube. */
+private fun linkifyHashtags(segment: String): String {
+    val out = StringBuilder()
+    var at = 0
+    for (m in DESC_HASHTAG.findAll(segment)) {
+        val tag = m.value
+        val query = java.net.URLEncoder.encode(tag.drop(1).lowercase(), "UTF-8")
+        out.append(escapeDescription(segment.substring(at, m.range.first)))
+        out.append("<a href=\"https://www.youtube.com/hashtag/").append(query).append("\">")
+            .append(escapeDescription(tag)).append("</a>")
+        at = m.range.last + 1
+    }
+    out.append(escapeDescription(segment.substring(at)))
+    return out.toString()
+}
+
+/** Une ligne de description, texte échappé, adresses web et hashtags cliquables. */
+private fun linkifyDescriptionLine(line: String): String {
+    val out = StringBuilder()
+    var at = 0
+    for (m in DESC_URL.findAll(line)) {
+        var url = m.value.trimEnd('.', ',', ';', ':', '!', '?', '»', '…')
+        if (url.endsWith(")") && url.count { it == '(' } < url.count { it == ')' }) url = url.dropLast(1)
+        out.append(linkifyHashtags(line.substring(at, m.range.first)))
+        out.append("<a href=\"").append(escapeDescription(url)).append("\">")
+            .append(escapeDescription(url)).append("</a>")
+        at = m.range.first + url.length
+    }
+    out.append(linkifyHashtags(line.substring(at)))
+    return out.toString()
+}
+
+/**
+ * Description d'une vidéo YouTube (`media:description`) mise en forme pour l'écran article.
+ *
+ * Le flux la livre en texte nu, retours à la ligne compris : le `text()` de Jsoup les écrasait
+ * en un seul paragraphe, et tout le déroulé (sommaire, liens, sources) s'affichait d'un bloc.
+ * Un bloc séparé par des lignes vides devient un paragraphe (ses lignes gardées par `<br>`), les
+ * lignes de séparation restent une légende centrée, les adresses et hashtags sont cliquables et
+ * une ligne d'intitulé isolée devient un intertitre.
+ */
+internal fun mediaDescriptionHtml(raw: String): String {
+    val lines = raw.replace("\r\n", "\n").replace('\r', '\n').lines().map { it.trim() }
+    val paragraphs = mutableListOf<String>()
+    val block = mutableListOf<String>()
+    fun isHeading(line: String): Boolean {
+        if (line.startsWith("#") || line.length > 60 || line.last() in ".!?…") return false
+        if (DESC_URL.containsMatchIn(line)) return false
+        if (line.endsWith(":")) return true
+        val letters = line.filter { it.isLetter() }
+        if (letters.isNotEmpty() && letters.count { it.isUpperCase() } * 10 >= letters.length * 6) return true
+        return line.any { it.isHighSurrogate() || it.code in 0x2600..0x27BF }
+    }
+    fun flush() {
+        if (block.isEmpty()) return
+        val heading = block.size == 1 && isHeading(block[0])
+        paragraphs += if (heading) {
+            "<h3>${linkifyDescriptionLine(block[0])}</h3>"
+        } else {
+            "<p>${block.joinToString("<br>") { linkifyDescriptionLine(it) }}</p>"
+        }
+        block.clear()
+    }
+    for (line in lines) {
+        when {
+            line.isEmpty() -> flush()
+            // Les lignes de séparation restent visibles, en légende centrée et discrète.
+            DESC_SEPARATOR.matches(line) -> {
+                flush()
+                paragraphs += "<figcaption>${escapeDescription(line)}</figcaption>"
+            }
+            else -> block += line
+        }
+    }
+    flush()
+    return paragraphs.joinToString("")
+}
+
 /**
  * Flux annoncés par une page HTML (`<link rel="alternate" type="application/rss+xml">`, et ses
  * variantes Atom et JSON Feed). C'est la déclaration standard : les navigateurs et les
@@ -391,6 +484,7 @@ object LocalRssFetcher {
                 // les autres passent.
                 runCatching {
                 var title = ""; var link = ""; var desc = ""; var full = ""; var author = ""
+                var mediaDesc: String? = null
                 var pub = 0L; var pubKnown = false; var updated = 0L; var img: String? = null
                 el.children().forEach { c ->
                     when (c.tagName().lowercase()) {
@@ -441,13 +535,20 @@ object LocalRssFetcher {
                             // lecteur Flash) : seule une vraie image est retenue.
                             if (u.isNotBlank() && looksLikeImage(c.attr("type"), u)) img = u
                         }
-                        "media:description" -> if (desc.isBlank()) desc = c.text().trim()                    }
+                        // Texte nu (YouTube) : `wholeText` garde les retours à la ligne, que
+                        // `text()` écrasait en un seul paragraphe.
+                        "media:description" -> if (desc.isBlank() && mediaDesc == null) {
+                            mediaDesc = c.wholeText().trim().takeIf { it.isNotBlank() }
+                        }
+                    }
                 }
                 // Une entrée sans date reste **sans date** : la dater de maintenant à chaque
                 // synchronisation la faisait passer pour une nouveauté à chaque passe.
                 if (title.isBlank() && link.isBlank()) return@mapNotNull null
                 // Corps : le contenu complet quand il existe, sinon l'extrait du flux.
-                val body = full.ifBlank { desc }
+                val body = full.ifBlank {
+                    if (desc.isNotBlank()) desc else mediaDesc?.let(::mediaDescriptionHtml).orEmpty()
+                }
                 val image = img
                     ?: IMG_SRC.find(body)?.groupValues?.getOrNull(1)
                     ?: IMG_SRC.find(el.html())?.groupValues?.getOrNull(1)

@@ -33,8 +33,9 @@ imagens guardados no dispositivo.
 - **Artigo completo**: extração Readability própria (Jsoup) com duplo toque,
   guardada na base de dados e preservada entre sincronizações.
 - **Vídeos**: YouTube reproduzido dentro do artigo (leitor integrado, ecrã inteiro
-  da aplicação, título sob o leitor); um ficheiro de vídeo de um feed é reproduzido
-  na página.
+  da aplicação, título sob o leitor); um feed de canal do YouTube mostra o seu
+  vídeo no topo do artigo e a descrição em parágrafos (ligações e hashtags
+  clicáveis); um ficheiro de vídeo de um feed é reproduzido na página.
 - **Ouvir um artigo**: o botão dos auscultadores lê em voz alta o título e o texto;
   reproduzir e pausar, artigo anterior e seguinte controlam-se a partir do painel
   de notificações e do ecrã de bloqueio (cartão multimédia do sistema), tocar na

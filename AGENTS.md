@@ -683,6 +683,14 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   `parse` parcourt donc toute la descendance (`getAllElements`). `media:content` n'est retenu comme
   image que s'il est **une image** (YouTube y met son lecteur Flash, `type` non image) : sans ce
   filtre la miniature devient une URL de lecteur, non téléchargable.
+- **La description d'une chaîne YouTube garde sa mise en forme** : `media:description` est lu par
+  `wholeText()` (jamais `text()`, qui écrase les retours à la ligne en un seul paragraphe), puis
+  `mediaDescriptionHtml` reconstruit le HTML avant stockage dans `summary` : un bloc séparé par
+  une ligne vide devient un `<p>` (ses lignes gardées par `<br>`), une ligne de séparation
+  (`____`) reste un `<figcaption>`, les adresses sont des liens et les hashtags pointent vers
+  `https://www.youtube.com/hashtag/<tag>` (minuscules, encodé), et une ligne d'intitulé isolée
+  (courte, sans URL, finissant par `:` ou en majuscules / emoji / ponctuation) devient un `<h3>`.
+  Le résumé existant n'est réécrit qu'à la synchro suivante du flux.
 - **Date : la première trouvée l'emporte.** `published` (publication) passe avant `updated`
   (modification) dans l'ordre du document → c'est la date de publication qui est retenue.
 - **Encodage : le charset déclaré par le flux fait foi.** `decodeFeed` essaie le BOM, puis
@@ -1169,6 +1177,14 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   (`wp-embedded-content` chez MiniMachines), formulaire, commentaires — devient un `ABlock.L`
   (son attribut `title`, à défaut l'hôte) : elle affichait sinon un bloc lecteur noir pour une
   page qui n'est pas une vidéo.
+- **Un flux de chaîne YouTube affiche sa vidéo en tête** : son HTML ne contient que la
+  description ; si aucun `ABlock.V` n'en sort et que le lien de l'article est une vidéo YouTube
+  (`youtubeVideoId`), elle est ajoutée en tête (`youtubeEmbedUrl`, affiche `youtubePosterUrl`),
+  sans doublon quand le flux intègre déjà un lecteur.
+- **Espacement des blocs** : chaque `Text` de paragraphe a 12 dp en bas (une ligne vide du flux
+  crée un paragraphe à part), un `Title3` a en plus 8 dp en haut ; un `<br>` dans un paragraphe
+  ne change pas la hauteur de ligne (`size + 6`). Ne pas augmenter `lineHeight` global — le
+  surplus va entre les paragraphes et avant les intertitres.
 - **Les liens restent dans le flux du texte.** Un conteneur (`p`, `li`, `h1..h3`, `pre`,
   `blockquote`) est coulé **d'un seul tenant** : ses liens ne sont pas des blocs à part (ils
   passaient à la ligne au milieu d'une phrase) mais des plages d'un `ABlock.T`

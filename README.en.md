@@ -34,7 +34,9 @@ images kept on the device.
 - **Full article**: in-house Readability extraction (Jsoup) on double-tap, kept in
   the database and preserved across resyncs.
 - **Videos**: YouTube played inside the article (embedded player, app full screen,
-  title below the player); a video file from a feed plays in the page.
+  title below the player); a YouTube channel feed shows its video at the top of
+  the article and its description in paragraphs (clickable links and hashtags); a
+  video file from a feed plays in the page.
 - **Listen to an article**: the headphones button reads the title and text aloud;
   play and pause, previous and next article are controlled from the notification
   shade and the lock screen (system media card), tapping the notification reopens

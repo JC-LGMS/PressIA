@@ -594,9 +594,40 @@ class PressLogicTest {
         assertEquals("https://www.youtube.com/watch?v=abc", arts[0].url)
         // Le lecteur Flash de `media:content` n'est pas une image : c'est la vignette qui gagne.
         assertEquals("https://i4.ytimg.com/vi/abc/hqdefault.jpg", arts[0].imageUrl)
-        assertEquals("Le resume de la video", arts[0].summary)
+        assertEquals("<p>Le resume de la video</p>", arts[0].summary)
         // La date de publication prime sur la date de modification.
         assertEquals(java.time.Instant.parse("2026-10-21T16:19:38Z").toEpochMilli(), arts[0].published)
+    }
+    @Test fun `description youtube - paragraphes, liens et intertitres`() {
+        // Le flux livre la description en texte nu, retours à la ligne compris : elle doit
+        // rester lisible (paragraphes, sauts de ligne, liens cliquables, séparateurs retirés).
+        val desc = "Intro &amp; news\n\n🛒 BOUTIQUE 🛒\n______\n- Offre ► https://ex.com/a.\n- Suite\n\n#Tag1 #Tag2\nMerci !"
+        val xml = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <entry><title>V</title><link rel="alternate" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"/>
+  <media:group><media:description>$desc</media:description></media:group>
+ </entry>
+</feed>"""
+        val html = LocalRssFetcher.parse(xml, "yt").single().summary.orEmpty()
+        assertTrue(html.contains("<p>Intro &amp; news</p>"))
+        // Une ligne d'intitulé isolée devient un intertitre ; le séparateur reste, en légende.
+        assertTrue(html.contains("<h3>🛒 BOUTIQUE 🛒</h3>"))
+        assertTrue(html.contains("<figcaption>______</figcaption>"))
+        // Les lignes d'un même bloc gardent leur retour et l'adresse devient un lien.
+        assertTrue(html.contains(
+            "<p>- Offre ► <a href=\"https://ex.com/a\">https://ex.com/a</a>.<br>- Suite</p>"
+        ))
+        // Les hashtags ouvrent leur page YouTube (minuscules) ; le # collé à une URL n'en fait pas un.
+        assertTrue(html.contains(
+            "<p><a href=\"https://www.youtube.com/hashtag/tag1\">#Tag1</a> " +
+                "<a href=\"https://www.youtube.com/hashtag/tag2\">#Tag2</a><br>Merci !</p>"
+        ))
+        // Le rendu de l'article retrouve les blocs et le lien cliquable.
+        val blocks = com.pressia.ui.articleBlocks(html, "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assertTrue(blocks.any { it is com.pressia.ui.ABlock.V })
+        val body = blocks.filterIsInstance<com.pressia.ui.ABlock.T>()
+        assertTrue(body.any { it.kind == com.pressia.ui.ABlock.Kind.Title3 && it.text == "🛒 BOUTIQUE 🛒" })
+        assertTrue(body.any { b -> b.links.any { it.url == "https://ex.com/a" } && b.text.contains("\n") })
     }
     @Test fun `titre du flux youtube - nom de la chaine`() {
         // Le titre de la racine est le nom de la chaîne : c'est lui qui doit être affiché à la
@@ -1271,6 +1302,23 @@ class PressLogicTest {
         assertTrue(
             com.pressia.ui.articleBlocks("<iframe src=\"https://player.vimeo.com/video/123\"></iframe>", "https://ex.com")
                 .any { it is com.pressia.ui.ABlock.V }
+        )
+        // Flux d'une chaîne YouTube : le corps n'est que la description, sans iframe. La vidéo
+        // vient du lien de l'entrée (page de lecture) et prend la tête de l'article.
+        val fromChannel = com.pressia.ui.articleBlocks(
+            "Une description de vidéo.", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        )
+        val chVideo = fromChannel.first() as com.pressia.ui.ABlock.V
+        assertEquals("https://www.youtube.com/embed/dQw4w9WgXcQ", chVideo.url)
+        assertTrue(chVideo.embed)
+        assertEquals("Une description de vidéo.", (fromChannel[1] as com.pressia.ui.ABlock.T).text)
+        // Un article qui intègre déjà sa vidéo n'en reçoit pas une seconde.
+        assertEquals(
+            1,
+            com.pressia.ui.articleBlocks(
+                "<iframe src=\"https://www.youtube.com/embed/dQw4w9WgXcQ\"></iframe>",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+            ).count { it is com.pressia.ui.ABlock.V }
         )
     }
     @Test fun `identifiant youtube - toutes les formes d'url`() {

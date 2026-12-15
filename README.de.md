@@ -35,8 +35,9 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 - **Vollständiger Artikel**: eigene Readability-Extraktion (Jsoup) per Doppeltipp,
   in der Datenbank gespeichert und bei Resynchronisierungen bewahrt.
 - **Videos**: YouTube wird im Artikel abgespielt (eingebetteter Player, Vollbild
-  der App, Titel unter dem Player); eine Videodatei aus einem Feed wird auf der
-  Seite abgespielt.
+  der App, Titel unter dem Player); ein YouTube-Kanal-Feed zeigt sein Video oben im
+  Artikel und seine Beschreibung in Absätzen (anklickbare Links und Hashtags); eine
+  Videodatei aus einem Feed wird auf der Seite abgespielt.
 - **Artikel vorlesen**: Die Kopfhörer-Schaltfläche liest Titel und Text laut vor;
   Wiedergabe und Pause, vorheriger und nächster Artikel lassen sich aus dem
   Benachrichtigungsfeld und vom Sperrbildschirm steuern (System-Medienkarte), ein

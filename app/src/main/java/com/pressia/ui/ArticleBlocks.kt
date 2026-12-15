@@ -313,9 +313,13 @@ internal fun ArticleTextBlock(b: ABlock.T, linkColor: Color, size: Int) {
             modifier = Modifier.padding(bottom = 8.dp).fillMaxWidth().then(linkTaps),
             onTextLayout = { layout = it }
         )
+        // Plus d'air entre deux paragraphes (une ligne vide du flux), pas entre deux lignes
+        // d'un même paragraphe ; un intertitre se détache aussi de ce qui précède.
         else -> Text(
             text, fontSize = fs.sp, lineHeight = lh.sp, style = style,
-            modifier = Modifier.padding(bottom = 8.dp).then(linkTaps),
+            modifier = Modifier
+                .padding(top = if (b.kind == ABlock.Kind.Title3) 8.dp else 0.dp, bottom = 12.dp)
+                .then(linkTaps),
             onTextLayout = { layout = it }
         )
     }
@@ -643,6 +647,11 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
             when (el.tagName()) {
                 "a", "img", "video", "iframe" -> processBlock(el)
             }
+        }
+        // Un flux de chaîne YouTube ne livre que la description : la vidéo n'est nulle part dans
+        // le HTML, et l'article s'ouvrait sans elle. Le lien de l'entrée, lui, la donne.
+        if (out.none { it is ABlock.V }) youtubeVideoId(baseUrl)?.let {
+            out.add(0, ABlock.V(youtubeEmbedUrl(it), youtubePosterUrl(baseUrl), embed = true))
         }
         if (out.isEmpty()) listOf(ABlock.T(stripHtml(html))) else out
     } catch (_: Exception) { listOf(ABlock.T(stripHtml(html))) }

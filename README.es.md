@@ -35,8 +35,10 @@ completo e imágenes conservados en el dispositivo.
 - **Artículo completo**: extracción Readability propia (Jsoup) con doble toque,
   conservada en la base y preservada por las resincronizaciones.
 - **Vídeos**: YouTube se reproduce dentro del artículo (reproductor integrado,
-  pantalla completa de la aplicación, título bajo el reproductor); un archivo de
-  vídeo de un canal se reproduce en la página.
+  pantalla completa de la aplicación, título bajo el reproductor); un feed de canal
+  de YouTube muestra su vídeo al principio del artículo y su descripción en
+  párrafos (enlaces y hashtags clicables); un archivo de vídeo de un canal se
+  reproduce en la página.
 - **Escuchar un artículo**: el botón de auriculares lee en voz alta el título y el
   texto; reproducir y pausar, artículo anterior y siguiente se controlan desde el
   panel de notificaciones y la pantalla de bloqueo (tarjeta multimedia del

@@ -74,6 +74,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.64",
+        listOf(
+            ChangelogItem(
+                "2026-12-16",
+                "Articles YouTube : vidéo en tête et description mise en forme",
+                "Un flux de chaîne YouTube ne livre que la description : la vidéo n'est pas dans le HTML et l'article s'ouvrait sans elle. Elle est désormais prise dans le lien de l'entrée et affichée en tête de l'article, sans doublon quand le flux intègre déjà sa vidéo. La description, livrée en texte nu, garde ses paragraphes et ses sauts de ligne, ses lignes de séparation (____), ses adresses et hashtags cliquables (page du hashtag sur YouTube) et ses lignes d'intitulé isolées deviennent des intertitres ; le texte des articles respire un peu plus entre deux paragraphes.",
+                time = "00:48"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.63",
         listOf(
             ChangelogItem(

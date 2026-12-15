@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-16|00:48|Articles YouTube : vidéo en tête et description mise en forme" to ChangelogTranslation(
+    "Articoli YouTube: video in cima e descrizione formattata",
+    "Un feed di un canale YouTube contiene solo la descrizione: il video non è nell'HTML e l'articolo si apriva senza. Ora viene preso dal link della voce e mostrato in cima all'articolo, senza doppioni quando il feed integra già il suo video. La descrizione, fornita in testo semplice, conserva i paragrafi e gli a capo, le righe di separazione (____), gli indirizzi web e gli hashtag cliccabili (la pagina dell'hashtag su YouTube), e le righe di titolo isolate diventano sottotitoli; il testo degli articoli ha anche un po' più d'aria tra i paragrafi."
+    ),
     "2026-12-15|23:56|Widgets d'écran : articles non lus, compteur et actualisation" to ChangelogTranslation(
     "Widget per schermata: articoli non letti, contatore e aggiornamento",
     "Due widget di PressIA per la schermata iniziale e il loro aggiornamento.\n\n" +
