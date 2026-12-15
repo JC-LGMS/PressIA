@@ -616,6 +616,15 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   repli de `all()` les relit quand le registre est vide). Les sessions expirées ont leur propre
   verrou (`expiredMutex`) et le renouvellement Inoreader le sien (`renewMutex`, avec le jeton neuf
   gardé dix minutes) : ordre de prise `renewMutex → accountMutex → expiredMutex`, jamais l'inverse.
+  **Les jetons sont chiffrés au repos** (`TokenVault`, `data/TokenVault.kt`) : `ACCOUNTS` et le
+  miroir `TOKEN` sont écrits `seal(...)` et relus `reveal(...)`, avec une clé AES-GCM du **Keystore
+  Android** (alias `pressia-tokens`, jamais sauvegardée). Une valeur encore en clair (installation
+  d'avant) passe telle quelle et sera chiffrée au prochain enregistrement. Conséquence assumée :
+  une sauvegarde Google restaurée sur un **autre** appareil ne peut pas les déchiffrer —
+  `reveal` rend `null`, l'application repart sans compte, à reconnecter. Un Keystore en échec
+  laisse la valeur en clair plutôt que d'empêcher l'enregistrement d'un compte. Couvert par
+  `TokenVaultTest` (instrumenté : aller-retour, IV différent à chaque chiffrement, valeur
+  illisible → `null`).
   Supprimer un compte **réaffecte au jumeau** les flux qu'il suit encore : deux comptes du même
   service partagent une seule ligne `subscriptions`, possédée par le premier synchronisé, et
   l'effacer emportait les articles et les étoiles **locales** de l'autre (`reassignSubscriptions`,
@@ -1258,6 +1267,39 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   périmètre à offrir) ; Coller et Couper viennent du système quand la zone porte un champ éditable.
 
 ### Images : appui long et visionneuse
+
+- **Lecture d'article (TTS)** : `ArticleSpeech` (écran article, pastille « écouter l'article »)
+  garde une **session média** (`MediaSessionCompat`, `androidx.media`) pour que la lecture se
+  commande depuis le volet des notifications et l'écran verrouillé : une notification `MediaStyle`
+  (canal `speech`, importance basse) porte le titre de l'article, l'état vient de
+  `publish()` (`PLAYING` / `PAUSED` / `STOPPED`), et `onPlay`/`onPause`/`onStop` retombent sur
+  `play()`/`pause()`/`stop()`. **Un appui sur la notification ouvre l'article lu** dans
+  l'application (`EXTRA_ARTICLE`, `FLAG_UPDATE_CURRENT` — les extras ne comptent pas dans
+  l'égalité d'une intention, sans ce drapeau un appui rouvrait l'article de la lecture
+  précédente ; `MainActivity` gère l'arrivée à froid et `onNewIntent`, et navigue vers `article`
+  sans passer par `openMode` : on retrouve la lecture en cours, on n'ouvre pas une page dehors).
+  **« Article précédent / suivant » dans la notification** : `ACTION_SKIP_TO_PREVIOUS` /
+  `ACTION_SKIP_TO_NEXT` ne sont annoncées que s'il y a un voisin (`setHasPrev` / `setHasNext`, la
+  liste n'étant connue que de l'écran article) ; `onSkipToNext` / `onSkipToPrevious` appellent
+  `skipNext` / `skipPrev`, posés par l'écran vers `onShowArticle(prevId / nextId)` (ceux du
+  balayage). La notification ajoute aussi trois actions explicites (précédent, lecture/pause,
+  suivant) pour les anciennes versions ; **Android 13+ redessine la carte média lui-même**
+  (SystemUI ignore ces actions : grand bouton lecture/pause, petits précédent/suivant en dessous),
+  et le style ne se règle pas depuis l'application. Le `stopForNavigation` du changement d'article
+  a quitté `DisposableEffect(articleId)` pour un `LaunchedEffect(articleId)` : depuis `onDispose`,
+  il pouvait s'exécuter après le démarrage du nouvel article et l'arrêter (course vue au
+  « suivant » de la notification) ; quitter l'écran article, lui, coupe toujours le son
+  (`DisposableEffect(speech)`).
+  **Pas de service de premier plan** : la lecture ne survit pas à la
+  mort du processus, et elle **continue quand l'application passe en arrière-plan** (écran
+  verrouillé, autre application) : `MainActivity` n'arrête plus la voix sur `ON_STOP` (elle
+  l'arrêtait, ce qui rendait la lecture impossible écran éteint — constaté). Quitter l'écran
+  article, lui, la coupe toujours (`stopForNavigation`). Les touches média d'un casque n'atteignent
+  la session que tant que l'application vit (aucun `MediaButtonReceiver` déclaré) — les boutons du
+  volet, eux, passent par le jeton de session et fonctionnent. `pause()` n'est pas une vraie pause du moteur : il
+  **arrête** le TTS et la reprise repart au début du morceau courant. Quitter l'écran article
+  publie `STOPPED` (pas de notification « en pause » sur un article quitté), alors que la session
+  interne reste ouverte pour l'article suivant.
 
 - **Appui long sur une image** (dans l'article comme dans la visionneuse plein écran) :
   `ImageActionsMenu` (même fichier) propose « Copier l'image », « Partager » et « Rechercher sur
@@ -2138,7 +2180,17 @@ elle-même vit dans `ImagePass`.)*
   création pour ne pas annoncer ses résultats existants. Le bandeau vit dans
   `PressRepository.ruleNotice` (`MutableStateFlow`), dessiné par `MainActivity` au-dessus du
   bandeau de synchro (« Voir » ouvre la page Règles, la croix referme) — il n'est pas un snackbar,
-  il survit à la navigation. « Créer » / « Modifier » ouvrent l'écran Recherche paramétré
+  il survit à la navigation. **Deux réglages distincts** sur une règle : `notify` = le bandeau
+  dans l'application, `systemNotify` = une notification système (clé JSON `sn`, indépendante de
+  `o`) qui prévient application fermée comprise et ouvre la recherche de la règle d'un appui
+  (`RuleNotifier`, `data/RuleNotifier.kt`, appelé par `applyRules` pour les seules règles
+  `systemNotify`). Un canal (`rules`, créé à la première notification), une notification par
+  règle, rien si `areNotificationsEnabled()` est faux. Android 13+ exige `POST_NOTIFICATIONS`,
+  déclarée au manifeste et demandée depuis la page Règles, au moment où `systemNotify` est activé
+  — pas au lancement. Après « Enregistrer » dans la modale d'une règle modifiée, `editingRule`
+  **reste** la règle enregistrée (avant il redevenait `null` : le bouton rouvrait une règle neuve
+  aux options par défaut, ou l'ancienne règle dans la course, et on croyait l'enregistrement
+  perdu) ; « Annuler » quitte la modification. « Créer » / « Modifier » ouvrent l'écran Recherche paramétré
   (`PressVM.beginNewRule` / `beginRuleEdit`, état `editingRule`) ; le bouton « Règle » y ouvre
   `RuleDialog` et enregistre avec les critères courants.
 
@@ -2357,7 +2409,7 @@ Les compromis connus portent un commentaire `shortcut:` dans le code (liste à j
 | `AppLanguage.kt` | le repli français des messages de données est une copie non vérifiée des ressources |
 | `PressRepository.kt` | une image du corps partagée est purgée puis retéléchargée |
 | `AutoBackup.kt` | la copie n'est pas réécrite juste après une restauration |
-| `ArticleSpeech.kt` | le TTS système n'offre ni pause ni progression |
+| `ArticleSpeech.kt` | pas de progression dans la lecture (le TTS ne la donne pas) ; reprise au début du morceau, pas au mot |
 | `Components.kt` | la miniature d'une URL est figée après la synchro |
 | `XTimeline.kt` | une seule page de publications est lue |
 | `Avif.kt` | pas d'AVIF de plus de 4 000 px de large sur l'émulateur |

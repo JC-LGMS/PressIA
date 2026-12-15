@@ -37,6 +37,15 @@ completo e immagini conservati sul dispositivo.
 - **Video**: YouTube riprodotto dentro l'articolo (lettore incorporato, schermo
   intero dell'app, titolo sotto il lettore); un file video di un feed si riproduce
   nella pagina.
+- **Ascoltare un articolo**: il pulsante delle cuffie legge ad alta voce titolo e
+  testo; riproduci e pausa, articolo precedente e successivo si comandano dal
+  pannello delle notifiche e dalla schermata di blocco (scheda multimediale del
+  sistema), toccando la notifica si riapre l'articolo letto. Nessun servizio in
+  primo piano: la lettura si ferma se Android chiude l'app.
+- **Regole**: una ricerca salvata applica automaticamente le sue azioni (segna
+  letto, preferito, evidenzia) dopo ogni sincronizzazione; segnala i nuovi articoli
+  con un banner nell'app o una notifica di sistema che, toccata, apre la sua ricerca
+  (Android 13+ chiede il permesso).
 - **Ricerca locale** (titolo, autore o testo), **duplicati** (titolo normalizzato,
   raggruppati, «tutti tranne il più recente»), **statistiche di lettura**
   (aperture, tempo per feed, attività per giorno, segnati come letti senza
@@ -52,7 +61,9 @@ completo e immagini conservati sul dispositivo.
 - **Backup**: esportazione e importazione JSON per sezione (impostazioni,
   statistiche, account, preferiti e letti, token solo se richiesto), importazione
   limitata a 20 MB, OPML per i feed locali (charset del file rispettato) e copia
-  automatica silenziosa per il backup Google del telefono.
+  automatica silenziosa per il backup Google del telefono. I token degli account
+  sono cifrati sul dispositivo dal Keystore di Android: un backup ripristinato su
+  un altro dispositivo non può decifrarli e gli account vanno ricollegati.
 
 ## Struttura
 

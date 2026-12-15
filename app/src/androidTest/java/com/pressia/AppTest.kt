@@ -208,9 +208,13 @@ abstract class AppTest {
 
     // ---------------------------------------------------------------- action
 
-    fun launch(home: String = "subs") {
+    fun launch(home: String = "subs", ruleId: String? = null) {
         runBlocking { Prefs(ctx).setByName("home_screen", home) }
-        scenario = ActivityScenario.launch(MainActivity::class.java)
+        // Une notification de règle arrive par l'intention : même chemin qu'un appui réel.
+        val intent = android.content.Intent(ctx, MainActivity::class.java).apply {
+            if (ruleId != null) putExtra(com.pressia.data.RuleNotifier.EXTRA_RULE, ruleId)
+        }
+        scenario = ActivityScenario.launch(intent)
         // L'icône « menu » n'existe que sur les écrans de contenu. Un libellé du tiroir ne
         // prouverait rien : le tiroir est toujours composé, même fermé (hors cadre).
         awaitDisplayedDesc("menu")

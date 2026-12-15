@@ -244,6 +244,30 @@ fun ArticleScreen(
     val speechText = remember(article?.title, blocks) {
         articleSpeechText(article?.title, blocks)
     }
+    // Titre affiché par la session média (écran verrouillé, volet des notifications).
+    val untitledLabel = stringResource(R.string.untitled)
+    val readTitle = remember(article?.title, untitledLabel) {
+        com.pressia.data.remote.cleanTitle(article?.title).ifBlank { untitledLabel }
+    }
+    // « Article suivant » de la notification : le voisin de la liste (celui du balayage gauche),
+    // quand il y en a un. La fonction est relue au moment de l'appui (`rememberUpdatedState`) :
+    // l'écran survit au changement d'article (balayage), la référence posée au premier passage
+    // porterait sinon l'ancien voisin.
+    val nextForSpeech by rememberUpdatedState(nextId)
+    val prevForSpeech by rememberUpdatedState(prevId)
+    DisposableEffect(speech) {
+        speech.skipNext = { nextForSpeech?.let(onShowArticle) }
+        speech.skipPrev = { prevForSpeech?.let(onShowArticle) }
+        onDispose {
+            speech.skipNext = null
+            speech.skipPrev = null
+            // Quitter l'écran article coupe le son tout de suite ; la session reste ouverte pour
+            // reprendre sur l'article suivant qu'on ouvrira.
+            speech.stopForNavigation()
+        }
+    }
+    LaunchedEffect(nextId) { speech.setHasNext(nextId != null) }
+    LaunchedEffect(prevId) { speech.setHasPrev(prevId != null) }
     // Démarre la lecture sur l'article affiché quand la session est ouverte (ouverture depuis la
     // liste, changement d'article). `isReading` évite de relire l'article déjà en cours au retour
     // d'un détour ; `blocksForHtml` évite de lire les blocs de l'article précédent, remplacés un
@@ -252,9 +276,15 @@ fun ArticleScreen(
         if (speech.active && !speech.isReading(speechText) && article?.id == articleId &&
             html != null && blocksForHtml == html && blocks.isNotEmpty()
         ) {
-            speech.start(speechText)
+            speech.start(speechText, readTitle, articleId)
         }
     }
+    // Changement d'article pendant une lecture : le son se coupe tout de suite (l'ancien texte),
+    // et le démarrage ci-dessus reprendra sur le nouveau. Séparé de `DisposableEffect(articleId)`
+    // ci-dessous : l'ancien disque de minuterie, lui, ne doit plus couper la lecture (il pouvait
+    // s'exécuter APRÈS le démarrage du nouvel article et l'arrêter — course vue au « suivant » de
+    // la notification).
+    LaunchedEffect(articleId) { speech.stopForNavigation() }
     // Fin de l'article : la barre reste ouverte avec l'icône « relire ». L'enchaînement
     // automatique (Réglages, décoché par défaut) passe au suivant plus ancien en l'annonçant.
     LaunchedEffect(articleId, speech.finished, speechAutoNext, nextId) {
@@ -389,9 +419,6 @@ fun ArticleScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             save()
-            // Quitter l'article coupe le son immédiatement ; la session reste ouverte pour
-            // reprendre sur l'article suivant qu'on ouvrira.
-            speech.stopForNavigation()
         }
     }
 
@@ -871,7 +898,7 @@ fun ArticleScreen(
             if (speech.active) {
                 Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 3.dp, modifier = bottom) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ speech.toggle(speechText) }) {
+                        IconButton({ speech.toggle(speechText, readTitle, articleId) }) {
                             when {
                                 speech.finished -> Icon(Icons.Filled.Replay, stringResource(R.string.ui_relire))
                                 speech.speaking -> Icon(Icons.Filled.Pause, stringResource(R.string.ui_pause))
@@ -897,7 +924,7 @@ fun ArticleScreen(
                     }
                 }
             } else {
-                SmallFloatingActionButton(onClick = { speech.toggle(speechText) }, modifier = bottom) {
+                SmallFloatingActionButton(onClick = { speech.toggle(speechText, readTitle, articleId) }, modifier = bottom) {
                     Icon(Icons.Filled.Headphones, stringResource(R.string.ui_ecouter_l_article))
                 }
             }

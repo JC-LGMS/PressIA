@@ -4,6 +4,14 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|00:59|Règles par notification, jetons chiffrés, lecture pilotée depuis le volet" to ChangelogTranslation(
+    "Rule notifications, encrypted tokens, playback from the shade",
+    "Three additions since 1.58.\n" +
+        "\n" +
+        "- Rules have two separate settings: the in-app banner, and a system notification (even with the app closed) that opens the rule's search when tapped. Android 13+ asks for the permission when it is turned on.\n" +
+        "- Account tokens are encrypted at rest by the Android Keystore: a copied preferences file no longer holds a readable token. A backup restored on another device cannot decrypt them — accounts must be reconnected.\n" +
+        "- Article playback is controlled from the notification shade and the lock screen (play / pause, previous / next article), with the article title; tapping the notification reopens the article being read. It keeps going on the lock screen and in the background, but without a foreground service: it stops if Android closes the app."
+    ),
     "2026-12-14|01:39|Images : un article lu ne déclenche plus de téléchargement" to ChangelogTranslation(
     "Images: a read article no longer triggers downloads",
     "The images of an already read article were no longer shown anywhere, yet sync kept downloading them in the background: the pass retried endlessly addresses nobody needed, and read articles took the queue ahead of unread ones.\n" +

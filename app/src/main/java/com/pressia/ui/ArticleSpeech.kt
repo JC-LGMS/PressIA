@@ -78,6 +78,162 @@ class ArticleSpeech(private val ctx: Context) {
     // Enchaînement automatique : annonce « Article suivant » au prochain démarrage.
     private var announceNext = false
 
+    // ----- Session média : commandes sur l'écran verrouillé et dans le volet des notifications.
+    // Sans service de premier plan : la lecture ne survit pas à la mort du processus, et c'est
+    // assumé (voir la note du README).
+    private var mediaTitle = ""
+    private var mediaArticleId = ""
+
+    /** Un article suivait dans la liste : la session propose « suivant » (absent sinon). */
+    private var hasNext = false
+
+    /** Un article précédait dans la liste : la session propose « précédent » (absent sinon). */
+    private var hasPrev = false
+
+    /** Appelés par la session quand on demande l'article suivant / précédent ; posés par l'écran
+     *  article (lui seul connaît la liste et ses voisins). */
+    var skipNext: (() -> Unit)? = null
+    var skipPrev: (() -> Unit)? = null
+
+    fun setHasNext(value: Boolean) {
+        if (value == hasNext) return
+        hasNext = value
+        publish()
+    }
+
+    fun setHasPrev(value: Boolean) {
+        if (value == hasPrev) return
+        hasPrev = value
+        publish()
+    }
+
+    private val mediaSession: android.support.v4.media.session.MediaSessionCompat =
+        android.support.v4.media.session.MediaSessionCompat(ctx, "PressIA:speech").apply {
+            // Boutons de transport (volet, écran verrouillé) et touches média (casque) : sans ces
+            // drapeaux, le système n'envoie pas « pause » à la session.
+            setFlags(
+                android.support.v4.media.session.MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                    android.support.v4.media.session.MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
+            )
+            setCallback(object : android.support.v4.media.session.MediaSessionCompat.Callback() {
+                override fun onPlay() = this@ArticleSpeech.play()
+                override fun onPause() = this@ArticleSpeech.pause()
+                override fun onStop() = this@ArticleSpeech.stop()
+                override fun onSkipToNext() { skipNext?.invoke() }
+                override fun onSkipToPrevious() { skipPrev?.invoke() }
+            })
+            isActive = false
+        }
+
+    private fun ensureChannel() {
+        val manager = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_SPEECH) != null) return
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(
+                CHANNEL_SPEECH,
+                ctx.appString(R.string.speech_channel),
+                android.app.NotificationManager.IMPORTANCE_LOW
+            )
+        )
+    }
+
+    /**
+     * Publie l'état pour le système : lecture en cours, en pause, arrêtée. La notification suit
+     * (une notification `MediaStyle` est ce qui fait apparaître les commandes dans le volet ;
+     * sans elle, la session n'est visible nulle part sur Android 11+).
+     */
+    private fun publish(forceStop: Boolean = false) {
+        val state = when {
+            forceStop -> android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED
+            speaking -> android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING
+            active -> android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED
+            else -> android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED
+        }
+        val actions = android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY or
+            android.support.v4.media.session.PlaybackStateCompat.ACTION_PAUSE or
+            android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY_PAUSE or
+            android.support.v4.media.session.PlaybackStateCompat.ACTION_STOP or
+            // « Article précédent / suivant » : proposés par le volet seulement s'il y en a un.
+            (if (hasPrev) android.support.v4.media.session.PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS else 0L) or
+            (if (hasNext) android.support.v4.media.session.PlaybackStateCompat.ACTION_SKIP_TO_NEXT else 0L)
+        mediaSession.setMetadata(
+            android.support.v4.media.MediaMetadataCompat.Builder()
+                .putString(
+                    android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE,
+                    mediaTitle.ifBlank { ctx.appString(R.string.ui_pressia) }
+                )
+                .build()
+        )
+        mediaSession.setPlaybackState(
+            android.support.v4.media.session.PlaybackStateCompat.Builder()
+                .setActions(actions)
+                // Pas de progression : le moteur TTS ne la donne pas.
+                .setState(state, android.support.v4.media.session.PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, speed)
+                .build()
+        )
+        mediaSession.isActive = state != android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED
+        val manager = androidx.core.app.NotificationManagerCompat.from(ctx)
+        if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED ||
+            !manager.areNotificationsEnabled()
+        ) {
+            runCatching { manager.cancel(NOTIF_SPEECH) }
+            return
+        }
+        ensureChannel()
+        val open = android.app.PendingIntent.getActivity(
+            ctx, 0,
+            android.content.Intent(ctx, com.pressia.MainActivity::class.java)
+                .putExtra(EXTRA_ARTICLE, mediaArticleId),
+            // FLAG_UPDATE_CURRENT : les extras ne comptent pas dans l'égalité d'une intention, sans
+            // lui l'article d'une lecture précédente resterait dans l'intention réutilisée.
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        // Les trois boutons de transport, dans le même style : précédent, lecture/pause, suivant.
+        // Une entrée absente (bord de liste) n'est pas ajoutée ; le rangement compact suit les
+        // actions réellement posées.
+        val builder = androidx.core.app.NotificationCompat.Builder(ctx, CHANNEL_SPEECH)
+            .setSmallIcon(R.drawable.ic_stat_speech)
+            .setContentTitle(mediaTitle.ifBlank { ctx.appString(R.string.ui_pressia) })
+            .setContentIntent(open)
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(state == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING)
+        val compact = ArrayList<Int>()
+        fun key(code: Long) = androidx.media.session.MediaButtonReceiver.buildMediaButtonPendingIntent(ctx, code)
+        if (hasPrev) {
+            builder.addAction(
+                android.R.drawable.ic_media_previous, ctx.appString(R.string.desc_prev_article),
+                key(android.support.v4.media.session.PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
+            )
+        }
+        builder.addAction(
+            if (speaking) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+            ctx.appString(if (speaking) R.string.ui_pause else R.string.ui_lecture),
+            key(android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY_PAUSE)
+        )
+        if (hasNext) {
+            builder.addAction(
+                android.R.drawable.ic_media_next, ctx.appString(R.string.desc_next_article),
+                key(android.support.v4.media.session.PlaybackStateCompat.ACTION_SKIP_TO_NEXT)
+            )
+        }
+        for (i in 0 until builder.mActions.size) compact += i
+        builder.setStyle(
+            androidx.media.app.NotificationCompat.MediaStyle()
+                .setMediaSession(mediaSession.sessionToken)
+                .setShowActionsInCompactView(*compact.toIntArray())
+        )
+        runCatching { manager.notify(NOTIF_SPEECH, builder.build()) }
+    }
+
+    companion object {
+        private const val CHANNEL_SPEECH = "speech"
+        private const val NOTIF_SPEECH = 1 // une seule lecture à la fois
+
+        /** Identifiant de l'article lu, glissé dans l'intention de la notification : un appui
+         *  ouvre cet article (et non l'écran d'accueil). */
+        const val EXTRA_ARTICLE = "speech_article"
+    }
+
     /** Demande d'annoncer l'article suivant (enchaînement automatique) au prochain démarrage. */
     fun announceNextArticle() {
         announceNext = true
@@ -86,15 +242,15 @@ class ArticleSpeech(private val ctx: Context) {
     /** Vrai si la session lit déjà ce texte (retour d'un détour : ne pas repartir du début). */
     fun isReading(text: String) = active && text == startedText
 
-    fun toggle(text: String) {
+    fun toggle(text: String, title: String = "", articleId: String = "") {
         when {
             speaking -> pause()
             active -> play()
-            else -> start(text)
+            else -> start(text, title, articleId)
         }
     }
 
-    fun start(text: String) {
+    fun start(text: String, title: String = "", articleId: String = "") {
         val parts = speechChunks(text)
         if (parts.isEmpty()) {
             toast(ctx, ctx.appString(R.string.ui_rien_a_lire_dans_cet_article))
@@ -104,12 +260,15 @@ class ArticleSpeech(private val ctx: Context) {
         if (active) stop()
         chunks = if (announce) listOf(ctx.appString(R.string.next_article_announce)) + parts else parts
         announceNext = false
+        mediaTitle = title
+        mediaArticleId = articleId
         current = 0
         startedText = text
         finished = false
         active = true
         pending = true
         ensureEngine()
+        publish()
     }
 
     fun play() {
@@ -120,12 +279,14 @@ class ArticleSpeech(private val ctx: Context) {
         }
         pending = true
         ensureEngine()
+        publish()
     }
 
     private fun pause() {
         pending = false
         stopEngine()
         active = true
+        publish()
     }
 
     fun stop() {
@@ -136,6 +297,7 @@ class ArticleSpeech(private val ctx: Context) {
         stopEngine()
         active = false
         current = 0
+        publish()
     }
 
     /**
@@ -149,7 +311,9 @@ class ArticleSpeech(private val ctx: Context) {
         current = 0
         startedText = ""
         finished = false
-        // `active` reste vrai : le prochain article démarrera tout seul.
+        // `active` reste vrai : le prochain article démarrera tout seul. Côté système, la lecture
+        // est terminée : pas de notification « en pause » sur un article qu'on a quitté.
+        publish(forceStop = true)
     }
 
     /** Fin de l'article : coupe le moteur, garde la barre et propose de relire. */
@@ -158,6 +322,7 @@ class ArticleSpeech(private val ctx: Context) {
         active = true
         finished = true
         current = 0
+        publish(forceStop = true)
     }
 
     /** Applique une vitesse mémorisée (pourcentage, 100 = 1×). */
@@ -293,6 +458,7 @@ class ArticleSpeech(private val ctx: Context) {
         }
         pending = false
         speaking = true
+        publish()
         val id = "$session:$current"
         if (e.speak(chunks[current], TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) fail()
     }

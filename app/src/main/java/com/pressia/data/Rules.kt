@@ -26,6 +26,8 @@ data class Rule(
     val star: Boolean = false,
     val highlight: Boolean = false,
     val notify: Boolean = false,
+    /** Notification système en plus du bandeau (les deux se cochent séparément). */
+    val systemNotify: Boolean = false,
     val active: Boolean = true,
     val lastRunAt: Long = 0L
 )
@@ -53,7 +55,8 @@ fun ruleActionsLabel(rule: Rule): String? =
         com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_read, "Marquer lu").takeIf { rule.markRead },
         com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_star, "Favori").takeIf { rule.star },
         com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_highlight, "Surbrillance").takeIf { rule.highlight },
-        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_notify, "Notifier").takeIf { rule.notify }
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_banner, "Bandeau").takeIf { rule.notify },
+        com.pressia.AppLanguage.stringOr(com.pressia.R.string.rule_action_notify, "Notifier").takeIf { rule.systemNotify }
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
 fun encodeRules(rules: List<Rule>): String = JSONArray().apply {
@@ -64,7 +67,7 @@ fun encodeRules(rules: List<Rule>): String = JSONArray().apply {
                 .put("f", r.feedId.orEmpty()).put("c", r.categoryId.orEmpty())
                 .put("s", r.scopeLabel).put("b", r.withBody)
                 .put("r", r.markRead).put("t", r.star).put("h", r.highlight)
-                .put("o", r.notify).put("a", r.active).put("l", r.lastRunAt)
+                .put("o", r.notify).put("sn", r.systemNotify).put("a", r.active).put("l", r.lastRunAt)
         )
     }
 }.toString()
@@ -87,6 +90,7 @@ fun decodeRules(raw: String?): List<Rule> {
                 star = o.optBoolean("t"),
                 highlight = o.optBoolean("h"),
                 notify = o.optBoolean("o"),
+                systemNotify = o.optBoolean("sn"),
                 active = o.optBoolean("a", true),
                 lastRunAt = o.optLong("l")
             )

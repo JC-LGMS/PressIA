@@ -524,6 +524,9 @@ class PressRepository(
         val active = all.filter { it.active }
         val now = System.currentTimeMillis()
         val notices = ArrayList<RuleNotice>()
+        // Règles à annoncer par notification système : `notices` porte le bandeau, `system`
+        // les notifications ; une règle peut avoir l'un, l'autre, ou les deux.
+        val system = ArrayList<RuleNotice>()
         active.forEach { rule ->
             val ids = searchAllIds(rule.query, rule.feedId, rule.categoryId, rule.withBody)
             if (rule.markRead && ids.isNotEmpty()) {
@@ -539,12 +542,16 @@ class PressRepository(
             if (rule.highlight && ids.isNotEmpty()) {
                 articlesMutex.withLock { ids.chunked(500).forEach { dao.markHighlighted(it) } }
             }
-            if (rule.notify) {
+            if (rule.notify || rule.systemNotify) {
                 val fresh = searchCount(
                     rule.query, rule.feedId, rule.categoryId, rule.withBody,
                     newerThanMs = rule.lastRunAt
                 )
-                if (fresh > 0) notices += RuleNotice(rule, fresh)
+                if (fresh > 0) {
+                    val notice = RuleNotice(rule, fresh)
+                    if (rule.notify) notices += notice
+                    if (rule.systemNotify) system += notice
+                }
             }
         }
         if (active.isNotEmpty()) {
@@ -560,6 +567,9 @@ class PressRepository(
         // synchronisations s'enchaînent (minuterie, retour au premier plan) et la seconde
         // l'aurait retiré avant qu'on le voie. Il part quand l'utilisateur le ferme.
         if (notices.isNotEmpty()) ruleNotice.value = notices
+        // Notification système : seulement les règles qui la demandent (`systemNotify`), pas celles
+        // qui se contentent du bandeau.
+        if (system.isNotEmpty()) runCatching { RuleNotifier.post(appCtx, system) }
         notices
     }
 

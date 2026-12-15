@@ -4,6 +4,14 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|00:59|Règles par notification, jetons chiffrés, lecture pilotée depuis le volet" to ChangelogTranslation(
+    "Notifiche delle regole, token cifrati, lettura dal pannello",
+    "Tre aggiunte dalla 1.58.\n" +
+        "\n" +
+        "- Le regole hanno due impostazioni distinte: l'avviso nell'app e una notifica di sistema (anche ad app chiusa) che, toccata, apre la ricerca della regola. Android 13+ chiede il permesso all'attivazione.\n" +
+        "- I token degli account sono cifrati a riposo con il Keystore di Android: un file di preferenze copiato non contiene più alcun token leggibile. Un backup ripristinato su un altro dispositivo non può decifrarli: gli account vanno ricollegati.\n" +
+        "- La lettura dell'articolo si comanda dal pannello delle notifiche e dalla schermata di blocco (riproduci / pausa, articolo precedente / successivo), con il titolo dell'articolo; toccando la notifica si riapre l'articolo letto. Continua a schermo bloccato e in background, ma senza servizio in primo piano: si ferma se Android chiude l'app."
+    ),
     "2026-12-14|01:39|Images : un article lu ne déclenche plus de téléchargement" to ChangelogTranslation(
     "Immagini: un articolo letto non avvia più download",
     "Le immagini di un articolo già letto non venivano più mostrate da nessuna parte, ma la sincronizzazione continuava a scaricarle in background: la passata ritentava all'infinito indirizzi di cui nessuno aveva bisogno, e gli articoli letti occupavano la coda davanti ai non letti.\n" +

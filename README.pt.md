@@ -35,6 +35,15 @@ imagens guardados no dispositivo.
 - **Vídeos**: YouTube reproduzido dentro do artigo (leitor integrado, ecrã inteiro
   da aplicação, título sob o leitor); um ficheiro de vídeo de um feed é reproduzido
   na página.
+- **Ouvir um artigo**: o botão dos auscultadores lê em voz alta o título e o texto;
+  reproduzir e pausar, artigo anterior e seguinte controlam-se a partir do painel
+  de notificações e do ecrã de bloqueio (cartão multimédia do sistema), tocar na
+  notificação reabre o artigo lido. Sem serviço em primeiro plano: a leitura para
+  se o Android fechar a aplicação.
+- **Regras**: uma pesquisa guardada aplica automaticamente as suas ações (marcar
+  lido, favorito, realce) após cada sincronização; assinala os artigos novos com
+  uma faixa na aplicação ou uma notificação do sistema que abre a sua pesquisa
+  quando tocada (Android 13+ pede a permissão).
 - **Pesquisa local** (título, autor ou texto), **duplicados** (título normalizado,
   agrupados, "todos exceto os mais recentes"), **estatísticas de leitura**
   (aberturas, tempo por feed, atividade por dia, passados a lido sem abrir - só
@@ -49,7 +58,10 @@ imagens guardados no dispositivo.
 - **Cópia de segurança**: exportação/importação JSON por secção (regulações,
   estatísticas, contas, favoritos e lidos, tokens só se os pedires), importação
   limitada a 20 MB, OPML para os feeds locais (charset do ficheiro respeitado), e
-  cópia automática silenciosa para a cópia de segurança Google do telefone.
+  cópia automática silenciosa para a cópia de segurança Google do telefone. Os
+  tokens das contas são cifrados no dispositivo pelo Keystore do Android: uma
+  cópia de segurança restaurada noutro dispositivo não os consegue decifrar e as
+  contas têm de ser reconectadas.
 
 ## Estrutura
 

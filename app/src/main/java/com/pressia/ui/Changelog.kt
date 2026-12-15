@@ -74,6 +74,29 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.60",
+        listOf(
+            ChangelogItem(
+                "2026-12-15",
+                "Règles par notification, jetons chiffrés, lecture pilotée depuis le volet",
+                "Trois ajouts depuis la 1.58.\n\n" +
+                    "- Les règles ont deux réglages distincts : le bandeau dans l'application, et " +
+                    "une notification système (application fermée comprise) qui ouvre la recherche " +
+                    "de la règle d'un appui. Android 13+ demande la permission à l'activation.\n" +
+                    "- Les jetons des comptes sont chiffrés au repos par le Keystore Android : un " +
+                    "fichier de préférences copié ne contient plus de jeton lisible. Une " +
+                    "sauvegarde restaurée sur un autre appareil ne peut pas les déchiffrer — les " +
+                    "comptes sont à reconnecter.\n" +
+                    "- La lecture d'article se commande depuis le volet des notifications et " +
+                    "l'écran verrouillé (lecture / pause, article précédent / suivant), avec le " +
+                    "titre de l'article ; un appui sur la notification rouvre l'article lu. " +
+                    "Elle continue écran verrouillé et application en arrière-plan, mais sans " +
+                    "service de premier plan : elle s'arrête si Android ferme l'application.",
+                time = "00:59"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.59",
         listOf(
             ChangelogItem(

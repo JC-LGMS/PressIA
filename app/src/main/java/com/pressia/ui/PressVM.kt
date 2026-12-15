@@ -1733,9 +1733,13 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun cancelRuleEdit() { editingRule = null }
 
     fun saveRule(rule: Rule) {
+        // La règle enregistrée reste celle qu'on modifie : rouvrir « Enregistrer » montre ses
+        // options. Avant, `editingRule` retombait à null et le bouton ouvrait une règle **neuve**
+        // aux options par défaut — on croyait que l'enregistrement n'avait rien gardé. « Annuler »
+        // quitte la modification.
+        editingRule = rule
         viewModelScope.launch {
             repo.saveRule(rule)
-            editingRule = null
             // Application immédiate (surbrillance comprise) : la règle neuve se voit sans attendre
             // une synchronisation. `lastRunAt` est posé à sa création, rien n'est donc annoncé.
             runCatching { repo.applyRules() }

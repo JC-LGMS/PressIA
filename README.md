@@ -37,6 +37,15 @@ images conservés sur l'appareil.
 - **Vidéos** : YouTube lu dans l'article (lecteur intégré, plein écran de
   l'application, titre sous le lecteur) ; un fichier vidéo d'un flux se lit dans
   la page.
+- **Écouter un article** : le bouton casque lit le titre et le texte à voix haute ;
+  lecture et pause, article précédent et suivant se commandent depuis le volet des
+  notifications et l'écran verrouillé (carte média du système), un appui sur la
+  notification rouvre l'article lu. Pas de service de premier plan : la lecture
+  s'arrête si Android ferme l'application.
+- **Règles** : une recherche enregistrée applique automatiquement ses actions
+  (marquer lu, favori, surbrillance) après chaque synchronisation ; elle signale
+  les nouveaux articles par un bandeau dans l'application ou une notification
+  système qui ouvre sa recherche d'un appui (Android 13+ demande la permission).
 - **Recherche locale** (titre, auteur, ou texte), **doublons** (titre normalisé,
   groupés, « tout sauf le plus récent »), **statistiques de lecture**
   (ouvertures, temps par flux, activité par jour, passés en lu sans ouvrir — le
@@ -51,7 +60,9 @@ images conservés sur l'appareil.
 - **Sauvegarde** : export/import JSON par sections (réglages, stats, comptes,
   favoris et lus, jetons seulement si demandés), import plafonné à 20 Mo, OPML
   pour les flux locaux (charset du fichier respecté), et copie automatique
-  silencieuse pour la sauvegarde Google du téléphone.
+  silencieuse pour la sauvegarde Google du téléphone. Les jetons des comptes sont
+  chiffrés sur l'appareil par le Keystore Android : une sauvegarde restaurée sur
+  un autre appareil ne peut pas les déchiffrer et les comptes sont à reconnecter.
 
 ## Structure
 

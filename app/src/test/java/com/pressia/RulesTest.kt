@@ -21,7 +21,7 @@ class RulesTest {
     private val regle = Rule(
         id = "r1", name = "Nvidia", query = "nvidia gpu", feedId = "feed/1",
         scopeLabel = "Next", withBody = true, markRead = true, star = true,
-        highlight = true, notify = true, lastRunAt = 42L
+        highlight = true, notify = true, systemNotify = true, lastRunAt = 42L
     )
 
     @Test
@@ -44,8 +44,19 @@ class RulesTest {
     @Test
     fun `les resumes de la regle disent criteres et actions`() {
         assertEquals("« nvidia gpu » · Next · titre + texte", ruleSearchLabel(regle))
-        assertEquals("Marquer lu · Favori · Surbrillance · Notifier", ruleActionsLabel(regle))
-        assertNull(ruleActionsLabel(regle.copy(markRead = false, star = false, highlight = false, notify = false)))
+        assertEquals("Marquer lu · Favori · Surbrillance · Bandeau · Notifier", ruleActionsLabel(regle))
+        // Bandeau et notification sont deux réglages distincts : chacun son libellé, et une règle
+        // avec l'un seulement ne montre que celui-là.
+        assertEquals("Bandeau", ruleActionsLabel(regle.copy(markRead = false, star = false, highlight = false, systemNotify = false)))
+        assertEquals("Notifier", ruleActionsLabel(regle.copy(markRead = false, star = false, highlight = false, notify = false)))
+        assertNull(ruleActionsLabel(regle.copy(markRead = false, star = false, highlight = false, notify = false, systemNotify = false)))
+    }
+
+    @Test
+    fun `une regle sans notification systeme garde le defaut`() {
+        val r = decodeRules("[{\"i\":\"a\",\"n\":\"x\",\"q\":\"mot\",\"o\":true}]").single()
+        assertTrue("le bandeau reste lu", r.notify)
+        assertTrue("pas de notification système par défaut", !r.systemNotify)
     }
 
     @Test

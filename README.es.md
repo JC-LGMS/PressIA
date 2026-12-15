@@ -37,6 +37,15 @@ completo e imágenes conservados en el dispositivo.
 - **Vídeos**: YouTube se reproduce dentro del artículo (reproductor integrado,
   pantalla completa de la aplicación, título bajo el reproductor); un archivo de
   vídeo de un canal se reproduce en la página.
+- **Escuchar un artículo**: el botón de auriculares lee en voz alta el título y el
+  texto; reproducir y pausar, artículo anterior y siguiente se controlan desde el
+  panel de notificaciones y la pantalla de bloqueo (tarjeta multimedia del
+  sistema), y al tocar la notificación se reabre el artículo leído. Sin servicio en
+  primer plano: la lectura se detiene si Android cierra la aplicación.
+- **Reglas**: una búsqueda guardada aplica automáticamente sus acciones (marcar
+  leído, favorito, resaltar) tras cada sincronización; anuncia los artículos nuevos
+  con un aviso en la aplicación o una notificación del sistema que abre su búsqueda
+  al tocarla (Android 13+ pide el permiso).
 - **Búsqueda local** (título, autor o texto), **duplicados** (título normalizado,
   agrupados, «todo excepto el más reciente»), **estadísticas de lectura**
   (aperturas, tiempo por canal, actividad por día, marcados como leídos sin abrir
@@ -51,7 +60,10 @@ completo e imágenes conservados en el dispositivo.
 - **Copia de seguridad**: exportación/importación JSON por secciones (ajustes,
   estadísticas, cuentas, favoritos y leídos, tokens solo si se piden), importación
   limitada a 20 MB, OPML para canales locales (charset del archivo respetado), y
-  copia automática silenciosa para la copia de Google del teléfono.
+  copia automática silenciosa para la copia de Google del teléfono. Los tokens de
+  las cuentas se cifran en el dispositivo con el Keystore de Android: una copia
+  restaurada en otro dispositivo no puede descifrarlos y hay que reconectar las
+  cuentas.
 
 ## Estructura
 

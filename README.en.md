@@ -35,6 +35,15 @@ images kept on the device.
   the database and preserved across resyncs.
 - **Videos**: YouTube played inside the article (embedded player, app full screen,
   title below the player); a video file from a feed plays in the page.
+- **Listen to an article**: the headphones button reads the title and text aloud;
+  play and pause, previous and next article are controlled from the notification
+  shade and the lock screen (system media card), tapping the notification reopens
+  the article being read. No foreground service: playback stops if Android closes
+  the app.
+- **Rules**: a saved search applies its actions automatically (mark read,
+  favorite, highlight) after each sync; it reports new articles with an in-app
+  banner or a system notification that opens its search when tapped (Android 13+
+  asks for the permission).
 - **Local search** (title, author, or text), **duplicates** (normalized title,
   grouped, "all except the most recent"), **reading statistics** (opens, time per
   feed, activity per day, marked read without opening - only foreground app time
@@ -49,7 +58,9 @@ images kept on the device.
 - **Backup**: JSON export/import by section (settings, stats, accounts, favorites
   and read items, tokens only if requested), import capped at 20 MB, OPML for
   local feeds (file charset respected), and silent automatic copy for the phone's
-  Google backup.
+  Google backup. Account tokens are encrypted on the device by the Android
+  Keystore: a backup restored on another device cannot decrypt them and accounts
+  must be reconnected.
 
 ## Structure
 

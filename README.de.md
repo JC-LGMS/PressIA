@@ -37,6 +37,15 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 - **Videos**: YouTube wird im Artikel abgespielt (eingebetteter Player, Vollbild
   der App, Titel unter dem Player); eine Videodatei aus einem Feed wird auf der
   Seite abgespielt.
+- **Artikel vorlesen**: Die Kopfhörer-Schaltfläche liest Titel und Text laut vor;
+  Wiedergabe und Pause, vorheriger und nächster Artikel lassen sich aus dem
+  Benachrichtigungsfeld und vom Sperrbildschirm steuern (System-Medienkarte), ein
+  Tipp auf die Benachrichtigung öffnet den gelesenen Artikel wieder. Kein Dienst im
+  Vordergrund: Das Vorlesen endet, wenn Android die App schließt.
+- **Regeln**: Eine gespeicherte Suche führt ihre Aktionen automatisch aus (als
+  gelesen markieren, Favorit, Hervorhebung) — nach jeder Synchronisierung; neue
+  Artikel meldet sie per Banner in der App oder Systembenachrichtigung, die per
+  Tipp ihre Suche öffnet (Android 13+ fragt nach der Berechtigung).
 - **Lokale Suche** (Titel, Autor oder Text), **Duplikate** (normalisierter Titel,
   gruppiert, „alle außer dem neuesten“), **Lesestatistiken** (Aufrufe, Zeit pro
   Feed, Aktivität pro Tag, als gelesen markiert ohne Öffnen — nur Zeit bei
@@ -52,7 +61,10 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 - **Sicherung**: JSON-Export/-Import nach Abschnitten (Einstellungen, Statistiken,
   Konten, Favoriten und gelesene Artikel, Tokens nur auf Wunsch), Import auf 20 MB
   begrenzt, OPML für lokale Feeds (Zeichensatz der Datei respektiert) und stille
-  automatische Kopie für die Google-Sicherung des Telefons.
+  automatische Kopie für die Google-Sicherung des Telefons. Die Tokens der Konten
+  werden auf dem Gerät mit dem Android-Keystore verschlüsselt: eine auf einem
+  anderen Gerät wiederhergestellte Sicherung kann sie nicht entschlüsseln und die
+  Konten müssen neu verbunden werden.
 
 ## Struktur
 

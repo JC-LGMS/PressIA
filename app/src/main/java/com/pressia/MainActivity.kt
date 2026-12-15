@@ -60,6 +60,12 @@ class MainActivity : ComponentActivity() {
      */
     private val oauthLink = mutableStateOf<android.net.Uri?>(null)
 
+    /** Règle dont la notification a été touchée : la composition ouvre sa recherche. */
+    private val ruleFromNotification = mutableStateOf<String?>(null)
+
+    /** Article lu dont la notification média a été touchée : la composition l'ouvre. */
+    private val articleFromNotification = mutableStateOf<String?>(null)
+
     /**
      * Vrai quand le téléphone affiche des **boutons** de navigation en bas (et non la navigation
      * par geste). Lu à chaque retour au premier plan : le mode se change dans les réglages système.
@@ -129,6 +135,13 @@ class MainActivity : ComponentActivity() {
         // et l'échange serait rejoué pour un « retour refusé » alors que le compte est connecté.
         if (savedInstanceState == null) {
             intent?.data?.takeIf { it.host == "oauth" }?.let { oauthLink.value = it }
+            // Une notification de règle reçue à froid : même intention que par `onNewIntent`.
+            intent?.getStringExtra(com.pressia.data.RuleNotifier.EXTRA_RULE)
+                ?.let { ruleFromNotification.value = it }
+            // La notification de lecture ouvre l'article lu.
+            intent?.getStringExtra(com.pressia.ui.ArticleSpeech.EXTRA_ARTICLE)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { articleFromNotification.value = it }
         }
         // Icônes claires sur la barre de navigation (noire avec des boutons, le fond de
         // l'application en gestes) ; sa couleur est posée par `refreshNavMode`.
@@ -181,9 +194,10 @@ class MainActivity : ComponentActivity() {
                             // locaux, des favoris et des lus doit être à jour à ce moment-là.
                             vm.autoBackup()
                         }
-                        // Quitter le premier plan coupe la lecture vocale (même depuis la liste
-                        // des flux), comme la vidéo : le son ne continue pas en arrière-plan.
-                        androidx.lifecycle.Lifecycle.Event.ON_STOP -> vm.speech.stop()
+                        // La lecture vocale **continue** quand l'application passe en arrière-plan
+                        // (écran verrouillé, autre application) : c'est une lecture audio, pilotée
+                        // depuis le volet des notifications (session média). Elle s'arrête par son
+                        // bouton, par la fin de l'article, ou si Android ferme le processus.
                         else -> Unit
                     }
                 }
@@ -216,6 +230,21 @@ class MainActivity : ComponentActivity() {
                     return@PressIATheme
                 }
                 val nav = rememberNavController()
+                // Notification d'une règle : on ouvre la recherche de cette règle, comme le bouton
+                // « Voir » du bandeau. Reçue à la création (application fermée) comme en cours de
+                // route (`onNewIntent`, `singleTop`).
+                val ruleIntent = ruleFromNotification
+                LaunchedEffect(ruleIntent.value) {
+                    val id = ruleIntent.value ?: return@LaunchedEffect
+                    ruleIntent.value = null
+                    // Les règles arrivent de DataStore : on attend qu'elles soient là.
+                    val rule = vm.rules.firstOrNull { it.id == id }
+                    if (rule != null) {
+                        vm.dismissRuleNotice(rule.id)
+                        vm.runRule(rule)
+                        nav.navigate("search") { launchSingleTop = true }
+                    }
+                }
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 val backStack by nav.currentBackStackEntryAsState()
@@ -330,6 +359,17 @@ class MainActivity : ComponentActivity() {
                         // aux articles ouverts depuis une autre liste.
                         if (neighbours != null) h[ARTICLE_NEIGHBOURS] = ArrayList(neighbours)
                     }
+                }
+
+                // Notification de lecture touchée : on ouvre l'article lu **dans l'application**,
+                // même si les liens s'ouvrent d'habitude dehors — c'est la lecture en cours qu'on
+                // vient retrouver, pas une page à ouvrir ailleurs.
+                val speechLink = articleFromNotification
+                LaunchedEffect(speechLink.value) {
+                    val id = speechLink.value ?: return@LaunchedEffect
+                    speechLink.value = null
+                    nav.navigate("article")
+                    nav.currentBackStackEntry?.savedStateHandle?.set(ARTICLE_ID, id)
                 }
 
                 /**
@@ -1102,6 +1142,11 @@ class MainActivity : ComponentActivity() {
         // Activité déjà vivante (relance, futur `singleTop`) : le retour OAuth doit être traité
         // comme au premier lancement, sinon le code reste dans l'intent sans jamais partir.
         intent.data?.takeIf { it.host == "oauth" }?.let { oauthLink.value = it }
+        intent.getStringExtra(com.pressia.data.RuleNotifier.EXTRA_RULE)
+            ?.let { ruleFromNotification.value = it }
+        intent.getStringExtra(com.pressia.ui.ArticleSpeech.EXTRA_ARTICLE)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { articleFromNotification.value = it }
     }
 }
 

@@ -258,6 +258,9 @@ dependencies {
 
     // WorkManager : synchronisation en arrière-plan (réglage « toutes les X heures »)
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    // Session média de la lecture d'article : commandes sur l'écran verrouillé et dans le volet,
+    // sans service de premier plan (la lecture ne survit pas à la mort du processus).
+    implementation("androidx.media:media:1.7.0")
 
     // Réseau
     implementation("com.squareup.retrofit2:retrofit:3.0.0")

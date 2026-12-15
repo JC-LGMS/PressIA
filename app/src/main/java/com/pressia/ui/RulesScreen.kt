@@ -179,10 +179,16 @@ fun RuleDialog(
     // Une règle neuve reprend le texte cherché comme nom : le champ s'ouvrait vide alors que
     // c'est presque toujours ce qu'on y met (« nvidia », « RTX »…), il ne restait qu'à valider.
     var name by remember(initial) { mutableStateOf(initial?.name ?: query.trim()) }
+    // Permission des notifications (Android 13+), demandée quand « Notifier » est activé.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
     var markRead by remember(initial) { mutableStateOf(initial?.markRead ?: false) }
     var star by remember(initial) { mutableStateOf(initial?.star ?: false) }
     var highlight by remember(initial) { mutableStateOf(initial?.highlight ?: false) }
     var notify by remember(initial) { mutableStateOf(initial?.notify ?: false) }
+    var systemNotify by remember(initial) { mutableStateOf(initial?.systemNotify ?: false) }
     var active by remember(initial) { mutableStateOf(initial?.active ?: true) }
     val valid = name.isNotBlank() && query.trim().length >= 2
 
@@ -211,6 +217,18 @@ fun RuleDialog(
                 RuleSwitch(stringResource(R.string.rules_star), star) { star = it }
                 RuleSwitch(stringResource(R.string.rules_highlight), highlight) { highlight = it }
                 RuleSwitch(stringResource(R.string.rules_notify), notify) { notify = it }
+                RuleSwitch(stringResource(R.string.rules_system_notify), systemNotify) {
+                    systemNotify = it
+                    // Android 13+ : sans cette permission, la notification système n'existe pas.
+                    // On la demande au moment où l'utilisateur l'active, pas au lancement.
+                    if (it && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
                 RuleSwitch(stringResource(R.string.rules_active), active) { active = it }
             }
         },
@@ -231,6 +249,7 @@ fun RuleDialog(
                             star = star,
                             highlight = highlight,
                             notify = notify,
+                            systemNotify = systemNotify,
                             active = active,
                             // Une règle neuve ne doit pas annoncer ses résultats déjà présents.
                             lastRunAt = initial?.lastRunAt

@@ -43,11 +43,11 @@ class AccountService(
      * repris tel quel au premier lancement : un utilisateur déjà connecté ne perd donc rien.
      */
     suspend fun all(): List<CloudAccount> {
-        val stored = AccountStore.parse(prefs.data.first()[Prefs.ACCOUNTS])
+        val stored = AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
         if (stored.isNotEmpty()) return stored
         val data = prefs.data.first()
         val provider = data[Prefs.PROVIDER] ?: LOCAL_PROVIDER
-        val token = data[Prefs.TOKEN]?.takeIf { it.isNotBlank() }
+        val token = TokenVault.reveal(data[Prefs.TOKEN])?.takeIf { it.isNotBlank() }
         if (provider == LOCAL_PROVIDER || token == null) return emptyList()
         return listOf(CloudAccount(accountIdOf(provider, token), provider, token))
     }
@@ -61,9 +61,9 @@ class AccountService(
         val data = prefs.data.first()
         if (!data[Prefs.ACCOUNTS].isNullOrBlank()) return@withLock
         val provider = data[Prefs.PROVIDER] ?: return@withLock
-        val token = data[Prefs.TOKEN]?.takeIf { it.isNotBlank() } ?: return@withLock
+        val token = TokenVault.reveal(data[Prefs.TOKEN])?.takeIf { it.isNotBlank() } ?: return@withLock
         if (isLocalProvider(provider)) return@withLock
-        prefs.set(Prefs.ACCOUNTS, AccountStore.encode(listOf(CloudAccount(accountIdOf(provider, token), provider, token))))
+        prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(CloudAccount(accountIdOf(provider, token), provider, token)))))
     }
 
     /**
@@ -93,7 +93,7 @@ class AccountService(
             }
             accounts = AccountStore.refreshToken(accounts, service, token, name, userId, refreshToken)
             val account = accounts.first { it.token == token && it.service == svc }
-            prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accounts))
+            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
             mirrorLegacy(accounts)
             // Une reconnexion du même service lève l'alerte des anciens jetons : l'utilisateur a
             // déjà agi, inutile de continuer à lui demander.
@@ -115,7 +115,7 @@ class AccountService(
                 prefs.set(Prefs.PROVIDER, LOCAL_PROVIDER)
                 prefs.set(Prefs.TOKEN, "")
             }
-            prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accounts))
+            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
             // Miroir dans le même verrou : sinon un ajout concurrent réécrivait le registre
             // pendant qu'on repose la paire historique de l'ancien.
             if (accounts.isNotEmpty()) mirrorLegacy(accounts)
@@ -131,10 +131,10 @@ class AccountService(
      * multi-compte).
      */
     private suspend fun mirrorLegacy(accounts: List<CloudAccount>? = null) {
-        val list = accounts ?: AccountStore.parse(prefs.data.first()[Prefs.ACCOUNTS])
+        val list = accounts ?: AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
         val first = list.firstOrNull()
         prefs.set(Prefs.PROVIDER, first?.provider ?: LOCAL_PROVIDER)
-        prefs.set(Prefs.TOKEN, first?.token.orEmpty())
+        prefs.set(Prefs.TOKEN, TokenVault.seal(first?.token.orEmpty()))
     }
 
     /**
@@ -143,7 +143,7 @@ class AccountService(
      * serait sinon écrasé par la liste du fichier.
      */
     suspend fun replaceAll(accounts: List<CloudAccount>) = accountMutex.withLock {
-        prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accounts))
+        prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
         mirrorLegacy(accounts)
     }
 
@@ -201,7 +201,7 @@ class AccountService(
                     userId = newUserId,
                     refreshToken = if (keepRefresh) accounts[idx].refreshToken else ""
                 )
-                prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accounts))
+                prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
                 mirrorLegacy(accounts)
             }
             // Le jeton vient d'être validé : l'alerte « session expirée » n'a plus lieu d'être.
@@ -246,7 +246,7 @@ class AccountService(
                         // il reste valable) — `OAuth.inoreaderRefresh` comble déjà le vide.
                         refreshToken = tokens.refresh
                     )
-                    prefs.set(Prefs.ACCOUNTS, AccountStore.encode(accounts))
+                    prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
                     mirrorLegacy(accounts)
                     stored = true
                 }
