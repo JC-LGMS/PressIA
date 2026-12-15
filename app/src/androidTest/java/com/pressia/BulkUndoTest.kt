@@ -3,6 +3,7 @@
 package com.pressia
 
 import com.pressia.data.AccountStore
+import com.pressia.data.TokenVault
 import com.pressia.data.CloudAccount
 import com.pressia.data.PressRepository
 import com.pressia.data.buildDatabase
@@ -117,7 +118,9 @@ class BulkUndoTest : AppTest() {
             val (unread, oldReadAt) = prepare(provider = "feedly#aa", favorite = false)
             prefs.set(
                 Prefs.ACCOUNTS,
-                AccountStore.encode(listOf(CloudAccount("feedly#aa", "feedly", "t1", "Compte", "u1")))
+                TokenVault.seal(
+                    AccountStore.encode(listOf(CloudAccount("feedly#aa", "feedly", "t1", "Compte", "u1")))
+                )
             )
             val db = buildDatabase(ctx)
             try {

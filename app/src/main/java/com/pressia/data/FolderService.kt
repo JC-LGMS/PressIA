@@ -165,8 +165,13 @@ class FolderService(
         val feed = dao.subscriptions().firstOrNull { it.provider == provider } ?: return null
         val target = CategoryEntity(id = id, label = name, provider = provider)
         if (!pushMove(feed, target)) return null
-        // Retour du flux à sa place ; s'il échoue, la synchronisation suivante le replacera.
-        pushMove(feed, dao.categories().firstOrNull { it.id == feed.categoryId })
+        // Retour du flux à sa place ; le déplacement part du dossier où on vient de le ranger
+        // (l'ancien `feed.categoryId` est périmé : Feedly garderait alors le nouveau dossier en
+        // plus de l'ancien). S'il échoue, la synchronisation suivante le replacera.
+        pushMove(
+            feed.copy(categoryId = target.id),
+            dao.categories().firstOrNull { it.id == feed.categoryId }
+        )
         dao.insertCategory(target)
         return id
     }

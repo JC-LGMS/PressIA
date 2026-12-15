@@ -134,6 +134,13 @@ class PressLogicTest {
         )
         assertTrue(r3.isEmpty())
         assertTrue(u3.isEmpty())
+        // « Tout marquer lu » encore en file : le serveur ne l'a pas vu, on ne rouvre rien
+        // (le lu ailleurs, lui, reste appliqué).
+        val (r4, u4) = com.pressia.data.remote.readMarksTargets(
+            local, setOf("1"), setOf("2"), emptySet(), hasPendingMarkAll = true
+        )
+        assertEquals(setOf("1"), r4)
+        assertTrue(u4.isEmpty())
     }
 
     @Test fun `repere du delta recule de la marge`() {
@@ -1738,6 +1745,24 @@ class PressLogicTest {
         assertEquals(2000L, com.pressia.data.statsLowerBound(1000L, 2000L))
         // Remise à zéro antérieure : la période demandée reste la borne.
         assertEquals(2000L, com.pressia.data.statsLowerBound(2000L, 1000L))
+    }
+
+    /**
+     * Garde-fou automatique : toute clé déclarée dans [Prefs] doit être soit exportée avec les
+     * réglages ([Prefs.ENTRIES]), soit exclue en connaissance de cause (`NON_EXPORTED_PREFS`) ;
+     * les règles ont leur propre section. Une clé ajoutée et oubliée des deux échoue ici.
+     */
+    @Test fun `toute preference declaree a un statut de sauvegarde`() {
+        val keyType = androidx.datastore.preferences.core.Preferences.Key::class.java
+        val keys = Prefs::class.java.declaredFields
+            .filter { keyType.isAssignableFrom(it.type) }
+            .map {
+                it.isAccessible = true
+                (it.get(null) as androidx.datastore.preferences.core.Preferences.Key<*>).name
+            }
+        assertTrue("réflexion muette : ${keys.size} clé(s) lue(s)", keys.size >= 60)
+        val covered = entryNames() + com.pressia.data.NON_EXPORTED_PREFS + Prefs.RULES.name
+        assertEquals(emptyList<String>(), keys.filter { it !in covered })
     }
 
     private fun entryNames(): Set<String> = Prefs.ENTRIES.map { it.name }.toSet()

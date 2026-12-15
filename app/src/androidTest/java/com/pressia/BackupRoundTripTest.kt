@@ -5,6 +5,7 @@ package com.pressia
 import com.pressia.data.PressRepository
 import com.pressia.data.Rule
 import com.pressia.data.Sections
+import com.pressia.data.TokenVault
 import com.pressia.data.autoBackupFile
 import com.pressia.data.autoBackupHashFile
 import com.pressia.data.autoBackupMarkFile
@@ -272,8 +273,11 @@ class BackupRoundTripTest : AppTest() {
         val (repo, db) = repoAndDb()
         val prefs = repo.prefs
         try {
-            prefs.set(Prefs.ACCOUNTS, """[{"id":"feedly#abcd","provider":"feedly","token":"secret"}]""")
-            prefs.set(Prefs.TOKEN, "secret")
+            prefs.set(
+                Prefs.ACCOUNTS,
+                TokenVault.seal("""[{"id":"feedly#abcd","provider":"feedly","token":"secret"}]""")
+            )
+            prefs.set(Prefs.TOKEN, TokenVault.seal("secret"))
             prefs.set(Prefs.PROVIDER, "feedly")
 
             val sans = JSONObject(repo.exportJson(listOf(Sections.PREFS, Sections.ACCOUNTS), pretty = false))
@@ -290,6 +294,21 @@ class BackupRoundTripTest : AppTest() {
             assertTrue(avec.getJSONObject(Sections.PREFS).has("accounts"))
             assertTrue(avec.getJSONObject(Sections.PREFS).has("token"))
             assertTrue(avec.getJSONObject(Sections.ACCOUNTS).has("token"))
+            // Les valeurs chiffrées au repos sont déchiffrées dans le fichier, sinon un autre
+            // appareil (et l'import ci-dessous) ne peut pas les relire.
+            val exportedAccounts = avec.getJSONObject(Sections.PREFS).getString("accounts")
+            assertFalse(exportedAccounts.startsWith("v1:"))
+            assertTrue(exportedAccounts.contains("secret"))
+            assertFalse(avec.getJSONObject(Sections.PREFS).getString("token").startsWith("v1:"))
+
+            // Aller-retour : reconstruire le registre depuis ce fichier, comme sur un autre appareil.
+            prefs.set(Prefs.ACCOUNTS, "")
+            prefs.set(Prefs.TOKEN, "")
+            prefs.set(Prefs.PROVIDER, "local")
+            repo.importJson(avec.toString(), listOf(Sections.PREFS))
+            val restored = repo.accountService.all().single()
+            assertEquals("feedly#abcd", restored.id)
+            assertEquals("secret", restored.token)
         } finally {
             prefs.set(Prefs.ACCOUNTS, "")
             prefs.set(Prefs.TOKEN, "")

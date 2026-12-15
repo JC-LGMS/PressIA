@@ -3,6 +3,7 @@
 package com.pressia
 
 import com.pressia.data.AccountStore
+import com.pressia.data.TokenVault
 import com.pressia.data.CloudAccount
 import com.pressia.data.PressRepository
 import com.pressia.data.buildDatabase
@@ -70,7 +71,7 @@ class AccountLifecycleTest : AppTest() {
     private suspend fun prepare(prefs: Prefs, starred: Boolean = true) {
         prefs.set(Prefs.MAX_ITEMS, 5000)
         prefs.set(Prefs.HISTORY_MONTHS, 0)
-        prefs.set(Prefs.ACCOUNTS, AccountStore.encode(listOf(feedAccount, otherAccount)))
+        prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(feedAccount, otherAccount))))
         prefs.set(Prefs.PROVIDER, feedAccount.provider)
         prefs.set(Prefs.TOKEN, feedAccount.token)
         val db = buildDatabase(ctx)
@@ -174,7 +175,7 @@ class AccountLifecycleTest : AppTest() {
     fun read_later_importe_puis_rejoue_la_file() = runBlocking {
         withTimeout(180_000) {
             val prefs = Prefs(ctx)
-            prefs.set(Prefs.ACCOUNTS, AccountStore.encode(listOf(feedAccount)))
+            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(feedAccount))))
             prefs.set(Prefs.READLATER_HASHES, "")
             val items = listOf(
                 ArticleEntity(

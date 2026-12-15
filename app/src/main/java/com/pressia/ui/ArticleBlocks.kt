@@ -423,7 +423,7 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
         fun abs(u: String): String? {
             var x = u.trim()
             if (x.startsWith("//")) x = "https:$x"
-            if (!x.startsWith("http")) return null
+            if (!isWebUrl(x)) return null
             if (!seen.add(x)) return null
             return x
         }
@@ -439,7 +439,7 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
         fun linkUrl(u: String): String? {
             var x = u.trim()
             if (x.startsWith("//")) x = "https:$x"
-            return x.takeIf { it.startsWith("http") }
+            return x.takeIf { isWebUrl(it) }
         }
         // Un conteneur de texte (p, li, h…, blockquote) est coulé **d'un seul tenant** : le texte
         // et ses liens forment un unique bloc, un lien n'étant qu'une plage cliquable — un bloc à

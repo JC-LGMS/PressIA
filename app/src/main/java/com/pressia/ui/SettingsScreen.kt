@@ -54,27 +54,11 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import kotlin.math.roundToInt
 import java.util.Locale
-import com.pressia.data.FailedImage
-import com.pressia.data.FeedSort
-import com.pressia.data.MAX_BACKUP_BYTES
-import com.pressia.data.MAX_OPML_BYTES
-import com.pressia.data.Sections
-import com.pressia.data.StatsPeriod
-import com.pressia.data.exportJson
-import com.pressia.data.fmtDuration
-import com.pressia.data.importJson
-import com.pressia.data.markBackupPoint
-import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.Prefs
-import com.pressia.data.readCapped
-import com.pressia.data.sortFeeds
 import com.pressia.ui.theme.toHex
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Réglages façon Press + sync. */
 @OptIn(ExperimentalMaterial3Api::class)

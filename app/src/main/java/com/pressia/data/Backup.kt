@@ -134,6 +134,9 @@ fun backupReminderDue(now: Long, nudgeAt: Long, settingsChanged: Boolean, hasDat
  */
 val SECRET_PREFS = setOf("token", "accounts", "feedly_client_id", "feedly_client_secret", "inoreader_app_key", "instapaper_pass")
 
+/** Préférences secrètes stockées chiffrées par [TokenVault] (à déchiffrer avant export). */
+private val SEALED_PREFS = setOf("token", "accounts", "instapaper_pass", "inoreader_app_key", "feedly_client_secret")
+
 /**
  * Préférences qui ne sont pas des réglages et ne doivent donc jamais sortir : la file
  * d'attente des favoris restaurés n'a de sens que sur l'appareil qui a déclenché la restauration,
@@ -296,7 +299,10 @@ suspend fun PressRepository.sauvegardeJson(
             if (k.name == Prefs.RULES.name) return@forEach
             // Les secrets ne sortent que si l'utilisateur a coché « jetons ».
             if (k.name in NON_EXPORTED_PREFS) return@forEach
-            if (includeTokens || k.name !in SECRET_PREFS) o.put(k.name, jsonValue(v))
+            // Le registre et le jeton historique sont chiffrés au repos : le fichier choisi les
+            // porte en clair (c'est ce qui permet de les restaurer sur un autre appareil).
+            val out = if (includeTokens && k.name in SEALED_PREFS && v is String) TokenVault.reveal(v).orEmpty() else v
+            if (includeTokens || k.name !in SECRET_PREFS) o.put(k.name, jsonValue(out))
         }
         root.put(Sections.PREFS, o)
     }
@@ -312,7 +318,7 @@ suspend fun PressRepository.sauvegardeJson(
         val o = JSONObject()
         o.put("provider", prefs.data.first()[Prefs.PROVIDER] ?: "local")
         if (includeTokens) {
-            prefs.data.first()[Prefs.TOKEN]?.let { o.put("token", it) }
+            prefs.data.first()[Prefs.TOKEN]?.let { o.put("token", TokenVault.reveal(it).orEmpty()) }
         }
         // Dossiers créés en local uniquement : ceux des comptes sont re-créés par la
         // synchro (voir `backupCategories`), avec le rattachement des flux.
@@ -406,9 +412,9 @@ suspend fun PressRepository.restaurationJson(
     var report = ImportReport()
     // Registre des comptes porté par le fichier (section « options », seulement avec les jetons).
     val filePrefs = root.optJSONObject(Sections.PREFS)
-    val fileAccounts = AccountStore.parse(filePrefs?.optString(Prefs.ACCOUNTS.name))
+    val fileAccounts = AccountStore.parse(TokenVault.reveal(filePrefs?.optString(Prefs.ACCOUNTS.name)))
     // Comptes de l'appareil : relus avant, puis après la fusion qui suit.
-    var accountsNow = AccountStore.parse(prefs.data.first()[Prefs.ACCOUNTS])
+    var accountsNow = AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
 
     if (Sections.PREFS in sections) {
         // La décision (clés de l'appareil, secrets, types inexploitables) est pure et testée ;
@@ -419,6 +425,16 @@ suspend fun PressRepository.restaurationJson(
         val values = restorablePrefs(filePrefs, hasTokens)
             .filterKeys { it != Prefs.STATS_SINCE.name || Sections.STATS in sections }
             .minus(Prefs.ACCOUNTS.name)
+            .toMutableMap()
+        // Secrets : déchiffrés s'ils viennent d'un ancien export déjà scellé, réécrits scellés sur
+        // cet appareil (le registre des comptes, lui, est fusionné plus bas et scellé par
+        // `replaceAll`). Une valeur non textuelle ou illisible est écartée au lieu de faire
+        // échouer tout l'import.
+        for (key in SEALED_PREFS) {
+            if (key == Prefs.ACCOUNTS.name || key !in values) continue
+            val plain = (values[key] as? String)?.let { TokenVault.reveal(it) }
+            if (plain == null) values.remove(key) else values[key] = TokenVault.seal(plain)
+        }
         // Une seule écriture DataStore : `setAll` applique toutes les clés d'un coup.
         report = report.copy(prefs = prefs.setAll(values))
         if (filePrefs?.has(Prefs.ACCOUNTS.name) == true) {
@@ -470,7 +486,7 @@ suspend fun PressRepository.restaurationJson(
             if (hasTokens && legacyMirror) {
                 accountService.replaceMirror(
                     o.optString("provider").takeIf { it.isNotBlank() },
-                    o.optString("token").takeIf { it.isNotBlank() }
+                    o.optString("token").takeIf { it.isNotBlank() }?.let { TokenVault.reveal(it) }
                 )
             }
             report = report.copy(accounts = cats.size + subs.size)

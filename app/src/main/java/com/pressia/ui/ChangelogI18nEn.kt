@@ -4,6 +4,24 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|02:28|Audit : sauvegarde chiffrée, pagination du balayage et corrections" to ChangelogTranslation(
+    "Audit: encrypted backup, paginated swiping and fixes",
+    "Fixes from the full repository audit.\n\n" +
+        "- Backup: the account registry and legacy token are decrypted on export when tokens are included, then sealed again on import; restoring a file with tokens works and no longer wipes local accounts.\n" +
+        "- Feedly: the sign-in page web storage is cleared when it opens; an old token no longer reconnects the previous account.\n" +
+        "- Expired session: updating the alert registry takes its dedicated lock; a concurrent sign-in no longer loses another account's alert.\n" +
+        "- Articles: only http/https URLs open outside the app (body links and the “Open in browser” button).\n" +
+        "- Reconciliation: a queued “mark all read” is no longer reopened by the read delta.\n" +
+        "- Article swiping: the neighbour list is loaded by pages (capped at 4,000 IDs) instead of reloading everything at each edge.\n" +
+        "- The Feedly content fallback is bounded (pages and stagnation); FreshRSS, Instapaper and oEmbed responses are read under a cap; the auto-backup fingerprint follows the read cutoff; Favorites restart from the first page when the scope changes; the Keystore key is kept in memory; the two notifiers share their code and dead imports were removed.\n" +
+        "- Import: a non-text token in the file is skipped instead of making the restore fail.\n" +
+        "- Feedly: creating an empty folder puts the feed back in its original folder without also leaving it in the new one.\n" +
+        "- The Instapaper password and application secret keys are encrypted at rest by the Keystore, decrypted on export with tokens and sealed again on import.\n" +
+        "- Speech: an engine error closes the notification and releases the media session.\n" +
+        "- Journal: a feed's state no longer shows another account's error.\n" +
+        "- Lost thumbnails: a failed re-download is retried on the next sync of the session.\n" +
+        "- External opening: a non-web link is no longer marked read without opening anything; Favorites reset their pagination before the query and dead imports in the Stats screen were removed."
+    ),
     "2026-12-15|01:33|Notification des nouveaux articles reçus en arrière-plan" to ChangelogTranslation(
     "New-article notification for background sync",
     "The silent background sync can now report what it received.\n" +

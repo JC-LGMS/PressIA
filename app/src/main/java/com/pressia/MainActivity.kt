@@ -337,7 +337,7 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             val a = vm.repo.article(id)
                             val url = a?.url.orEmpty()
-                            if (url.isBlank()) {
+                            if (!isWebUrl(url)) {
                                 vm.syncMsg = ctx.getString(R.string.share_no_link)
                             } else {
                                 if (a?.unread == true) vm.setRead(id, false)

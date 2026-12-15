@@ -86,5 +86,11 @@ class SyncLogTest {
         val vierge = feedSyncState(listOf(SyncLogEvent(5L, SyncLogKind.OK, "")), "f3", null)
         assertEquals(5L, vierge.lastOkAt)
         assertNull(vierge.lastErrorAt)
+        // L'erreur d'un autre compte ne vise pas ce flux.
+        val autreCompte = listOf(
+            SyncLogEvent(10L, SyncLogKind.ERROR, "Inoreader", null, "délai dépassé")
+        )
+        val pasLaMienne = feedSyncState(autreCompte, "f4", "Feedly")
+        assertNull(pasLaMienne.lastErrorAt)
     }
 }

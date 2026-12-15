@@ -266,10 +266,9 @@ class Prefs(private val ctx: Context) {
         /** Identifiant Instapaper (Simple API : le mot de passe est renvoyé à chaque appel). */
         val INSTAPAPER_USER = stringPreferencesKey("instapaper_user")
         /**
-         * Mot de passe Instapaper, secret : exporté seulement si l'utilisateur coche les jetons,
-         * et restauré seulement dans ce cas. Même niveau de protection que les jetons stockés en
-         * base (lisible sur l'appareil), mais au moins il ne voyage pas dans un fichier JSON
-         * sauf demande explicite.
+         * Mot de passe Instapaper, secret : chiffré au repos par `TokenVault` comme les jetons
+         * des comptes, exporté seulement si l'utilisateur coche les jetons, et restauré seulement
+         * dans ce cas (rescellé à l'arrivée).
          */
         val INSTAPAPER_PASS = stringPreferencesKey("instapaper_pass")
         /**

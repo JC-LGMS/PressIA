@@ -148,6 +148,13 @@ fun parseArticleActions(raw: String): List<String> =
 const val KEEP_MAX = 400
 
 /**
+ * Plafond des identifiants chargés pour le balayage d'articles : au-delà, le geste s'arrête
+ * (« pas d'article plus ancien ») au lieu de garder en mémoire le flux entier. La liste
+ * affichée, elle, n'est pas plafonnée (elle pagine par [STREAM_PAGE]).
+ */
+const val SCAN_MAX = 4_000
+
+/**
  * Taille maximale de l'annulation proposée. Au-delà, `undoOffer` garderait des dizaines de
  * milliers d'identifiants en mémoire (ViewModel) pour toute la page ; le marquage, lui, est
  * complet — seule l'annulation est omise (voir `offerUndo`).
@@ -754,6 +761,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     private val streamLimit = MutableStateFlow(STREAM_PAGE)
     /** Compteur de pagination propre aux Favoris (voir [streamList]). */
     private val favLimit = MutableStateFlow(STREAM_PAGE)
+    /** Réinitialise la pagination des Favoris (changement de flux, de dossier ou d'œil). */
+    fun resetFavoritesPages() { favLimit.value = STREAM_PAGE }
 
     /**
      * Bas de liste atteint : demande une page de plus. [shown] compte les articles déjà arrivés ;
@@ -839,8 +848,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         unreads = repo.unreadByFeed()
         folderUnreads = repo.unreadByFolder(unreads)
         // Borné à KEEP_MAX : la requête rend les identifiants légers (pas le HTML), et le
-        // balayage de l'écran article ne demande la suite qu'en approchant du bout
-        // (`moreScanIds`). La liste, elle, en affiche jusqu'à STREAM_MAX.
+        // balayage de l'écran article charge la suite par pages (`moreScanIds`) en approchant
+        // du bout, jusqu'à SCAN_MAX.
         // `keepIds` : l'article ouvert vient d'être marqué lu et sort du filtre « non-lus » ;
         // sans lui, le balayage perdait ses voisins en fin de fenêtre.
         scanIds = repo.streamIds(
@@ -869,18 +878,20 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     fun unreadCountFor(s: Scope = scope): Int = scopeUnread(s, unreads, folderUnreads)
 
     /**
-     * Balayage de l'écran article : redemande les voisins du périmètre courant avec `KEEP_MAX`
-     * de plus (la requête rend les identifiants, pas le HTML). Au-delà de [STREAM_MAX], la
-     * liste elle-même s'arrête : on rend la même longueur et l'appelant cesse de demander.
+     * Page suivante des voisins de balayage du périmètre courant (identifiants seuls, pas le
+     * HTML) : [current] éléments déjà chargés, on demande la tranche `OFFSET current`. Au-delà
+     * de [SCAN_MAX], on ne charge plus rien (l'appelant cesse de demander).
      */
     suspend fun moreScanIds(current: Int, keep: String? = null): List<String> {
-        val ids = repo.streamIds(
+        if (current >= SCAN_MAX) return emptyList()
+        val limit = minOf(KEEP_MAX, SCAN_MAX - current)
+        val page = repo.streamIds(
             scope.feedId, scope.categoryId, unreadOnly,
-            limit = current + KEEP_MAX,
+            limit = limit, offset = current,
             keepIds = (keepIds.value + listOfNotNull(keep)).toList()
         )
-        if (ids.size > current) android.util.Log.i("PressIA", "balayage : voisins $current → ${ids.size}")
-        return ids
+        if (page.isNotEmpty()) android.util.Log.i("PressIA", "balayage : voisins $current → ${current + page.size}")
+        return page
     }
 
     /**
@@ -2007,7 +2018,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         when (res) {
             com.pressia.data.remote.Instapaper.AuthResult.Ok -> {
                 prefs.set(Prefs.INSTAPAPER_USER, u)
-                prefs.set(Prefs.INSTAPAPER_PASS, pass)
+                prefs.set(Prefs.INSTAPAPER_PASS, com.pressia.data.TokenVault.seal(pass))
                 repo.accountService.clearExpired("instapaper")
                 done(repo.appCtx.appString(R.string.instapaper_connected), true)
                 // Session web en arrière-plan : silencieuse, le drapeau sert au mode « choose ».
@@ -2039,7 +2050,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      */
     fun sendToInstapaper(article: ArticleEntity, done: (String) -> Unit) = viewModelScope.launch {
         val user = prefs.flow(Prefs.INSTAPAPER_USER, "").first()
-        val pass = prefs.flow(Prefs.INSTAPAPER_PASS, "").first()
+        val pass = com.pressia.data.TokenVault.reveal(prefs.flow(Prefs.INSTAPAPER_PASS, "").first()).orEmpty()
         if (user.isBlank() || pass.isEmpty()) {
             done(repo.appCtx.appString(R.string.instapaper_not_connected))
             return@launch
@@ -2101,7 +2112,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             return true
         }
         val user = prefs.data.first()[Prefs.INSTAPAPER_USER].orEmpty()
-        val pass = prefs.data.first()[Prefs.INSTAPAPER_PASS].orEmpty()
+        val pass = com.pressia.data.TokenVault.reveal(prefs.data.first()[Prefs.INSTAPAPER_PASS]).orEmpty()
         if (user.isBlank() || pass.isEmpty()) return false
         // `login` lève en cas de panne réseau (pas d'alerte) et renvoie faux si refusé.
         val ok = try {

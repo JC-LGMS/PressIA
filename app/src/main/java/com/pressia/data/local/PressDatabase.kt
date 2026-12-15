@@ -803,9 +803,10 @@ interface PressDao {
     @Query(
         "SELECT COUNT(*) AS c, IFNULL(SUM(LENGTH(a.id)),0) AS lenSum, " +
             "IFNULL(MAX(IFNULL(a.readAt,0)),0) AS maxAt FROM articles a " +
-            "JOIN subscriptions s ON s.id = a.feedId WHERE s.provider = 'local' AND a.unread = 0"
+            "JOIN subscriptions s ON s.id = a.feedId WHERE s.provider = 'local' AND a.unread = 0 " +
+            "AND (a.published <= 0 OR a.published >= :since)"
     )
-    suspend fun localReadSignature(): BackupSignature
+    suspend fun localReadSignature(since: Long): BackupSignature
     /** Empreinte bon marché de la copie automatique (voir `AutoBackup`). */
     data class BackupSignature(val c: Long, val lenSum: Long, val maxAt: Long)
     /**

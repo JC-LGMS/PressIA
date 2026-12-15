@@ -174,6 +174,11 @@ object InstapaperWeb {
         .header("Cookie", cookieHeader())
         .header("X-Requested-With", "XMLHttpRequest")
 
+    /** Corps texte d'une réponse, lu sous plafond (même garde que les flux et pages). */
+    private fun okhttp3.Response.bodyText(): String? =
+        body?.byteStream()?.let { com.pressia.data.readCapped(it, 256 * 1024) }
+            ?.toString(Charsets.UTF_8)
+
     /**
      * Session active ? (dossiers + tags + clé anti-CSRF, ou null si expirée). Ne lève jamais :
      * une panne réseau donne aussi null — à l'appelant de distinguer si besoin ([fetchSession]).
@@ -188,7 +193,7 @@ object InstapaperWeb {
         val req = authed("/data/user_session").get().build()
         client.newCall(req).execute().use {
             if (it.code != 200) return@withContext null
-            parseSession(it.body?.string().orEmpty())
+            parseSession(it.bodyText().orEmpty())
         }
     }
 
@@ -202,7 +207,7 @@ object InstapaperWeb {
             val pageReq = Request.Builder().url("$BASE/user/login").get().build()
             val page = noRedirect.newCall(pageReq).execute().use {
                 storeCookies("$BASE/", it.headers)
-                it.body?.string().orEmpty()
+                it.bodyText().orEmpty()
             }
             val xsrf = extractXsrf(page) ?: return@withContext false
             val body = FormBody.Builder()
@@ -233,7 +238,7 @@ object InstapaperWeb {
             client.newCall(req).execute().use {
                 when (it.code) {
                     200 -> {
-                        val saved = parseSaved(it.body?.string().orEmpty())
+                        val saved = parseSaved(it.bodyText().orEmpty())
                         if (saved == null) Pair(SendResult.Refused, null) else Pair(SendResult.Ok, saved)
                     }
                     403 -> Pair(SendResult.Expired, null)
@@ -304,7 +309,7 @@ object InstapaperWeb {
             client.newCall(req).execute().use {
                 if (it.code !in 200..299) return@withContext null
                 try {
-                    val o = JSONObject(it.body?.string().orEmpty())
+                    val o = JSONObject(it.bodyText().orEmpty())
                     val f = if (o.has("folder")) o.getJSONObject("folder") else o
                     Folder(f.optLong("id"), f.optString("title").ifBlank { com.pressia.AppLanguage.stringOr(com.pressia.R.string.instapaper_untitled, "(sans nom)") })
                         .takeIf { fd -> fd.id != 0L }

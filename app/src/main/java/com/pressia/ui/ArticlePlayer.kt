@@ -775,7 +775,9 @@ private suspend fun youtubeTitle(videoId: String): String? {
             // HttpURLConnection n'en avait aucun et retenait un fil jusqu'au bout.
             com.pressia.data.readability.Readability.http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) return@use null
-                org.json.JSONObject(r.body?.string().orEmpty())
+                val body = r.body?.byteStream()?.let { com.pressia.data.readCapped(it, 64 * 1024) }
+                    ?.toString(Charsets.UTF_8).orEmpty()
+                org.json.JSONObject(body)
                     .optString("title").trim().takeIf { it.isNotEmpty() }
             }
         }.getOrNull()

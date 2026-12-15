@@ -74,6 +74,50 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.62",
+        listOf(
+            ChangelogItem(
+                "2026-12-15",
+                "Audit : sauvegarde chiffrée, pagination du balayage et corrections",
+                "Corrections issues de l'audit complet du dépôt.\n\n" +
+                    "- Sauvegarde : le registre des comptes et le jeton historique sont déchiffrés " +
+                    "à l'export quand les jetons sont inclus, puis rescellés à l'import ; " +
+                    "restaurer un fichier avec jetons fonctionne et ne vide plus les comptes locaux.\n" +
+                    "- Feedly : le stockage web de la page de connexion est vidé à l'ouverture ; " +
+                    "un ancien jeton ne reconnecte plus le compte précédent.\n" +
+                    "- Session expirée : la mise à jour du registre des alertes prend son verrou " +
+                    "dédié ; une connexion concurrente ne perd plus l'alerte d'un autre compte.\n" +
+                    "- Articles : seules les URL http/https s'ouvrent hors de l'application (liens " +
+                    "du corps et bouton « Ouvrir dans le navigateur »).\n" +
+                    "- Réconciliation : un « tout marquer lu » encore en file n'est plus rouvert " +
+                    "par le delta de lecture.\n" +
+                    "- Balayage des articles : la liste des voisins est chargée par pages (plafonnée " +
+                    "à 4 000 identifiants) au lieu de tout recharger à chaque bord.\n" +
+                    "- Le repli Feedly par contenus est borné (pages et stagnation) ; les réponses " +
+                    "FreshRSS, Instapaper et oEmbed sont lues sous plafond ; l'empreinte de la copie " +
+                    "automatique suit la borne des lectures ; les Favoris repartent de la première " +
+                    "page au changement de portée ; la clé du Keystore est gardée en mémoire ; les " +
+                    "deux notifieurs partagent leur code et les imports morts sont retirés.\n" +
+                    "- Import : un jeton non textuel dans le fichier est écarté au lieu de faire " +
+                    "échouer la restauration.\n" +
+                    "- Feedly : créer un dossier vide remet le flux dans son dossier d'origine sans " +
+                    "le laisser aussi dans le nouveau.\n" +
+                    "- Le mot de passe Instapaper et les clés d'application secrètes sont chiffrés " +
+                    "au repos par le Keystore, déchiffrés à l'export avec les jetons et rescellés " +
+                    "à l'import.\n" +
+                    "- Lecture vocale : une erreur du moteur ferme la notification et libère la " +
+                    "session média.\n" +
+                    "- Journal : l'état d'un flux n'affiche plus l'erreur d'un autre compte.\n" +
+                    "- Miniatures perdues : un retéléchargement en échec est retenté à la " +
+                    "synchronisation suivante de la session.\n" +
+                    "- Ouverture externe : un lien non web n'est plus marqué lu sans rien ouvrir ; " +
+                    "les Favoris remettent leur pagination avant la requête et les imports morts " +
+                    "de l'écran Stats sont retirés.",
+                time = "02:28"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.61",
         listOf(
             ChangelogItem(

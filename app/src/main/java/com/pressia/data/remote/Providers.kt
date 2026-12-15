@@ -444,7 +444,10 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
         val seen = HashSet<String>()
         var cont: String? = null
         var complete = false
-        while (ids.size < maxIds) {
+        var stagnant = 0
+        var pages = 0
+        while (ids.size < maxIds && pages++ < LATER_MAX_PAGES) {
+            val before = ids.size
             val s = api.stream(auth(token), streamId, count = FEEDLY_PAGE_MAX, unreadOnly = true, cont = cont)
             if (s.items.isEmpty()) { complete = true; break }
             s.items.filter { it.unread && publishedMs(it.published) >= cutoff }.forEach { ids += it.id }
@@ -454,9 +457,12 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
             // vieilles, la fenêtre est couverte.
             if (oldest in 1 until cutoff) { complete = true; break }
             if (next.isNullOrBlank()) { complete = true; break }
-            // Continuation déjà vue (serveur cyclique) : on s'arrête, mais l'énumération n'est
-            // pas complète — s'en servir pour fermer des articles serait hasardeux.
-            if (!seen.add(next)) { complete = false; break }
+            // Pages qui n'apportent rien de neuf : on sort au lieu de boucler.
+            stagnant = if (ids.size == before) stagnant + 1 else 0
+            // Continuation déjà vue (serveur cyclique) ou stagnation : on s'arrête, mais
+            // l'énumération n'est pas complète — s'en servir pour fermer des articles serait
+            // hasardeux. Le plafond de pages borne aussi une archive démesurée.
+            if (!seen.add(next) || stagnant >= 2) { complete = false; break }
             cont = next
         }
         return UnreadSet(ids, complete)

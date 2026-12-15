@@ -716,8 +716,7 @@ fun FeedInfoDialog(
 private fun FeedInfoLine(label: String, value: String?) {
     if (value.isNullOrBlank()) return
     val ctx = LocalContext.current
-    val link = value.startsWith("http://", ignoreCase = true) ||
-        value.startsWith("https://", ignoreCase = true)
+    val link = isWebUrl(value)
     Text(
         "$label : $value",
         style = MaterialTheme.typography.bodySmall,

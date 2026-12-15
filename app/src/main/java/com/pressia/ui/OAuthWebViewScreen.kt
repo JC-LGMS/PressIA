@@ -60,11 +60,13 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
         val d = vm.repo.prefs.data.first()
         if (provider == "feedly") {
             clientId = d[Prefs.FEEDLY_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_ID
-            clientSecret = d[Prefs.FEEDLY_CLIENT_SECRET]?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_SECRET
+            clientSecret = com.pressia.data.TokenVault.reveal(d[Prefs.FEEDLY_CLIENT_SECRET])
+                ?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_SECRET
             redirect = BuildConfig.FEEDLY_REDIRECT_URI
         } else {
             clientId = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
-            clientSecret = d[Prefs.INOREADER_APP_KEY]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
+            clientSecret = com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])
+                ?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
             redirect = BuildConfig.INOREADER_REDIRECT_URI
         }
         loaded = true
@@ -88,7 +90,8 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
                     if (provider == "feedly") Prefs.FEEDLY_CLIENT_ID else Prefs.INOREADER_APP_ID, clientId
                 )
                 vm.repo.prefs.set(
-                    if (provider == "feedly") Prefs.FEEDLY_CLIENT_SECRET else Prefs.INOREADER_APP_KEY, clientSecret
+                    if (provider == "feedly") Prefs.FEEDLY_CLIENT_SECRET else Prefs.INOREADER_APP_KEY,
+                    com.pressia.data.TokenVault.seal(clientSecret)
                 )
                 // Identifiants d'application publiés aussitôt : l'API Inoreader les exige en
                 // en-tête sur chaque appel, y compris sur les appels qui suivent l'échange.

@@ -111,11 +111,16 @@ suspend fun PressRepository.writeAutoBackup() = withContext(Dispatchers.IO) {
             // Empreinte **avant** la sérialisation : le passage en arrière-plan réécrivait sinon
             // tout l'export (favoris et lus, des milliers de lignes) pour un contenu identique.
             val data = prefs.data.first()
+            // « Sans limite » (0) ne doit pas désarmer la borne de la copie : 12 mois.
+            val months = data[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT
+            val readSince = autoBackupReadSince(System.currentTimeMillis(), months)
             val signature = autoBackupSignature(
                 provider = data[Prefs.PROVIDER].orEmpty(),
                 rules = data[Prefs.RULES].orEmpty(),
                 starred = dao.starredSignature(),
-                reads = dao.localReadSignature(),
+                // Même borne que l'export : une lecture sortie de la fenêtre change l'empreinte
+                // et la copie est réécrite sans elle.
+                reads = dao.localReadSignature(readSince),
                 subscriptions = dao.subscriptions().filter { isLocalProvider(it.provider) },
                 categories = dao.categories().filter { isLocalProvider(it.provider) }
             )
@@ -131,9 +136,6 @@ suspend fun PressRepository.writeAutoBackup() = withContext(Dispatchers.IO) {
             // (les favoris, eux, restent sans limite) : sans cette borne la copie grossissait avec
             // tous les articles lus, et un dépassement du quota de 25 Mo ferait sauter la
             // sauvegarde Google entière.
-            val months = data[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT
-            // « Sans limite » (0) ne doit pas désarmer la borne de la copie : 12 mois.
-            val readSince = autoBackupReadSince(System.currentTimeMillis(), months)
             val json = exportJson(
                 AUTO_SECTIONS, localFeedsOnly = true, readSinceMs = readSince, pretty = false
             )

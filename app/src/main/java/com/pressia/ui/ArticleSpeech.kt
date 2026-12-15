@@ -370,6 +370,7 @@ class ArticleSpeech(private val ctx: Context) {
 
     fun shutdown() {
         stop()
+        mediaSession.release()
         engine?.shutdown()
         engine = null
     }
@@ -446,6 +447,9 @@ class ArticleSpeech(private val ctx: Context) {
         pending = false
         active = false
         stopEngine()
+        // Sans publication STOPPED, la notification média restait « en pause » et la session
+        // active alors que plus rien ne parlait.
+        publish(forceStop = true)
         toast(ctx, ctx.appString(R.string.ui_synthese_vocale_indisponible))
     }
 

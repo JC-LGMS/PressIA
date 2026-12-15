@@ -281,7 +281,8 @@ fun readMarksTargets(
     local: List<ReconcileState>,
     readIds: Set<String>,
     keptUnreadIds: Set<String>,
-    pending: Set<String>
+    pending: Set<String>,
+    hasPendingMarkAll: Boolean = false
 ): Pair<Set<String>, Set<String>> {
     // Annoncé lu **et** gardé non lu dans la même fenêtre : l'ordre des deux événements
     // n'est pas dans la réponse. On n'y touche pas — l'état local reste, et l'éventuelle
@@ -292,7 +293,10 @@ fun readMarksTargets(
     local.forEach { s ->
         if (s.id in pending || s.id in ambiguous) return@forEach
         if (s.unread && s.id in readIds) toRead += s.id
-        else if (!s.unread && s.id in keptUnreadIds) toUnread += s.id
+        // Un « tout marquer lu » encore en file n'a pas été vu du serveur : rouvrir ses
+        // articles localement annulerait le geste de l'utilisateur (même garde que
+        // `computeReadReconciliation`).
+        else if (!s.unread && !hasPendingMarkAll && s.id in keptUnreadIds) toUnread += s.id
     }
     return toRead to toUnread
 }

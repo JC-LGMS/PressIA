@@ -3,6 +3,7 @@
 package com.pressia
 
 import com.pressia.data.AccountStore
+import com.pressia.data.TokenVault
 import com.pressia.data.CloudAccount
 import com.pressia.data.PressRepository
 import com.pressia.data.buildDatabase
@@ -119,7 +120,7 @@ class SyncConcurrencyTest : AppTest() {
     private suspend fun prepare(prefs: Prefs): Pair<List<String>, List<ArticleEntity>> {
         // Assez de place pour que la rétention ne supprime rien pendant le test.
         prefs.set(Prefs.MAX_ITEMS, 5000)
-        prefs.set(Prefs.ACCOUNTS, AccountStore.encode(listOf(account)))
+        prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(account))))
         prefs.set(Prefs.PROVIDER, "feedly")
         prefs.set(Prefs.TOKEN, "jeton")
         val now = System.currentTimeMillis()

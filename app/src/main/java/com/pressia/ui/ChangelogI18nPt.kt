@@ -4,6 +4,24 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|02:28|Audit : sauvegarde chiffrée, pagination du balayage et corrections" to ChangelogTranslation(
+    "Auditoria: cópia cifrada, paginação do deslizar e correções",
+    "Correções da auditoria completa do repositório.\n\n" +
+        "- Cópia de segurança: o registo de contas e o token histórico são decifrados na exportação quando os tokens são incluídos, e novamente cifrados na importação; restaurar um ficheiro com tokens funciona e já não apaga as contas locais.\n" +
+        "- Feedly: o armazenamento web da página de início de sessão é limpo ao abrir; um token antigo já não reconecta a conta anterior.\n" +
+        "- Sessão expirada: atualizar o registo de alertas usa o seu próprio bloqueio; um início de sessão concorrente já não perde o alerta de outra conta.\n" +
+        "- Artigos: apenas URLs http/https abrem fora da aplicação (ligações do corpo e botão «Abrir no navegador»).\n" +
+        "- Reconciliação: um «marcar tudo como lido» pendente já não é reaberto pelo delta de leitura.\n" +
+        "- Deslizar artigos: a lista de vizinhos é carregada por páginas (limitada a 4 000 IDs) em vez de recarregar tudo em cada extremidade.\n" +
+        "- O recurso Feedly por conteúdos é limitado (páginas e estagnação); as respostas FreshRSS, Instapaper e oEmbed são lidas com limite; a impressão digital da cópia automática segue o limite de leituras; Favoritos recomeça na primeira página ao mudar o âmbito; a chave do Keystore fica em memória; os dois notificadores partilham código e foram removidos imports mortos.\n" +
+        "- Importação: um token não textual no ficheiro é ignorado em vez de fazer falhar a restauração.\n" +
+        "- Feedly: criar uma pasta vazia devolve o feed à sua pasta original sem o deixar também na nova.\n" +
+        "- A palavra-passe do Instapaper e as chaves secretas da aplicação são cifradas em repouso pelo Keystore, decifradas na exportação com tokens e novamente cifradas na importação.\n" +
+        "- Leitura em voz alta: um erro do motor fecha a notificação e liberta a sessão de multimédia.\n" +
+        "- Diário: o estado de um feed já não mostra o erro de outra conta.\n" +
+        "- Miniaturas perdidas: uma nova transferência falhada é repetida na sincronização seguinte da sessão.\n" +
+        "- Abertura externa: um link não web deixa de ser marcado como lido sem abrir nada; Favoritos repõe a paginação antes do pedido e foram removidos imports mortos do ecrã Estatísticas."
+    ),
     "2026-12-15|01:33|Notification des nouveaux articles reçus en arrière-plan" to ChangelogTranslation(
     "Notificação de artigos novos recebidos em segundo plano",
     "A sincronização em segundo plano, até agora silenciosa, pode agora anunciar o que recebeu.\n" +

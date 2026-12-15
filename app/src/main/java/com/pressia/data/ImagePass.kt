@@ -66,6 +66,12 @@ class ImagePass(
     @Volatile private var thumbsAudited = false
 
     /**
+     * Miniatures perdues dont le retéléchargement a échoué : reprises à la passe suivante de
+     * la même session (l'audit du disque, lui, n'a lieu qu'une fois).
+     */
+    private var retryLostThumbs: List<com.pressia.data.local.CachedThumb> = emptyList()
+
+    /**
      * Images que la dernière passe n'a pas pu récupérer, l'article d'où chacune vient : un
      * timeout, un 404 ou une image illisible ne fait **pas** échouer la synchronisation - le
      * message final n'en donne que le nombre et le bandeau propose le détail. Vide = tout est
@@ -111,9 +117,10 @@ class ImagePass(
             if (!imagesAllowed()) return@withContext 0
             // Miniatures annoncées comme téléchargées dont le fichier a disparu (purge, cache vidé
             // à la main, synchronisation interrompue) : le drapeau seul ne suffit pas.
-            val lostThumbs = if (thumbsAudited) emptyList() else {
+            val lostThumbs = if (thumbsAudited) retryLostThumbs else {
                 thumbsAudited = true
                 dao.cachedThumbUrls().filter { ThumbStore.cachedFile(ctx, it.imageUrl) == null }
+                    .also { retryLostThumbs = it }
             }
             val lostThumbUrls = lostThumbs.map { it.imageUrl }
             val pendingTotal = dao.pendingImageCount()
@@ -168,6 +175,8 @@ class ImagePass(
                         it
                     )
                 } }
+                // Seules celles qui ont encore échoué restent à reprendre à la passe suivante.
+                retryLostThumbs = lostThumbs.filter { failed.containsKey(it.imageUrl) }
             }
             failures = allFailures.distinctBy { it.url }
             processed
@@ -323,5 +332,6 @@ class ImagePass(
     /** Un vidage de cache impose de relever de nouveau les fichiers manquants. */
     fun resetAudit() {
         thumbsAudited = false
+        retryLostThumbs = emptyList()
     }
 }

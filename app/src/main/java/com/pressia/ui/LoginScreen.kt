@@ -117,7 +117,7 @@ fun LoginScreen(
         // l'« authentification applicative » mais n'a pas notre URL de redirection déclarée —
         // le flux OAuth exigerait une application à lui.
         inoreaderId = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() }.orEmpty()
-        inoreaderKey = d[Prefs.INOREADER_APP_KEY]?.takeIf { it.isNotBlank() }.orEmpty()
+        inoreaderKey = com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY]).orEmpty()
         // Valeurs employées pour les appels d'API : préférences, sinon valeurs par défaut.
         inoAppId = inoreaderId.ifBlank { BuildConfig.INOREADER_APP_ID }
         inoAppKey = inoreaderKey.ifBlank { BuildConfig.INOREADER_APP_KEY }
@@ -220,7 +220,9 @@ fun LoginScreen(
             Button({
                 scope.launch {
                     vm.repo.prefs.set(Prefs.INOREADER_APP_ID, inoreaderId)
-                    vm.repo.prefs.set(Prefs.INOREADER_APP_KEY, inoreaderKey)
+                    vm.repo.prefs.set(
+                        Prefs.INOREADER_APP_KEY, com.pressia.data.TokenVault.seal(inoreaderKey)
+                    )
                     // Les identifiants saisis sont publiés aussitôt : l'API Inoreader les
                     // exige en en-tête sur chaque appel.
                     vm.repo.refreshInoreaderAppAuth()
@@ -563,10 +565,10 @@ fun LoginScreen(
                     fun rawKey(v: String) = if (v == BuildConfig.INOREADER_APP_KEY) "" else v
                     val before = vm.repo.prefs.data.first()
                     val prevId = before[Prefs.INOREADER_APP_ID].orEmpty()
-                    val prevKey = before[Prefs.INOREADER_APP_KEY].orEmpty()
+                    val prevKey = com.pressia.data.TokenVault.reveal(before[Prefs.INOREADER_APP_KEY]).orEmpty()
                     suspend fun writeAppAuth(id: String, key: String) {
                         vm.repo.prefs.set(Prefs.INOREADER_APP_ID, id)
-                        vm.repo.prefs.set(Prefs.INOREADER_APP_KEY, key)
+                        vm.repo.prefs.set(Prefs.INOREADER_APP_KEY, com.pressia.data.TokenVault.seal(key))
                         // Publication immédiate : l'API Inoreader exige ces en-têtes sur chaque
                         // appel, y compris la validation qui suit.
                         vm.repo.refreshInoreaderAppAuth()
@@ -701,11 +703,13 @@ suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String {
     var refreshToken = ""
     val token = if (service == "feedly") {
         val id = d[Prefs.FEEDLY_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_ID
-        val secret = d[Prefs.FEEDLY_CLIENT_SECRET]?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_SECRET
+        val secret = com.pressia.data.TokenVault.reveal(d[Prefs.FEEDLY_CLIENT_SECRET])
+            ?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_SECRET
         OAuth.feedlyToken(code, id, secret, redirect)
     } else {
         val id = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
-        val key = d[Prefs.INOREADER_APP_KEY]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
+        val key = com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])
+            ?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
         OAuth.inoreaderTokens(code, id, key, redirect)?.also { refreshToken = it.refresh }?.access
     }
     if (token.isNullOrBlank()) return vm.repo.appCtx.getString(R.string.login_oauth_exchange)

@@ -133,8 +133,10 @@ object FreshRss {
         return try {
             client.newCall(request).execute().use { res ->
                 if (!res.isSuccessful) return null
-                res.body?.string()?.lineSequence()
-                    ?.firstOrNull { it.startsWith("Auth=") }
+                val body = res.body?.byteStream()?.let { com.pressia.data.readCapped(it, 64 * 1024) }
+                    ?.toString(Charsets.UTF_8) ?: return null
+                body.lineSequence()
+                    .firstOrNull { it.startsWith("Auth=") }
                     ?.removePrefix("Auth=")?.trim()?.takeIf { it.isNotEmpty() }
             }
         } catch (_: Exception) {

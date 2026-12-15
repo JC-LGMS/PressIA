@@ -82,7 +82,7 @@ class AccountService(
         val svc = service.lowercase()
         val p = providerFor(svc)
         val userId = runCatching { p.userId(token) }.getOrDefault("")
-        accountMutex.withLock {
+        val account = accountMutex.withLock {
             var accounts = all()
             // Comptes préexistants sans identifiant distant (versions antérieures) : une seule
             // résolution chacun, persistée — sinon chaque reconnexion recréerait un doublon.
@@ -92,14 +92,16 @@ class AccountService(
                 }
             }
             accounts = AccountStore.refreshToken(accounts, service, token, name, userId, refreshToken)
-            val account = accounts.first { it.token == token && it.service == svc }
+            val added = accounts.first { it.token == token && it.service == svc }
             prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
             mirrorLegacy(accounts)
-            // Une reconnexion du même service lève l'alerte des anciens jetons : l'utilisateur a
-            // déjà agi, inutile de continuer à lui demander.
-            clearExpiredOfServiceLocked(service)
-            account
+            added
         }
+        // Une reconnexion du même service lève l'alerte des anciens jetons : l'utilisateur a
+        // déjà agi, inutile de continuer à lui demander. Hors d'`accountMutex`, sous le verrou
+        // propre à la table des sessions expirées.
+        clearExpiredOfService(service)
+        account
     }
 
     /**
@@ -153,7 +155,7 @@ class AccountService(
      */
     suspend fun replaceMirror(provider: String?, token: String?) = accountMutex.withLock {
         provider?.let { prefs.set(Prefs.PROVIDER, it) }
-        token?.let { prefs.set(Prefs.TOKEN, it) }
+        token?.let { prefs.set(Prefs.TOKEN, TokenVault.seal(it)) }
     }
 
     // ----- Jetons -----
@@ -230,7 +232,7 @@ class AccountService(
             } ?: return@withLock null
             val d = prefs.data.first()
             val appId = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
-            val appKey = d[Prefs.INOREADER_APP_KEY]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
+            val appKey = TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
             if (appId.isBlank() || appKey.isBlank()) return@withLock null
             val tokens = OAuth.inoreaderRefresh(account.refreshToken, appId, appKey) ?: return@withLock null
             // Le compte garde son identité : seul le jeton change, ses dossiers et ses articles
@@ -290,7 +292,7 @@ class AccountService(
         expiredMutex.withLock { clearExpiredOfServiceLocked(service) }
     }
 
-    /** Variante déjà sous [expiredMutex] (voir [add]). */
+    /** Variante déjà sous [expiredMutex] (voir [clearExpiredOfService]). */
     private suspend fun clearExpiredOfServiceLocked(service: String) {
         val s = service.trim().lowercase()
         if (s.isBlank()) return

@@ -4,6 +4,24 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|02:28|Audit : sauvegarde chiffrée, pagination du balayage et corrections" to ChangelogTranslation(
+    "Audit: verschlüsselte Sicherung, seitenweises Wischen und Korrekturen",
+    "Korrekturen aus der vollständigen Prüfung des Repositorys.\n\n" +
+        "- Sicherung: Kontenregister und historisches Token werden beim Export entschlüsselt, wenn Tokens enthalten sind, und beim Import wieder verschlüsselt; das Wiederherstellen einer Datei mit Tokens funktioniert und löscht keine lokalen Konten mehr.\n" +
+        "- Feedly: Der Webseitenspeicher der Anmeldeseite wird beim Öffnen geleert; ein altes Token verbindet nicht mehr das vorherige Konto.\n" +
+        "- Abgelaufene Sitzung: Das Aktualisieren der Warnliste nutzt seine eigene Sperre; eine gleichzeitige Anmeldung verliert nicht mehr die Warnung eines anderen Kontos.\n" +
+        "- Artikel: Nur http/https-URLs werden außerhalb der App geöffnet (Links im Text und Schaltfläche „Im Browser öffnen“).\n" +
+        "- Abgleich: Ein wartendes „Alles als gelesen markieren“ wird nicht mehr durch das Lese-Delta wieder geöffnet.\n" +
+        "- Wischen durch Artikel: Die Nachbarliste wird seitenweise geladen (auf 4 000 IDs begrenzt), statt an jeder Kante alles neu zu laden.\n" +
+        "- Der Feedly-Inhaltsrückfall ist begrenzt (Seiten und Stillstand); FreshRSS-, Instapaper- und oEmbed-Antworten werden mit Obergrenze gelesen; der Fingerabdruck der automatischen Sicherung folgt der Lesegrenze; Favoriten beginnen bei einem Bereichswechsel wieder auf der ersten Seite; der Keystore-Schlüssel bleibt im Speicher; die beiden Benachrichtiger teilen Code und tote Importe wurden entfernt.\n" +
+        "- Import: Ein nicht-textuelles Token in der Datei wird übersprungen, statt die Wiederherstellung scheitern zu lassen.\n" +
+        "- Feedly: Beim Anlegen eines leeren Ordners kommt der Feed in seinen ursprünglichen Ordner zurück, ohne zusätzlich im neuen zu bleiben.\n" +
+        "- Instapaper-Passwort und geheime Anwendungsschlüssel werden im Ruhezustand mit dem Keystore verschlüsselt, beim Export mit Tokens entschlüsselt und beim Import wieder verschlüsselt.\n" +
+        "- Sprachausgabe: Ein Motorfehler schließt die Benachrichtigung und gibt die Mediensitzung frei.\n" +
+        "- Journal: Der Zustand eines Feeds zeigt nicht mehr den Fehler eines anderen Kontos.\n" +
+        "- Verlorene Vorschaubilder: Ein fehlgeschlagener erneuter Download wird bei der nächsten Synchronisierung der Sitzung wiederholt.\n" +
+        "- Externes Öffnen: Ein Nicht-Web-Link wird nicht mehr als gelesen markiert, ohne etwas zu öffnen; Favoriten setzen ihre Seitennummerierung vor der Abfrage zurück, und tote Importe im Statistikbildschirm wurden entfernt."
+    ),
     "2026-12-15|01:33|Notification des nouveaux articles reçus en arrière-plan" to ChangelogTranslation(
     "Benachrichtigung über neue Artikel aus der Hintergrundsynchronisierung",
     "Die stille Hintergrundsynchronisierung kann nun melden, was sie empfangen hat.\n" +

@@ -188,9 +188,11 @@ fun ArticleScreen(
         if (ids.isEmpty()) {
             // L'article ouvert vient d'être marqué lu : sous « non-lus seuls », il ne figure plus
             // dans `scanIds`, et sans lui le balayage n'avait aucun voisin (« pas d'article plus
-            // ancien » puis retour à la liste). `keep` le réinsère à sa place.
-            ids = if (articleId in vm.scanIds) vm.scanIds
-            else vm.moreScanIds(vm.scanIds.size, articleId)
+            // ancien » puis retour à la liste). `keep` le réinsère à sa place, puis on charge la
+            // suite par page.
+            val base = vm.scanIds
+            ids = if (articleId in base) base
+            else (base + vm.moreScanIds(base.size, articleId)).distinct()
         }
     }
     val idx = ids.indexOf(articleId)
@@ -204,8 +206,9 @@ fun ArticleScreen(
         if (ownNeighbours != null || scanEnded) return@LaunchedEffect
         val here = ids.indexOf(articleId)
         if (here < 0 || here < ids.lastIndex - 1) return@LaunchedEffect
-        val more = vm.moreScanIds(ids.size, articleId)
-        if (more.size > ids.size) ids = more else scanEnded = true
+        val page = vm.moreScanIds(ids.size, articleId)
+        val merged = if (page.isEmpty()) ids else (ids + page).distinct()
+        if (merged.size > ids.size) ids = merged else scanEnded = true
     }
     var offsetX by remember(articleId) { mutableFloatStateOf(0f) }
     // Course du doigt réellement parcourue, dans les deux sens et même quand le geste n'a rien à
@@ -765,7 +768,7 @@ fun ArticleScreen(
             // retéléchargé. La copie locale est au gabarit des bannières (carré de la largeur
             // d'écran) : le gain est un aller-retour réseau en moins à chaque ouverture, la
             // contrepartie une image haute agrandie au pincement.
-            val heroUrl = article?.imageUrl?.takeIf { it.startsWith("http") }
+            val heroUrl = article?.imageUrl?.takeIf { isWebUrl(it) }
             // Recalculé seulement quand l'image ou les blocs changent, pas à chaque image de
             // balayage (chaque test `isSameImage` nettoie deux URL par regex).
             val heroDuplicate = remember(heroUrl, blocks) {
@@ -818,7 +821,7 @@ fun ArticleScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            article?.url?.takeIf { it.isNotBlank() }?.let { url ->
+            article?.url?.takeIf { isWebUrl(it) }?.let { url ->
                 // Bouton centré : c'est l'action de sortie de l'écran, elle doit sauter aux yeux.
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     OutlinedButton({ openUrl(ctx, url) }) { Text(stringResource(R.string.ui_ouvrir_dans_le_navigateur)) }
@@ -1726,6 +1729,9 @@ private fun ImageViewer(url: String, onClose: () -> Unit) {
 }
 
 fun openUrl(ctx: android.content.Context, url: String) {
+    // Seul le web sort de l'application : une URL de flux (`intent://`, schéma d'une autre
+    // application…) ne doit pas déclencher une intention tierce.
+    if (!isWebUrl(url)) return
     try {
         val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
         ctx.startActivity(i)
@@ -1744,6 +1750,7 @@ fun openUrl(ctx: android.content.Context, url: String) {
  *ROM minimalistes n'en proposent pas.
  */
 fun openCustomTab(ctx: android.content.Context, url: String, color: Int? = null) {
+    if (!isWebUrl(url)) return
     val parsed = runCatching { android.net.Uri.parse(url) }.getOrNull()
     if (parsed == null) { openUrl(ctx, url); return }
     try {

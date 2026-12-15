@@ -108,6 +108,6 @@ fun feedSyncState(
             (feedId != null && it.feedId == feedId) ||
                 (it.feedId == null && accountLabel != null && it.who == accountLabel)
             )
-    } ?: events.firstOrNull { it.kind == SyncLogKind.ERROR && it.feedId == null }
+    }
     return FeedSyncState(ok?.at, error?.at, error?.kind.orEmpty(), error?.msg.orEmpty())
 }

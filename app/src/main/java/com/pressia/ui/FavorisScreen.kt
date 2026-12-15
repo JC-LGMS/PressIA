@@ -84,6 +84,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
         if ((id != null && vm.subs.none { it.id == id }) ||
             (cat != null && vm.folders.none { it.id == cat })
         ) {
+            vm.resetFavoritesPages()
             feedScope = Scope(label = allArticlesLabel)
         }
     }
@@ -113,6 +114,8 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                 actions = {
                     IconButton({
                         val next = !favUnreadOnly
+                        // Remis avant le changement d'état : la liste est recréée dans la foulée.
+                        vm.resetFavoritesPages()
                         favUnreadOnly = next
                         // Même « collant » que le flux principal : réactiver le filtre oublie les lus.
                         if (next) vm.clearKept()
@@ -144,7 +147,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                         selectedCategoryId = feedScope.categoryId,
                         selectedFeedId = feedScope.feedId,
                         onPickSet = { vm.setFavSet(it); showSet = false },
-                        onPickFeed = { feedScope = it; showFeed = false }
+                        onPickFeed = { vm.resetFavoritesPages(); feedScope = it; showFeed = false }
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -157,7 +160,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                         selectedCategoryId = feedScope.categoryId,
                         selectedFeedId = feedScope.feedId,
                         onPickSet = { vm.setFavSet(it); showSet = false },
-                        onPickFeed = { feedScope = it; showFeed = false }
+                        onPickFeed = { vm.resetFavoritesPages(); feedScope = it; showFeed = false }
                     )
                 }
             }

@@ -4,6 +4,24 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|02:28|Audit : sauvegarde chiffrée, pagination du balayage et corrections" to ChangelogTranslation(
+    "Auditoría: copia cifrada, paginación del deslizamiento y correcciones",
+    "Correcciones de la auditoría completa del repositorio.\n\n" +
+        "- Copia de seguridad: el registro de cuentas y el token histórico se descifran al exportar cuando se incluyen los tokens, y se vuelven a cifrar al importar; restaurar un archivo con tokens funciona y ya no borra las cuentas locales.\n" +
+        "- Feedly: el almacenamiento web de la página de inicio de sesión se vacía al abrirla; un token antiguo ya no reconecta la cuenta anterior.\n" +
+        "- Sesión caducada: actualizar el registro de avisos usa su bloqueo propio; un inicio de sesión concurrente ya no pierde el aviso de otra cuenta.\n" +
+        "- Artículos: solo las URL http/https se abren fuera de la aplicación (enlaces del cuerpo y botón «Abrir en el navegador»).\n" +
+        "- Reconciliación: un «marcar todo como leído» pendiente ya no se reabre por el delta de lectura.\n" +
+        "- Deslizamiento de artículos: la lista de vecinos se carga por páginas (limitada a 4 000 identificadores) en lugar de recargar todo en cada extremo.\n" +
+        "- El repliegue de Feedly por contenidos está acotado (páginas y estancamiento); las respuestas de FreshRSS, Instapaper y oEmbed se leen con límite; la huella de la copia automática sigue el límite de lecturas; Favoritos vuelve a la primera página al cambiar el ámbito; la clave del Keystore se guarda en memoria; los dos notificadores comparten código y se quitaron imports muertos.\n" +
+        "- Importación: un token no textual del archivo se descarta en lugar de hacer fallar la restauración.\n" +
+        "- Feedly: crear una carpeta vacía devuelve el canal a su carpeta original sin dejarlo también en la nueva.\n" +
+        "- La contraseña de Instapaper y las claves secretas de aplicación se cifran en reposo con el Keystore, se descifran al exportar con tokens y se vuelven a cifrar al importar.\n" +
+        "- Lectura en voz alta: un error del motor cierra la notificación y libera la sesión multimedia.\n" +
+        "- Diario: el estado de un canal ya no muestra el error de otra cuenta.\n" +
+        "- Miniaturas perdidas: una redescarga fallida se reintenta en la siguiente sincronización de la sesión.\n" +
+        "- Apertura externa: un enlace no web ya no se marca como leído sin abrir nada; Favoritos reinicia su paginación antes de la consulta y se quitaron imports muertos de la pantalla Estadísticas."
+    ),
     "2026-12-15|01:33|Notification des nouveaux articles reçus en arrière-plan" to ChangelogTranslation(
     "Notificación de artículos nuevos recibidos en segundo plano",
     "La sincronización en segundo plano, hasta ahora silenciosa, puede anunciar lo que ha recibido.\n" +

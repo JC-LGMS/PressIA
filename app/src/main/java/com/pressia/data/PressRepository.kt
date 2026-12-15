@@ -1600,11 +1600,14 @@ class PressRepository(
     private suspend fun reconcileFromMarks(account: CloudAccount, marks: ReadMarks): Pair<Int, Int> {
         val startedAt = System.currentTimeMillis()
         val pending = dao.pendingReadIds().toSet()
+        val hasPendingMarkAll = dao.pendingMarkAllCount() > 0
         val ids = (marks.read + marks.keptUnread).toList()
         // États locaux des seules entrées annoncées, par paquets : une entrée inconnue ne
         // remonte pas, et rien n'est lu au-delà de ce que le serveur a nommé.
         val states = ids.chunked(500).flatMap { dao.readStatesByIds(account.id, it) }
-        val (toRead, toUnread) = readMarksTargets(states, marks.read, marks.keptUnread, pending)
+        val (toRead, toUnread) = readMarksTargets(
+            states, marks.read, marks.keptUnread, pending, hasPendingMarkAll
+        )
         // Sous le verrou des articles : le provisionnement (`storeArticles`, en parallèle du
         // compte) relit puis réécrit `unread`/`readAt` de la ligne entière, et déferait ce
         // marquage — l'article resterait non lu jusqu'au contrôle complet périodique.
@@ -3511,7 +3514,7 @@ class PressRepository(
     suspend fun refreshInoreaderAppAuth(): Boolean = withContext(Dispatchers.IO) {
         val d = prefs.data.first()
         val id = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
-        val key = d[Prefs.INOREADER_APP_KEY]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
+        val key = TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
         InoreaderAppAuth.appId = id.trim()
         InoreaderAppAuth.appKey = key.trim()
         InoreaderAppAuth.appId.isNotEmpty() && InoreaderAppAuth.appKey.isNotEmpty()

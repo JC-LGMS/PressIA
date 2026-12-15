@@ -156,6 +156,8 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
     var webView by remember { mutableStateOf<WebView?>(null) }
     var showTokenField by remember { mutableStateOf(false) }
     var manualToken by remember { mutableStateOf("") }
+    /** Le stockage web de la page Feedly a été vidé (voir `forgetFeedlySession`). */
+    var storageCleared by remember { mutableStateOf(false) }
     /** Dernière URL chargée par la WebView (suit les redirections post-connexion). */
     var lastUrl by remember { mutableStateOf("") }
     /** Message de blocage déjà affiché : on ne le répète pas à chaque tour de sonde. */
@@ -244,7 +246,11 @@ fun FeedlySignInScreen(vm: PressVM, onBack: () -> Unit, onDone: (String) -> Unit
         while (!done) {
             delay(1200)
             if (busy) continue
-            val token = if (manualToken.isNotBlank()) manualToken.trim() else findSession()
+            // Ne pas relire le stockage web avant qu'il ait été vidé : un ancien jeton Feedly
+            // resté dans `localStorage` reconnectait le compte précédent au lieu de laisser
+            // saisir un autre compte.
+            val token = if (manualToken.isNotBlank()) manualToken.trim()
+                else if (storageCleared) findSession() else null
             if (token == null) {
                 if (!stuckNotified && lastUrl.contains("feedly.com/i/")) {
                     if (landedAt == 0L) landedAt = System.currentTimeMillis()
@@ -293,7 +299,8 @@ status = vm.repo.appCtx.getString(R.string.feedly_no_session)
                 },
                 onLoaded = {
                     if (status == vm.repo.appCtx.getString(R.string.feedly_loading)) status = vm.repo.appCtx.getString(R.string.feedly_page_help)
-                }
+                },
+                onCleared = { storageCleared = true }
             )
             Column(
                 Modifier.fillMaxWidth().padding(12.dp).verticalScroll(rememberScrollState()),
@@ -338,8 +345,10 @@ private fun FeedlySignInView(
     onUrl: (String) -> Unit,
     onCode: (String) -> Unit,
     onAuthError: (String) -> Unit,
-    onLoaded: () -> Unit
+    onLoaded: () -> Unit,
+    onCleared: () -> Unit
 ) {
+    var cleared by remember(url) { mutableStateOf(false) }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -383,6 +392,17 @@ private fun FeedlySignInView(
                     override fun onPageFinished(view: WebView, url: String) {
                         if (BuildConfig.DEBUG) {
                             android.util.Log.i("PressIA", "Feedly page : ${url.replace(Regex("([?&]code=)[^&]*"), "$1<...>")}")
+                        }
+                        // Un jeton Feedly d'une connexion précédente vit dans `localStorage` :
+                        // sans ce vidage, la sonde le reprenait et reconnectait l'ancien compte
+                        // avant que l'utilisateur puisse en saisir un autre.
+                        if (!cleared) {
+                            cleared = true
+                            runCatching {
+                                view.evaluateJavascript(
+                                    "try{localStorage.clear();sessionStorage.clear();}catch(e){}"
+                                ) { onCleared() }
+                            }.onFailure { onCleared() }
                         }
                         onUrl(url)
                         onLoaded()
