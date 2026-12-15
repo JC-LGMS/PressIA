@@ -434,7 +434,7 @@
     <string name="about_2_title">Adding or removing a feed</string>
     <string name="about_2_body">The “+” icon in the Home bar — the same one in a folder menu and on the Accounts screen — opens the add dialog: the feed URL, then “Add to”, that is Local or one of the connected accounts. With an aggregator, the subscription goes to the account before being written on the device: a refusal is reported (“Add refused by Inoreader: is the URL a feed?”) and leaves nothing in the database. Added from a folder, the feed is filed on both sides. “Unsubscribe”, in a feed menu, also removes it from the account and deletes its articles and images from the device; the confirmation says which account it is, and the bottom banner follows the operation step by step to its result.</string>
     <string name="about_3_title">Sync: button, launch, frequency</string>
-    <string name="about_3_body">The refresh button, sync on launch (which can be disabled) and pull-to-refresh fetch the same thing: new articles, the “Read later” list and article images (declared thumbnail and body images, one request per image even when shared; an SVG is accepted, an image over 10 MB is skipped). The ones that do not arrive are counted at the end of the sync — “See details” names the feed, the article, the cause (404, timeout, image too large…) and the address, which a tap copies. With the app open, sync restarts on its own at the configured frequency (10 minutes by default, 0 = manual); with it closed, there is none. Favicons are only downloaded when they are missing or a month has passed: first sync, feed added since, cache cleared, then once a month (and on demand with “Refresh favicons”). Without an account or feed, manual sync says so instead of running empty; offline, nothing is sent. The bottom of the menu recalls the date and time of the last successful sync.</string>
+    <string name="about_3_body">The refresh button, sync on launch (which can be disabled) and pull-to-refresh fetch the same thing: new articles, the “Read later” list and article images (declared thumbnail and body images, one request per image even when shared; an SVG is accepted, an image over 10 MB is skipped). The ones that do not arrive are counted at the end of the sync — “See details” names the feed, the article, the cause (404, timeout, image too large…) and the address, which a tap copies. With the app open, sync restarts on its own at the configured frequency (10 minutes by default, 0 = manual); with it closed, there is none. Favicons are only downloaded when they are missing or a month has passed: first sync, feed added since, cache cleared, then once a month (and on demand with “Refresh favicons”). Without an account or feed, manual sync says so instead of running empty; offline, nothing is sent. The bottom of the menu recalls the date and time of the last successful sync. As an option, background sync runs with the app closed every X hours (1 to 24, off by default); a setting reports the new articles it receives with a system notification (Android 13+ then asks for the permission).</string>
     <string name="about_4_title">Offline reading and full article</string>
     <string name="about_4_body">Excerpts, images and full articles (excerpts via Readability) are kept for reading without a network. “Offline images” and “Wi-Fi only” control what is downloaded and when. When extraction fails (protected or unreachable site), the article stays displayed in its feed version, with a message explaining why.</string>
     <string name="about_5_title">Article screen: text, tables, videos</string>
@@ -515,6 +515,8 @@
     <string name="settings_refreshing">Refreshing…</string>
     <string name="settings_refresh_favicons">Refresh favicons</string>
     <string name="settings_bg_off">Background sync: off</string>
+    <string name="settings_bg_notify">Notify me of new articles</string>
+    <string name="settings_desc_bg_notify">After a background sync, a system notification reports the new articles received (even with the app closed); tapping it opens PressIA. Android 13+ asks for the permission when it is turned on.</string>
     <string name="settings_bg_every">Background sync: every %1$d h</string>
     <string name="settings_history_unlimited">History beyond favorites: no time limit</string>
     <string name="settings_history_months">History beyond favorites: %1$d months</string>
@@ -583,6 +585,10 @@
     <string name="sync_detail_intro">Failed accounts and images not retrieved; everything else is up to date. These cases will be retried on the next sync.</string>
     <string name="rules_intro">A rule reuses a search (keywords, scope, text or title). Active, it applies after each sync: mark found articles read, add them to favorites or highlight them, and report new ones.</string>
     <string name="speech_channel">Article playback</string>
+    <string name="notif_channel_sync">New articles</string>
+    <string name="notif_channel_sync_desc">Reports new articles received by background sync.</string>
+    <string name="notif_sync_title">New articles</string>
+    <string name="notif_sync_text">%1$d new article(s) received in the background</string>
     <string name="notif_channel_rules">Search rules</string>
     <string name="notif_channel_rules_desc">When an active rule finds new articles.</string>
     <string name="notif_rule_title">Rule “%1$s”</string>

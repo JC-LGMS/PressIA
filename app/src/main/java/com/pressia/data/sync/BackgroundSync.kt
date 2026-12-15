@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
  *
  * Même pipeline que le bouton et le lancement ([PressRepository.syncPipeline]) : file montante,
  * nouveaux articles, images et tableau « Read later ». Rien ne s'affiche — personne n'est à
- * l'écran — et la passe saute si une synchronisation s'est bien finie il y a moins de X heures :
+ * l'écran — sauf la notification des nouveaux articles si `background_sync_notify` est activé ; et la passe saute si une synchronisation s'est bien finie il y a moins de X heures :
  * l'application ouverte a déjà fait le travail.
  */
 class BackgroundSyncWorker(appCtx: Context, p: WorkerParameters) : CoroutineWorker(appCtx, p) {
@@ -39,12 +39,14 @@ class BackgroundSyncWorker(appCtx: Context, p: WorkerParameters) : CoroutineWork
             repo.refreshInoreaderAppAuth()
             val hours = repo.prefs.flow(Prefs.BACKGROUND_SYNC_HOURS, 0).first()
             val last = repo.prefs.flow(Prefs.LAST_SYNC_AT, 0L).first()
+            val notifyNew = repo.prefs.flow(Prefs.BACKGROUND_SYNC_NOTIFY, false).first()
             if (hours in 1..24 && repo.hasSources() && repo.isOnline() &&
                 !isSyncFresh(last, System.currentTimeMillis(), hours * 60)
             ) {
                 // Verrou partagé sans attendre : une synchro manuelle en cours a déjà la
                 // réponse, celle-ci n'a rien à y ajouter.
-                repo.tryWithSyncLock { repo.syncPipeline() }
+                val added = repo.tryWithSyncLock { repo.syncPipeline() } ?: 0
+                if (notifyNew && added > 0) com.pressia.data.SyncNotifier.post(applicationContext, added)
             }
             Result.success()
         } catch (e: CancellationException) {

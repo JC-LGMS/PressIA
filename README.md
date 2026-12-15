@@ -55,8 +55,11 @@ images conservés sur l'appareil.
   quota par flux et durée d'historique.
 - **Synchro en arrière-plan** (option, coupée par défaut) : une passe toutes les
   X heures (1 à 24), application fermée — mêmes articles, images et « Read
-  later » que le bouton, sans rien afficher. Android décide du moment exact ;
-  « Wi-Fi uniquement » devient une contrainte, la passe attend alors le réseau.
+  later » que le bouton, sans rien afficher sauf si « Me notifier les nouveaux
+  articles » est activé : une notification système annonce alors les nouveaux
+  articles reçus (Android 13+ demande la permission). Android décide du moment
+  exact ; « Wi-Fi uniquement » devient une contrainte, la passe attend alors le
+  réseau.
 - **Sauvegarde** : export/import JSON par sections (réglages, stats, comptes,
   favoris et lus, jetons seulement si demandés), import plafonné à 20 Mo, OPML
   pour les flux locaux (charset du fichier respecté), et copie automatique

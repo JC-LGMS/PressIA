@@ -74,6 +74,27 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.61",
+        listOf(
+            ChangelogItem(
+                "2026-12-15",
+                "Notification des nouveaux articles reçus en arrière-plan",
+                "La synchronisation en arrière-plan, silencieuse depuis son ajout, peut désormais " +
+                    "annoncer ce qu'elle a récupéré.\n\n" +
+                    "- Nouveau réglage dans Réglages, à côté de « Synchronisation en arrière-plan » : " +
+                    "« Me notifier les nouveaux articles ». Une passe de fond qui reçoit au moins un " +
+                    "nouvel article poste une notification système (« Nouveaux articles », avec leur " +
+                    "nombre) ; un appui ouvre PressIA.\n" +
+                    "- Coupé par défaut ; Android 13+ demande la permission à l'activation. La " +
+                    "notification n'est pas postée si les notifications de l'application sont " +
+                    "coupées dans le système.\n" +
+                    "- Le réglage suit la sauvegarde et la restauration (`background_sync_notify`), " +
+                    "et ne change pas les passes manuelles ni celles de l'application ouverte.",
+                time = "01:33"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.60",
         listOf(
             ChangelogItem(

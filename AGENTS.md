@@ -1101,7 +1101,12 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   d'échouer. La fraîcheur est revérifiée dans le worker (`isSyncFresh` avec `hours * 60`) avant
   toute chose : l'application ouverte a souvent déjà fait le travail, et le verrou partagé est
   pris **sans attendre** (`tryWithSyncLock`) pour ne pas doubler une synchro manuelle. Rien ne
-  s'affiche : ni bandeau ni message, personne n'étant à l'écran. WorkManager déclenche une
+  s'affiche : ni bandeau ni message, personne n'étant à l'écran — sauf la **notification des
+  nouveaux articles** (`background_sync_notify`, coupée par défaut, réglage « Me notifier les
+  nouveaux articles » dans le même encadré que la fréquence, permission demandée à l'activation) :
+  `SyncNotifier` (`data/SyncNotifier.kt`, canal `sync`, une seule notification remplacée) est
+  appelé par le worker quand `syncPipeline()` rend au moins un article (`n > 0`) ; un appui ouvre
+  `PressIA`. WorkManager déclenche une
   première passe à la planification, puis aux échéances suivantes ; Android décide du moment
   exact (veille, économie de batterie). Ne pas remplacer ce worker par un service ou un
   `AlarmManager` : WorkManager survit au redémarrage et joint les contraintes réseau.

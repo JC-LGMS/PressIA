@@ -1727,6 +1727,7 @@ class PressLogicTest {
         // Réglage exporté : l'intervalle de la synchro de fond doit survivre à une restauration
         // (le travail planifié, lui, est replanifié au démarrage).
         assertTrue("background_sync_hours doit figurer dans ENTRIES", "background_sync_hours" in names)
+        assertTrue("background_sync_notify doit figurer dans ENTRIES", "background_sync_notify" in names)
     }
 
     @Test fun `borne basse des stats apres remise a zero`() {

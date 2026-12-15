@@ -55,9 +55,10 @@ completo e immagini conservati sul dispositivo.
   per feed e durata della cronologia.
 - **Sincronizzazione in background** (opzione, disattivata per impostazione
   predefinita): una passata ogni X ore (da 1 a 24), ad app chiusa — stessi
-  articoli, immagini e «Leggi più tardi» del pulsante, senza mostrare nulla.
-  Android decide il momento esatto; «solo Wi-Fi» diventa un vincolo e la passata
-  aspetta la rete.
+  articoli, immagini e «Leggi più tardi» del pulsante, senza mostrare nulla tranne
+  se «Avvisami dei nuovi articoli» è attivo: una notifica di sistema annuncia allora
+  i nuovi articoli ricevuti (Android 13+ chiede il permesso). Android decide il
+  momento esatto; «solo Wi-Fi» diventa un vincolo e la passata aspetta la rete.
 - **Backup**: esportazione e importazione JSON per sezione (impostazioni,
   statistiche, account, preferiti e letti, token solo se richiesto), importazione
   limitata a 20 MB, OPML per i feed locali (charset del file rispettato) e copia

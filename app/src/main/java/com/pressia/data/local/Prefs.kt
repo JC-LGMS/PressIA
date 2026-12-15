@@ -155,6 +155,11 @@ class Prefs(private val ctx: Context) {
          */
         val BACKGROUND_SYNC_HOURS = intPreferencesKey("background_sync_hours")
         /**
+         * Notification système des nouveaux articles reçus par la synchro de fond
+         * (false par défaut : Android 13+ demande la permission à l'activation).
+         */
+        val BACKGROUND_SYNC_NOTIFY = booleanPreferencesKey("background_sync_notify")
+        /**
          * Feedly marque lu tout non-lu de plus de 31 jours. Vrai (défaut) : la synchronisation
          * conserve l'état non lu local au-delà de ce délai ; faux : l'état du service s'applique
          * et ces articles passent en lu.
@@ -362,6 +367,7 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Bool("search_unread_only", SEARCH_UNREAD_ONLY),
             PrefEntry.Bool("sync_on_launch", SYNC_ON_LAUNCH),
             PrefEntry.IntPref("background_sync_hours", BACKGROUND_SYNC_HOURS),
+            PrefEntry.Bool("background_sync_notify", BACKGROUND_SYNC_NOTIFY),
             PrefEntry.Bool("feedly_keep_unread", FEEDLY_KEEP_UNREAD),
             PrefEntry.LongPref("last_backup_at", LAST_BACKUP_AT),
             PrefEntry.Str("last_backup_meta", LAST_BACKUP_META),

@@ -53,8 +53,10 @@ imagens guardados no dispositivo.
   Wi-Fi", quota por feed e duração do histórico.
 - **Sincronização em segundo plano** (opção, desligada por defeito): uma passagem a
   cada X horas (1 a 24), com a aplicação fechada - os mesmos artigos, imagens e
-  "Ler mais tarde" que o botão, sem mostrar nada. O Android decide o momento exato;
-  "Apenas Wi-Fi" torna-se uma restrição e a passagem espera então pela rede.
+  "Ler mais tarde" que o botão, sem mostrar nada a não ser que "Avisar-me de
+  artigos novos" esteja ligado: uma notificação do sistema anuncia então os artigos
+  novos recebidos (o Android 13+ pede a permissão). O Android decide o momento
+  exato; "Apenas Wi-Fi" torna-se uma restrição e a passagem espera então pela rede.
 - **Cópia de segurança**: exportação/importação JSON por secção (regulações,
   estatísticas, contas, favoritos e lidos, tokens só se os pedires), importação
   limitada a 20 MB, OPML para os feeds locais (charset do ficheiro respeitado), e

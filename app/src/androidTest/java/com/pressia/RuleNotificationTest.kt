@@ -33,7 +33,12 @@ class RuleNotificationTest : AppTest() {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .executeShellCommand("pm grant com.pressia android.permission.POST_NOTIFICATIONS")
                 .close()
-            Thread.sleep(400)
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until &&
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) Thread.sleep(100)
         }
     }
 
@@ -66,6 +71,18 @@ class RuleNotificationTest : AppTest() {
         assertTrue("le titre doit nommer la règle ($title)", title.toString().contains("Alpha"))
         val text = posted.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)
         assertTrue("le texte doit donner le nombre d'articles ($text)", text.toString().contains("1"))
+    }
+
+    @Test
+    fun la_notification_de_synchro_de_fond_annonce_le_nombre_d_articles() {
+        seedDefault()
+        grantNotifications()
+        com.pressia.data.SyncNotifier.post(ctx, 3)
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        val posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "sync" }
+        assertNotNull("aucune notification de synchro de fond n'a été postée", posted)
+        val text = posted!!.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)
+        assertTrue("le texte doit donner le nombre d'articles ($text)", text.toString().contains("3"))
     }
 
     @Test

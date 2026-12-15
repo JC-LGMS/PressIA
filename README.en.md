@@ -53,8 +53,10 @@ images kept on the device.
   per-feed quota and history duration.
 - **Background sync** (option, off by default): one pass every X hours (1 to 24),
   app closed - same articles, images and "Read later" as the button, showing
-  nothing. Android decides the exact moment; "Wi-Fi only" becomes a constraint and
-  the pass then waits for the network.
+  nothing unless "Notify me of new articles" is on: a system notification then
+  reports the new articles received (Android 13+ asks for the permission). Android
+  decides the exact moment; "Wi-Fi only" becomes a constraint and the pass then
+  waits for the network.
 - **Backup**: JSON export/import by section (settings, stats, accounts, favorites
   and read items, tokens only if requested), import capped at 20 MB, OPML for
   local feeds (file charset respected), and silent automatic copy for the phone's

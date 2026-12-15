@@ -82,6 +82,10 @@ import kotlinx.coroutines.withContext
 fun SettingsScreen(vm: PressVM) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Permission des notifications (Android 13+), demandée quand la notification de fond est activée.
+    val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
     var night by remember { mutableStateOf("dark") }
     var lightThreshold by remember { mutableStateOf(1) }
     var lightDelay by remember { mutableStateOf(Prefs.LIGHT_DELAY_DEFAULT) }
@@ -126,6 +130,7 @@ fun SettingsScreen(vm: PressVM) {
     var homeScale by remember { mutableStateOf(100) }
     var syncOnLaunch by remember { mutableStateOf(true) }
     var backgroundSyncHours by remember { mutableStateOf(0) }
+    var backgroundSyncNotify by remember { mutableStateOf(false) }
     var feedlyKeepUnread by remember { mutableStateOf(true) }
     var showAccentPicker by remember { mutableStateOf(false) }
     var showBgPicker by remember { mutableStateOf(false) }
@@ -181,6 +186,7 @@ fun SettingsScreen(vm: PressVM) {
         drawerScale = get(Prefs.DRAWER_TEXT_SCALE, 100); homeScale = get(Prefs.HOME_TEXT_SCALE, 100)
         syncOnLaunch = get(Prefs.SYNC_ON_LAUNCH, true)
         backgroundSyncHours = get(Prefs.BACKGROUND_SYNC_HOURS, 0)
+        backgroundSyncNotify = get(Prefs.BACKGROUND_SYNC_NOTIFY, false)
         feedlyKeepUnread = get(Prefs.FEEDLY_KEEP_UNREAD, true)
         refreshCacheInfo()
     }
@@ -253,6 +259,7 @@ fun SettingsScreen(vm: PressVM) {
             it[Prefs.HOME_TEXT_SCALE] = homeScale
             it[Prefs.SYNC_ON_LAUNCH] = syncOnLaunch
             it[Prefs.BACKGROUND_SYNC_HOURS] = backgroundSyncHours
+            it[Prefs.BACKGROUND_SYNC_NOTIFY] = backgroundSyncNotify
             it[Prefs.FEEDLY_KEEP_UNREAD] = feedlyKeepUnread
         }
         if (language != AppLanguage.current) AppLanguage.apply(ctx, language)
@@ -766,6 +773,25 @@ fun SettingsScreen(vm: PressVM) {
             )
             Text(
                 stringResource(R.string.settings_desc_20),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(stringResource(R.string.settings_bg_notify)); Spacer(Modifier.weight(1f))
+                Switch(backgroundSyncNotify, {
+                    backgroundSyncNotify = it
+                    save()
+                    if (it && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                })
+            }
+            Text(
+                stringResource(R.string.settings_desc_bg_notify),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

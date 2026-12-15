@@ -55,7 +55,9 @@ vollständigen Artikeln und Bildern auf dem Gerät.
   geladen, Einstellungen „Nur WLAN“, Kontingent pro Feed und Verlaufsdauer.
 - **Hintergrundsynchronisierung** (Option, standardmäßig aus): ein Durchlauf alle
   X Stunden (1 bis 24) bei geschlossener App — dieselben Artikel, Bilder und
-  „Später lesen“ wie über die Schaltfläche, ohne etwas anzuzeigen. Android
+  „Später lesen“ wie über die Schaltfläche, ohne etwas anzuzeigen, außer „Bei neuen
+  Artikeln benachrichtigen“ ist an: Eine Systembenachrichtigung meldet dann die neu
+  empfangenen Artikel (Android 13+ fragt nach der Berechtigung). Android
   entscheidet den genauen Zeitpunkt; „Nur WLAN“ wird zur Bedingung, und der
   Durchlauf wartet dann auf das Netz.
 - **Sicherung**: JSON-Export/-Import nach Abschnitten (Einstellungen, Statistiken,

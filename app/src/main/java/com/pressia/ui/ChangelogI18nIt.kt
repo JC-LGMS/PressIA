@@ -4,6 +4,14 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|01:33|Notification des nouveaux articles reçus en arrière-plan" to ChangelogTranslation(
+    "Notifica dei nuovi articoli ricevuti in background",
+    "La sincronizzazione in background, finora silenziosa, ora può annunciare cosa ha ricevuto.\n" +
+        "\n" +
+        "- Nuova impostazione in Impostazioni, accanto a «Sincronizzazione in background»: «Avvisami dei nuovi articoli». Una passata in background che riceve almeno un nuovo articolo pubblica una notifica di sistema («Nuovi articoli», con il numero); toccandola si apre PressIA.\n" +
+        "- Disattivata di default; Android 13+ chiede il permesso all'attivazione. La notifica non viene pubblicata se le notifiche dell'app sono disattivate nel sistema.\n" +
+        "- L'impostazione segue backup e ripristino (`background_sync_notify`) e non cambia le passate manuali né quelle ad app aperta."
+    ),
     "2026-12-15|00:59|Règles par notification, jetons chiffrés, lecture pilotée depuis le volet" to ChangelogTranslation(
     "Notifiche delle regole, token cifrati, lettura dal pannello",
     "Tre aggiunte dalla 1.58.\n" +

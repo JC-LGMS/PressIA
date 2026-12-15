@@ -55,7 +55,9 @@ completo e imágenes conservados en el dispositivo.
   por canal y duración del historial.
 - **Sincronización en segundo plano** (opción, desactivada por defecto): una pasada
   cada X horas (1 a 24), con la aplicación cerrada - los mismos artículos, imágenes
-  y «Read later» que el botón, sin mostrar nada. Android decide el momento exacto;
+  y «Read later» que el botón, sin mostrar nada salvo si «Avisarme de artículos
+  nuevos» está activado: una notificación del sistema anuncia entonces los artículos
+  nuevos recibidos (Android 13+ pide el permiso). Android decide el momento exacto;
   «Solo Wi-Fi» se convierte en una restricción y la pasada espera a la red.
 - **Copia de seguridad**: exportación/importación JSON por secciones (ajustes,
   estadísticas, cuentas, favoritos y leídos, tokens solo si se piden), importación
