@@ -103,6 +103,8 @@ fun BackupScreen(vm: PressVM) {
                     vm.repo.importJson(json, sections, replace).also { vm.repo.markBackupPoint() }
                 }
             }
+            // Les configurations de widgets restaurées (section options) s'appliquent tout de suite.
+            runCatching { com.pressia.widget.refreshAllWidgets(ctx) }
             backupMsg = ctx.getString(
                 R.string.backup_restore_report,
                 r.prefs, r.accounts, r.stats, r.read, r.rules

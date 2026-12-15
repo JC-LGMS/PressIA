@@ -53,6 +53,48 @@
             </intent-filter>
         </activity>
 
+        <!-- Widget d'écran : derniers articles d'un périmètre (tout, une règle, un flux ou un
+             dossier, ou les articles parus depuis X heures). -->
+        <receiver
+            android:name=".widget.PressWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+        <!-- Liste défilante du grand widget (articles non lus). -->
+        <service
+            android:name=".widget.ArticleWidgetService"
+            android:exported="true"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Widget compteur : nombre d'articles non lus dans la portée choisie, titre libre. -->
+        <receiver
+            android:name=".widget.UnreadCountWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_count_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_count_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PressIA">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Copie d'une image dans le presse-papiers : Android n'y accepte qu'un URI de contenu
              (un `file://` est refusé depuis Android 10). Le fichier vit dans `cacheDir/partage`. -->
         <provider

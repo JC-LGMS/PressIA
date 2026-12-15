@@ -26,7 +26,9 @@ bug qui a produit la règle ; `shortcut:` marque une limite assumée (dernière 
 ## Projet
 
 Lecteur RSS Android (Feedly / Inoreader / flux locaux). **100 % Jetpack Compose** : il n'existe
-aucun `res/layout`, aucun ViewHolder/Adapter, aucun `viewBinding`. Les 4 vues articles
+aucun `res/layout`, aucun ViewHolder/Adapter, aucun `viewBinding` — sauf les **deux** gabarits du
+widget d'écran (`res/layout/widget_articles.xml`, `widget_row.xml`), un widget ne pouvant pas être
+en Compose sans Glance. Les 4 vues articles
 (`list` / `card` / `magazine` / `compact`) sont des branches d'un `when (mode)` dans
 `ArticleRow` (`app/src/main/java/com/pressia/ui/Components.kt`).
 
@@ -2209,6 +2211,71 @@ elle-même vit dans `ImagePass`.)*
   à la main dans un nouvel écran : l'ordre et les repères divergeraient. Le défilement et la
   hauteur maximale restent à l'appelant (`heightIn(max = …)` **avant** `verticalScroll`, sinon la
   limite porte sur le contenu et le panneau déborde sans défiler).
+
+### Widget d'écran
+
+- **`widget/PressWidgetProvider.kt`** (RemoteViews, `res/layout/widget_*.xml`) affiche les derniers
+  articles **non lus** de **tout**, d'une **règle**, d'un **flux / dossier** ou des articles parus
+  depuis X heures (`data/WidgetConfig.kt`, JSON par identifiant de widget dans
+  `Prefs.WIDGET_CONFIGS`, exporté avec la section « options » de la sauvegarde). La liste est un
+  `ListView` (plafond 100 articles, nombre réglable — plafond de sécurité pour la transaction Binder
+  qui porte toutes les lignes sur Android 12+, à surveiller si on le monte encore) ; les titres tiennent sur 1, 2 ou 3 lignes
+  (`titleLines`, `setInt(..., "setMaxLines", n)` dans `articleRow`, partagé avec
+  `ArticleWidgetService` pour Android 11-) et les lignes passent par
+  `setPendingIntentTemplate` (`FLAG_MUTABLE`) + `setOnClickFillInIntent` (même avec les collections
+  modernes, le clic sur la ligne racine n'est qu'un tag de remplissage).
+- **Collections : `RemoteCollectionItems` sur Android 12+ (`SDK >= 31`), `RemoteViewsService` en
+  dessous.** Sur API 37 le drapeau `remoteAdapterConversion` convertit l'ancien
+  `setRemoteAdapter(Intent)` : `notifyAppWidgetViewDataChanged` échoue (« Possibly notifying updates
+  for nonexistent view Id ») et les lignes restent figées après lecture. La branche moderne met
+  toutes les lignes dans le même `RemoteViews` que l'habillage (pas de service ni de notify) ; la
+  branche `< 31` garde `ArticleWidgetService`. `ScrollView` n'est **pas** autorisé dans un
+  `RemoteViews` (essayé : « Class not allowed to be inflated »).
+- **Apparence** : opacité (0..100 %), couleur de fond, couleur de police, tailles des titres et
+  des sources/dates, arrondi des angles (0..60 dp), titre affiché ou non (les deux widgets ; GONE
+  sur le grand : sa hauteur disparaît, la liste remonte ; l'actualisation est alors une icône
+  superposée en haut à droite), 1/2/3 lignes pour les titres d'articles, max d'articles, titre libre
+  du grand widget (stocké dans `label`), police et taille du petit widget (4 gabarits
+  `widget_count*.xml`, `fontFamily` + `countFontSize` de `WidgetConfig`, titre à 45 % via
+  `widgetCountTitleSp` partagé avec l'aperçu). Cycle de vie et rafraîchissement des providers sont
+  dans `BaseWidgetProvider` (`renderWidget` abstrait) ; le fond, la couleur translucide et le modèle
+  sont partagés. Le fond
+  est un bitmap arrondi posé dans un `ImageView` (`widgetBackgroundBitmap`) : `RemoteViews` ne sait
+  pas créer un arrondi dynamique ; il est réduit sous ~200 Ko (Binder ~1 Mo) en gardant le même
+  facteur dans les deux sens pour que l'arrondi reste rond. Sur API 31+,
+  `setViewOutlinePreferredRadius` répète l'arrondi au lanceur sur la vue racine (`widget_root` /
+  `widget_count_root`) : c'est ce qui donne des angles réellement nets à 0 dp (le lanceur arrondit
+  sinon de lui-même). Les prévisualisations du sélecteur du lanceur sont des layouts statiques à
+  contenu d'exemple (`widget_preview_articles.xml`, `widget_preview_count.xml`) — la `ListView`
+  réelle y apparaissait vide, toute noire.
+- **Le bouton d'actualisation lance une vraie synchronisation dans WorkManager**
+  (`WidgetRefreshWorker`, `OneTimeWorkRequest` unique `pressia-widget-refresh` avec
+  `ExistingWorkPolicy.KEEP`) : le broadcast (`goAsync`, vérifie que l'identifiant appartient bien à
+  `PressWidgetProvider` avant d'agir) ne fait que poser le spinner et enfiler le travail. Une
+  synchro complète (~18 s mesurées) dépasse le délai d'un broadcast ; le worker remet les widgets à
+  jour à la fin (ou éteint le spinner si une passe tenait déjà le verrou). Un article lu disparaît
+  aussi via `refreshAllWidgets` (fin de `syncPipeline`, taille changée, toutes les 30 min, `setRead`,
+  marquages de masse).
+- Un appui sur une ligne ouvre l'article par `ArticleSpeech.EXTRA_ARTICLE`, le chemin déjà géré par
+  `MainActivity` (aucune plomberie de navigation en plus) ; le titre ouvre l'application.
+- **Petit widget compteur** (`UnreadCountWidgetProvider`, 1×1) : nombre de non lus dans la portée
+  choisie sous un titre libre (`label` de `WidgetConfig`, vide = ressource localisée `widget_count_title_default`
+  qu'on enregistre désormais vide pour suivre la langue), ouvre l'application d'un appui ; le titre
+  suit `showTitle` (masqué, le nombre reste centré). Le filtre de date et la portée viennent des
+  fonctions pures `widgetSince` / `widgetScopeTarget` (`WidgetConfig.kt`), partagées avec
+  `widgetArticles` et `widgetUnreadCount` (qui applique donc aussi `published >= since`).
+- `widget/WidgetConfigActivity.kt` (Compose) sert les deux widgets (le provider du widget est lu
+  par `getAppWidgetInfo`) et enveloppe l'écran dans une `Surface` : sans elle, le texte suivait le
+  thème Compose mais la fenêtre `Theme.Material.NoActionBar` restait sombre (texte illisible). Elle
+  réutilise `scopeEntries` / `ScopeChoiceRow` pour la portée : on y retrouve l'ordre et les favicons
+  de l'Accueil. Elle défile avec `ColumnPositionIndicator` (ascenseur commun), montre un aperçu
+  live de l'apparence et utilise des curseurs compacts (`CompactSlider`, piste 3 dp). Le bouton dit
+  « Ajouter » à la création, « Enregistrer » en reconfiguration ;
+  **Annuler en reconfiguration garde le widget** (rendre `RESULT_CANCELED` ne le retire pas, vérifié
+  avec le lanceur Pixel).
+- Le module `widget` est appelé par le dépôt (`refreshAllWidgets` en fin de synchro, à chaque
+  lecture, et après un import de sauvegarde), comme `RuleNotifier` l'est par `applyRules` : ce n'est
+  pas une couche séparée.
 
 ### Écrans secondaires et journal
 

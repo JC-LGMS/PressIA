@@ -475,6 +475,8 @@
     <string name="about_22_body">Il numero di versione avanza da solo a ogni modifica dell\'applicazione. Toccare il numero di versione con la sua data di build — in fondo al menu o su questa schermata — apre il Diario: la scheda « Modifiche » elenca ogni cambiamento rilasciato, con data, ora e dettaglio, dalla prima versione; la scheda « Sincronizzazione » mostra le ultime 48 ore di sincronizzazione (successi, errori e cause, immagini mancanti e il loro indirizzo, rifiuti della coda).</string>
     <string name="about_23_title">Aspetto e comfort di lettura</string>
     <string name="about_23_body">Tema notturno (scuro, AMOLED), accento, sfondo, quattro dimensioni del carattere, scale del menu e della home: tutto è regolabile ed esportato con il backup. L\'aspetto automatico segue la luce ambientale — soglia e ritardo di commutazione (3 secondi per impostazione predefinita) si regolano.</string>
+    <string name="about_25_title">Widget per schermata: articoli non letti e contatore</string>
+    <string name="about_25_body">Due widget di PressIA per la schermata iniziale. Quello grande mostra gli ultimi articoli non letti di tutto, di una regola, di un feed o di una cartella, oppure delle ultime 1, 3, 6, 12 o 24 ore, in un elenco scorrevole: titoli su 1 a 3 righe, da 1 a 100 articoli, titolo libero visibile o nascosto e aspetto regolabile (opacità, colori di sfondo e del testo, dimensioni, arrotondamento da 0 a 60 dp) con un\'anteprima dal vivo. Il piccolo contatore dà il numero di non letti di tutto o di un feed / cartella, con titolo libero visibile o nascosto e carattere e dimensione del carattere regolabili. Il suo pulsante di aggiornamento avvia una vera sincronizzazione in background e gira fino alla fine; aprire un articolo lo toglie dal widget e i widget seguono letture, marcature e sincronizzazioni. La loro configurazione viaggia nella sezione Opzioni del backup.</string>
     <string name="about_24_title">Licenze e codice sorgente</string>
     <string name="about_24_body">PressIA è distribuito con licenza GNU AGPL-3.0 « soltanto » (e non « o versione successiva »): il codice sorgente accompagna ogni versione pubblicata, sul repository GitHub, e una licenza commerciale senza obbligo di pubblicazione è rilasciata su richiesta. Le librerie assemblate nell\'applicazione mantengono le proprie licenze, compatibili: AndroidX, Jetpack Compose, Room, DataStore, WorkManager, Kotlin e kotlinx, OkHttp, Retrofit, Coil, AndroidSVG (Apache-2.0) e Jsoup (MIT); le loro menzioni di copyright sono conservate.</string>
     <string name="about_topics_count">%1$d argomenti</string>
@@ -855,4 +857,34 @@
         <item quantity="one">%1$d feed</item>
         <item quantity="other">%1$d feed</item>
     </plurals>
+    <!-- Widget d'écran -->
+    <string name="widget_mode_since">Nuovi articoli (ultime X ore)</string>
+    <string name="widget_mode_rule">Una regola</string>
+    <string name="widget_mode_scope">Un feed o una cartella</string>
+    <string name="widget_since">Nuovi da %1$d h</string>
+    <string name="widget_hours">Da (ore)</string>
+    <string name="widget_empty">Nessun articolo</string>
+    <string name="widget_no_rules">Nessuna regola salvata</string>
+    <string name="widget_no_feeds">Nessun feed</string>
+    <string name="widget_config_title">Impostazioni widget</string>
+    <string name="widget_config_intro">Scegli cosa mostra il widget.</string>
+    <string name="widget_count_name">PressIA — Non letti</string>
+    <string name="widget_count_title_label">Titolo</string>
+    <string name="widget_count_title_default">Non letti</string>
+    <string name="widget_style_section">Aspetto</string>
+    <string name="widget_opacity">Opacità: %1$d %%</string>
+    <string name="widget_fg_color">Colore del testo</string>
+    <string name="widget_title_size">Dimensione titoli articoli: %1$d</string>
+    <string name="widget_meta_size">Dimensione di fonti e date: %1$d</string>
+    <string name="widget_corner_radius">Arrotondamento angoli: %1$d dp</string>
+    <string name="widget_show_title">Mostra titolo</string>
+    <string name="widget_title_lines_label">Righe per titolo dell\'articolo</string>
+    <string name="widget_max_articles">Numero massimo di articoli: %1$d</string>
+    <string name="widget_preview_row_1">Nuovo articolo da leggere</string>
+    <string name="widget_preview_row_2">Un altro titolo dal feed</string>
+    <string name="widget_preview_feed">Notizie · 10:30</string>
+    <string name="widget_font_label">Carattere</string>
+    <string name="widget_font_default">Predefinito</string>
+    <string name="widget_font_condensed">Condensato</string>
+    <string name="widget_count_size">Dimensione del carattere: %1$d</string>
 </resources>

@@ -475,6 +475,8 @@
     <string name="about_22_body">Die Versionsnummer erhöht sich bei jeder Änderung der App von selbst. Das Berühren der Versionsnummer mit ihrem Build-Datum — unten im Menü oder auf diesem Bildschirm — öffnet das Journal: Die Registerkarte „Änderungen“ listet jede gelieferte Änderung mit Datum, Uhrzeit und Details seit der ersten Version; die Registerkarte „Synchronisierung“ zeigt die letzten 48 Stunden der Synchronisierung (Erfolge, Fehler und ihre Ursachen, fehlende Bilder und ihre Adresse, Ablehnungen der Warteschlange).</string>
     <string name="about_23_title">Darstellung und Lesekomfort</string>
     <string name="about_23_body">Nachtthema (dunkel, AMOLED), Akzentfarbe, Hintergrund, vier Schriftgrößen, Menü- und Startseiten-Skalierung: Alles ist einstellbar und wird mit der Sicherung exportiert. Die automatische Darstellung folgt dem Umgebungslicht — Schwelle und Umschaltverzögerung (standardmäßig 3 Sekunden) sind einstellbar.</string>
+    <string name="about_25_title">Startbildschirm-Widgets: ungelesene Artikel und Zähler</string>
+    <string name="about_25_body">Zwei PressIA-Widgets für den Startbildschirm. Das große zeigt die neuesten ungelesenen Artikel aus allem, einer Regel, einem Feed oder einem Ordner, oder seit 1, 3, 6, 12 oder 24 Stunden, in einer scrollbaren Liste: Titel auf 1 bis 3 Zeilen, 1 bis 100 Artikel, freier Titel ein- oder ausgeblendet und anpassbare Darstellung (Deckkraft, Hintergrund- und Textfarben, Größen, Eckenrundung 0 bis 60 dp) mit einer Live-Vorschau. Der kleine Zähler zeigt die Zahl der ungelesenen Artikel aus allem oder einem Feed / Ordner, mit freiem Titel ein- oder ausgeblendet sowie einstellbarer Schriftart und Schriftgröße. Seine Aktualisierungsschaltfläche startet eine echte Hintergrundsynchronisation und dreht sich bis zu deren Ende; ein geöffneter Artikel verschwindet aus dem Widget, und die Widgets folgen Lesen, Markierungen und Synchronisationen. Ihre Konfiguration wandert im Abschnitt „Optionen“ der Sicherung mit.</string>
     <string name="about_24_title">Lizenzen und Quellcode</string>
     <string name="about_24_body">PressIA wird unter GNU AGPL-3.0 „nur“ (nicht „oder jede spätere Version“) vertrieben: Der Quellcode begleitet jede veröffentlichte Version im GitHub-Repository, und eine kommerzielle Lizenz ohne Veröffentlichungspflicht wird auf Anfrage erteilt. Die in der Anwendung zusammengestellten Bibliotheken behalten ihre eigenen kompatiblen Lizenzen: AndroidX, Jetpack Compose, Room, DataStore, WorkManager, Kotlin und kotlinx, OkHttp, Retrofit, Coil, AndroidSVG (Apache-2.0) und Jsoup (MIT); ihre Urheberrechtshinweise bleiben erhalten.</string>
     <string name="about_topics_count">%1$d Themen</string>
@@ -855,4 +857,34 @@
         <item quantity="one">%1$d Feed</item>
         <item quantity="other">%1$d Feeds</item>
     </plurals>
+    <!-- Widget d'écran -->
+    <string name="widget_mode_since">Neue Artikel (letzte X Stunden)</string>
+    <string name="widget_mode_rule">Eine Regel</string>
+    <string name="widget_mode_scope">Ein Feed oder Ordner</string>
+    <string name="widget_since">Neu seit %1$d Std.</string>
+    <string name="widget_hours">Seit (Stunden)</string>
+    <string name="widget_empty">Keine Artikel</string>
+    <string name="widget_no_rules">Keine Regel gespeichert</string>
+    <string name="widget_no_feeds">Keine Feeds</string>
+    <string name="widget_config_title">Widget einrichten</string>
+    <string name="widget_config_intro">Wähle, was das Widget anzeigt.</string>
+    <string name="widget_count_name">PressIA — Ungelesen</string>
+    <string name="widget_count_title_label">Titel</string>
+    <string name="widget_count_title_default">Ungelesen</string>
+    <string name="widget_style_section">Darstellung</string>
+    <string name="widget_opacity">Deckkraft: %1$d %%</string>
+    <string name="widget_fg_color">Schriftfarbe</string>
+    <string name="widget_title_size">Größe der Artikeltitel: %1$d</string>
+    <string name="widget_meta_size">Größe von Quelle und Datum: %1$d</string>
+    <string name="widget_corner_radius">Eckenrundung: %1$d dp</string>
+    <string name="widget_show_title">Titel anzeigen</string>
+    <string name="widget_title_lines_label">Zeilen pro Artikeltitel</string>
+    <string name="widget_max_articles">Maximale Artikelzahl: %1$d</string>
+    <string name="widget_preview_row_1">Neuer Artikel zum Lesen</string>
+    <string name="widget_preview_row_2">Noch eine Schlagzeile aus dem Feed</string>
+    <string name="widget_preview_feed">Nachrichten · 10:30</string>
+    <string name="widget_font_label">Schrift</string>
+    <string name="widget_font_default">Standard</string>
+    <string name="widget_font_condensed">Schmal</string>
+    <string name="widget_count_size">Schriftgröße: %1$d</string>
 </resources>

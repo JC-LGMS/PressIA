@@ -242,5 +242,6 @@ internal val ABOUT_TOPICS = listOf(
     AboutTopic(R.string.about_21_title, R.string.about_21_body),
     AboutTopic(R.string.about_22_title, R.string.about_22_body),
     AboutTopic(R.string.about_23_title, R.string.about_23_body),
+    AboutTopic(R.string.about_25_title, R.string.about_25_body),
     AboutTopic(R.string.about_24_title, R.string.about_24_body),
 )

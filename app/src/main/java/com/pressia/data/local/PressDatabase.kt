@@ -300,6 +300,14 @@ interface PressDao {
      */
     @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE ((:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:onlyUnread = 0 OR unread = 1) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1)))) OR (id IN (:keepIds) AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND (:favScope = '' OR (:favScope = 'starred' AND starred = 1) OR (:favScope = 'later' AND laterSaved = 1 AND laterProvider = 'feedly') OR (:favScope = 'later_ino' AND laterSaved = 1 AND laterProvider = 'inoreader') OR (:favScope = 'later_fr' AND laterSaved = 1 AND laterProvider = 'freshrss') OR (:favScope = 'all' AND (starred = 1 OR laterSaved = 1)))) ORDER BY published DESC LIMIT :limit OFFSET :offset")
     fun streamFlowSticky(feedId: String?, catIds: List<String>, catEmpty: Int, onlyUnread: Int, favScope: String, limit: Int, offset: Int, keepIds: List<String>): Flow<List<ArticleEntity>>
+    /**
+     * Articles d'un widget d'écran, du plus récent au plus ancien : même périmètre que
+     * [streamFlow], avec une borne de date ([since], 0 = pas de borne). Pas de colonnes lourdes.
+     */
+    @Query("SELECT $ARTICLE_LIST_COLUMNS FROM articles WHERE unread = 1 AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND published >= :since ORDER BY published DESC LIMIT :limit")
+    suspend fun widgetArticles(feedId: String?, catIds: List<String>, catEmpty: Int, since: Long, limit: Int): List<ArticleEntity>
+    @Query("SELECT COUNT(*) FROM articles WHERE unread = 1 AND (:feedId IS NULL OR feedId = :feedId) AND (:catEmpty = 1 OR feedId IN (SELECT id FROM subscriptions WHERE categoryId IN (:catIds))) AND published >= :since")
+    suspend fun widgetUnreadCount(feedId: String?, catIds: List<String>, catEmpty: Int, since: Long): Int
     @Query("SELECT COUNT(*) FROM articles WHERE feedId = :feedId")
     suspend fun articleCount(feedId: String): Int
     @Query("SELECT feedId AS feedId, COUNT(*) AS c FROM articles WHERE unread = 1 GROUP BY feedId")

@@ -67,6 +67,12 @@ class Prefs(private val ctx: Context) {
          * de l'appareil, comme `last_sync_at`, jamais exporté.
          */
         val SYNC_LOG = stringPreferencesKey("sync_log")
+        /**
+         * Configuration des widgets d'écran (JSON, voir `data/WidgetConfig.kt`) : l'apparence et
+         * le périmètre voyagent dans la section « options » de la sauvegarde (les identifiants
+         * de widgets restent ceux de l'appareil).
+         */
+        val WIDGET_CONFIGS = stringPreferencesKey("widget_configs")
         /** Règles de recherche automatique (JSON, voir `data/Rules.kt`) : section « Règles » de
          *  la sauvegarde, hors des options (choix indépendant). */
         val RULES = stringPreferencesKey("rules")
@@ -385,7 +391,8 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Str("inoreader_app_id", INOREADER_APP_ID), PrefEntry.Str("inoreader_app_key", INOREADER_APP_KEY),
             PrefEntry.Str("feedly_client_id", FEEDLY_CLIENT_ID), PrefEntry.Str("feedly_client_secret", FEEDLY_CLIENT_SECRET),
             PrefEntry.Str("instapaper_user", INSTAPAPER_USER), PrefEntry.Str("instapaper_pass", INSTAPAPER_PASS),
-            PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE)
+            PrefEntry.Str("instapaper_mode", INSTAPAPER_MODE),
+            PrefEntry.Str("widget_configs", WIDGET_CONFIGS)
         )
     }
 

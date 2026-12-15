@@ -477,6 +477,8 @@
     <string name="about_22_body">Le numéro de version avance tout seul à chaque modification de l\'application. Toucher le numéro de version avec sa date de build — en bas du menu ou sur cet écran — ouvre le Journal : l\'onglet « Modifications » liste chaque changement livré, avec sa date, son heure et son détail, depuis la première version ; l\'onglet « Synchronisation » montre les 48 dernières heures de synchronisation (réussites, erreurs et leurs causes, images manquantes et leur adresse, refus de la file).</string>
     <string name="about_23_title">Apparence et confort de lecture</string>
     <string name="about_23_body">Thème de nuit (sombre, AMOLED), accent, fond, quatre tailles de police, échelles du menu et de l\'accueil : tout est réglable et exporté avec la sauvegarde. L\'apparence automatique suit la lumière ambiante — seuil et délai de bascule (3 secondes par défaut) se règlent.</string>
+    <string name="about_25_title">Widgets d\'écran : articles non lus et compteur</string>
+    <string name="about_25_body">Deux widgets PressIA pour l\'accueil. Le grand affiche les derniers articles non lus de tout, d\'une règle, d\'un flux ou d\'un dossier, ou depuis 1, 3, 6, 12 ou 24 heures, dans une liste défilante : titres sur 1 à 3 lignes, 1 à 100 articles, titre libre affiché ou masqué, et apparence réglable (opacité, couleurs de fond et de texte, tailles, arrondi de 0 à 60 dp) avec un aperçu en direct. Le petit compteur donne le nombre de non-lus de tout ou d\'un flux / dossier, avec titre libre affiché ou masqué, police et taille de la police réglables. Son bouton d\'actualisation lance une vraie synchronisation en arrière-plan et tourne jusqu\'à la fin ; ouvrir un article le retire du widget et les widgets suivent les lectures, marquages et synchronisations. Leur configuration voyage dans la section Options de la sauvegarde.</string>
     <string name="about_24_title">Licences et code source</string>
     <string name="about_24_body">PressIA est distribué sous GNU AGPL-3.0 « seulement » (et non « ou toute version ultérieure ») : le code source accompagne chaque version publiée, sur le dépôt GitHub, et une licence commerciale sans obligation de publication est délivrée sur demande. Les bibliothèques assemblées dans l\'application gardent leurs propres licences, compatibles : AndroidX, Jetpack Compose, Room, DataStore, WorkManager, Kotlin et kotlinx, OkHttp, Retrofit, Coil, AndroidSVG (Apache-2.0) et Jsoup (MIT) ; leurs mentions de copyright sont conservées.</string>
     <string name="about_topics_count">%1$d sujets</string>
@@ -858,4 +860,37 @@
         <item quantity="one">%1$d flux</item>
         <item quantity="other">%1$d flux</item>
     </plurals>
+    <!-- Widget d'écran -->
+    <string name="widget_name" translatable="false">PressIA</string>
+    <string name="widget_mode_since">Nouveaux articles (depuis X heures)</string>
+    <string name="widget_mode_rule">Une règle</string>
+    <string name="widget_mode_scope">Un flux ou un dossier</string>
+    <string name="widget_since">Nouveaux depuis %1$d h</string>
+    <string name="widget_hours">Depuis (heures)</string>
+    <string name="widget_empty">Aucun article</string>
+    <string name="widget_no_rules">Aucune règle enregistrée</string>
+    <string name="widget_no_feeds">Aucun flux</string>
+    <string name="widget_config_title">Configuration du widget</string>
+    <string name="widget_config_intro">Choisissez ce que le widget affiche.</string>
+    <string name="widget_count_name">PressIA — Non lus</string>
+    <string name="widget_count_title_label">Titre</string>
+    <string name="widget_count_title_default">Non lus</string>
+    <string name="widget_style_section">Apparence</string>
+    <string name="widget_opacity">Opacité : %1$d %%</string>
+    <string name="widget_fg_color">Couleur de la police</string>
+    <string name="widget_title_size">Taille des titres d\'articles : %1$d</string>
+    <string name="widget_meta_size">Taille des sources et dates : %1$d</string>
+    <string name="widget_corner_radius">Arrondi des angles : %1$d dp</string>
+    <string name="widget_show_title">Afficher le titre</string>
+    <string name="widget_title_lines_label">Lignes par titre d\'article</string>
+    <string name="widget_max_articles">Nombre maximal d\'articles : %1$d</string>
+    <string name="widget_preview_row_1">Nouvel article à lire</string>
+    <string name="widget_preview_row_2">Un autre titre du flux</string>
+    <string name="widget_preview_feed">Actualités · 10:30</string>
+    <string name="widget_font_label">Police</string>
+    <string name="widget_font_default">Par défaut</string>
+    <string name="widget_font_condensed">Condensée</string>
+    <string name="widget_count_size">Taille de la police : %1$d</string>
+    <string name="widget_font_serif" translatable="false">Serif</string>
+    <string name="widget_font_mono" translatable="false">Monospace</string>
 </resources>

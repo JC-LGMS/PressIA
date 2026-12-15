@@ -65,6 +65,12 @@ completo e immagini conservati sul dispositivo.
   automatica silenziosa per il backup Google del telefono. I token degli account
   sono cifrati sul dispositivo dal Keystore di Android: un backup ripristinato su
   un altro dispositivo non può decifrarli e gli account vanno ricollegati.
+- **Widget per schermata**: widget grande scorrevole con gli ultimi articoli non
+  letti (tutto, una regola, un feed o cartella, o delle ultime 1/3/6/12/24 h) e
+  piccolo contatore di non letti; aspetto regolabile (opacità, colori,
+  dimensioni, arrotondamento da 0 a 60 dp, titoli su 1 a 3 righe), titolo libero,
+  aggiornamento tramite una vera sincronizzazione in background; le loro
+  configurazioni viaggiano nella sezione Opzioni del backup.
 
 ## Struttura
 
@@ -86,14 +92,17 @@ completo e immagini conservati sul dispositivo.
 - `data/sync`: passata periodica in background (`BackgroundSync.kt`, WorkManager).
 - `data/readability`: estrazione del corpo dell'articolo (Jsoup).
 - `di/Locator.kt`: istanziazione condivisa del repository.
+- `widget`: i due widget per schermata (`RemoteViews`, configurazione Compose,
+  aggiornamento WorkManager) e `data/WidgetConfig.kt` per la loro configurazione.
 - `ui`: Compose Material3 intorno a `PressVM` (elenco, articolo, iscrizioni,
   ricerca, duplicati, preferiti, statistiche, impostazioni, account, diario).
 - `AppLanguage.kt`: scelta manuale della lingua (sistema, francese, inglese,
   spagnolo, tedesco; Android 13+ usa `LocaleManager`, le versioni precedenti uno
   specchio delle preferenze applicato da `attachBaseContext`).
 
-Nessuna vista XML: le quattro presentazioni degli articoli sono rami dello stesso
-composable (`ArticleRow`).
+Nessuna vista XML per gli articoli: le quattro presentazioni sono rami dello
+stesso composable (`ArticleRow`); solo i widget per schermata usano layout XML
+(`res/layout/widget_*.xml`).
 
 ## Account
 
@@ -110,11 +119,12 @@ password. Un server in HTTP semplice si inserisce con `http://`.
 
 ## Lingua
 
-Impostazioni → Lingua offre Sistema, Français, English, Español e Deutsch. Su
-Android 13+ la scelta è disponibile anche nelle impostazioni di sistema dell'app;
-sulle versioni precedenti è memorizzata dall'app. Le stringhe dell'interfaccia
-stanno in `values/` (riferimento francese), `values-en`, `values-es` e `values-de`;
-una chiave mancante è rifiutata da `TranslationsTest`.
+Impostazioni → Lingua offre Sistema, Français, English, Español, Deutsch,
+Italiano e Português. Su Android 13+ la scelta è disponibile anche nelle
+impostazioni di sistema dell'app; sulle versioni precedenti è memorizzata
+dall'app. Le stringhe dell'interfaccia stanno in `values/` (riferimento
+francese), `values-en`, `values-es`, `values-de`, `values-it` e `values-pt`; una
+chiave mancante è rifiutata da `TranslationsTest`.
 
 ## Compilazione
 

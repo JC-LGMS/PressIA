@@ -64,6 +64,12 @@ imagens guardados no dispositivo.
   tokens das contas são cifrados no dispositivo pelo Keystore do Android: uma
   cópia de segurança restaurada noutro dispositivo não os consegue decifrar e as
   contas têm de ser reconectadas.
+- **Widgets de ecrã**: widget grande com deslocamento dos últimos artigos não
+  lidos (tudo, uma regra, um feed ou pasta, ou desde há 1/3/6/12/24 h) e pequeno
+  contador de não lidos; aparência ajustável (opacidade, cores, tamanhos,
+  arredondamento de 0 a 60 dp, títulos em 1 a 3 linhas), título livre,
+  atualização através de uma verdadeira sincronização em segundo plano; as suas
+  configurações viajam na secção Opções da cópia de segurança.
 
 ## Estrutura
 
@@ -85,14 +91,17 @@ imagens guardados no dispositivo.
   WorkManager).
 - `data/readability`: extração do corpo do artigo (Jsoup).
 - `di/Locator.kt`: instanciação partilhada do repositório.
+- `widget`: os dois widgets de ecrã (`RemoteViews`, configuração Compose,
+  atualização WorkManager), e `data/WidgetConfig.kt` para a sua configuração.
 - `ui`: Compose Material3 em torno de `PressVM` (lista, artigo, subscrições,
   pesquisa, duplicados, favoritos, estatísticas, definições, contas, jornal).
 - `AppLanguage.kt`: escolha manual da língua (sistema, francês, inglês, espanhol,
   alemão; o Android 13+ usa `LocaleManager`, as versões anteriores um espelho de
   preferências aplicado por `attachBaseContext`).
 
-Sem vistas XML: as quatro apresentações de artigos são ramos do mesmo composable
-(`ArticleRow`).
+Sem vistas XML para os artigos: as quatro apresentações são ramos do mesmo
+composable (`ArticleRow`); só os widgets de ecrã usam modelos XML
+(`res/layout/widget_*.xml`).
 
 ## Contas
 
@@ -109,11 +118,12 @@ e palavra-passe. Um servidor HTTP simples introduz-se com `http://`.
 
 ## Língua
 
-Definições → Língua oferece Sistema, Français, English, Español e Deutsch. No
-Android 13+ a escolha também está nas definições de aplicação do sistema; nas
-versões anteriores é guardada pela aplicação. As cadeias da interface estão em
-`values/` (referência francesa), `values-en`, `values-es` e `values-de`; uma chave
-em falta é recusada por `TranslationsTest`.
+Definições → Língua oferece Sistema, Français, English, Español, Deutsch,
+Italiano e Português. No Android 13+ a escolha também está nas definições de
+aplicação do sistema; nas versões anteriores é guardada pela aplicação. As
+cadeias da interface estão em `values/` (referência francesa), `values-en`,
+`values-es`, `values-de`, `values-it` e `values-pt`; uma chave em falta é recusada
+por `TranslationsTest`.
 
 ## Compilação
 

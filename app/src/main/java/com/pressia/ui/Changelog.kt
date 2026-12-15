@@ -74,6 +74,21 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.63",
+        listOf(
+            ChangelogItem(
+                "2026-12-15",
+                "Widgets d'écran : articles non lus, compteur et actualisation",
+                "Deux widgets d'écran PressIA et leur actualisation.\n\n" +
+                    "- Grand widget : les derniers articles non lus de tout, d'une règle, d'un flux ou d'un dossier, ou depuis X heures (1, 3, 6, 12 ou 24 h), dans une liste défilante ; apparence réglable (opacité, couleur de fond, couleur du texte, tailles des titres et des sources, arrondi 0 à 60 dp, titres sur 1, 2 ou 3 lignes, titre affiché ou non, 1 à 100 articles) ; titre libre.\n" +
+                    "- Petit widget compteur : le nombre de non-lus de tout ou d'un flux / dossier, avec titre libre affichable ou non, police et taille de police réglables et la même apparence.\n" +
+                    "- Actualisation : le bouton lance une vraie synchronisation en arrière-plan (WorkManager) et tourne jusqu'à la fin ; un article lu disparaît du widget, et les widgets se rafraîchissent après toute lecture, marquage ou synchronisation.\n" +
+                    "- Configuration : un aperçu en direct et des réglages compacts ; les configurations de widgets voyagent dans la section Options de la sauvegarde.",
+                time = "23:56"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.62",
         listOf(
             ChangelogItem(

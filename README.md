@@ -66,6 +66,12 @@ images conservés sur l'appareil.
   silencieuse pour la sauvegarde Google du téléphone. Les jetons des comptes sont
   chiffrés sur l'appareil par le Keystore Android : une sauvegarde restaurée sur
   un autre appareil ne peut pas les déchiffrer et les comptes sont à reconnecter.
+- **Widgets d'écran** : grand widget des derniers articles non lus (tout, une
+  règle, un flux ou un dossier, ou depuis 1/3/6/12/24 h), défilant, et petit
+  compteur de non-lus ; apparence réglable (opacité, couleurs, tailles, arrondi 0
+  à 60 dp, titres sur 1 à 3 lignes), titre libre, actualisation par une vraie
+  synchronisation en arrière-plan ; leurs configurations voyagent dans la
+  section Options de la sauvegarde.
 
 ## Structure
 
@@ -85,11 +91,14 @@ images conservés sur l'appareil.
 - `data/sync` : passe de fond périodique (`BackgroundSync.kt`, WorkManager).
 - `data/readability` : extraction du corps d'article (Jsoup).
 - `di/Locator.kt` : instanciation partagée du dépôt.
+- `widget` : les deux widgets d'écran (`RemoteViews`, configuration Compose,
+  actualisation WorkManager), et `data/WidgetConfig.kt` pour leur configuration.
 - `ui` : Compose Material3 autour de `PressVM` (liste, article, abonnements,
   recherche, doublons, favoris, stats, réglages, comptes, journal).
 
-Aucune vue XML : les quatre présentations d'article sont des branches d'un même
-composable (`ArticleRow`).
+Aucune vue XML pour les articles : les quatre présentations sont des branches
+d'un même composable (`ArticleRow`) ; seuls les widgets d'écran ont leurs
+gabarits XML (`res/layout/widget_*.xml`).
 
 ## Comptes
 
@@ -107,12 +116,12 @@ de passe. Un serveur en HTTP simple se saisit avec `http://`.
 
 ## Langue
 
-Réglages → Langue propose Système, Français, English, Español et Deutsch. Sur
-Android 13+, le choix est aussi disponible dans les réglages système de
-l'application ; sur les versions précédentes, il est stocké par l'application.
-Les chaînes de l'interface vivent dans `values/` (référence française),
-`values-en`, `values-es` et `values-de` ; une clé manquante est refusée par
-`TranslationsTest`.
+Réglages → Langue propose Système, Français, English, Español, Deutsch, Italiano
+et Português. Sur Android 13+, le choix est aussi disponible dans les réglages
+système de l'application ; sur les versions précédentes, il est stocké par
+l'application. Les chaînes de l'interface vivent dans `values/` (référence
+française), `values-en`, `values-es`, `values-de`, `values-it` et `values-pt` ;
+une clé manquante est refusée par `TranslationsTest`.
 
 ## Build
 

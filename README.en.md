@@ -63,6 +63,12 @@ images kept on the device.
   Google backup. Account tokens are encrypted on the device by the Android
   Keystore: a backup restored on another device cannot decrypt them and accounts
   must be reconnected.
+- **Home screen widgets**: a large scrolling widget of the latest unread articles
+  (all, a rule, a feed or folder, or from the last 1/3/6/12/24 h) and a small
+  unread counter; adjustable appearance (opacity, colours, sizes, 0 to 60 dp
+  corner radius, titles on 1 to 3 lines), free title, refresh through a real
+  background sync; their configurations travel in the Options section of the
+  backup.
 
 ## Structure
 
@@ -82,14 +88,17 @@ images kept on the device.
 - `data/sync`: periodic background pass (`BackgroundSync.kt`, WorkManager).
 - `data/readability`: article body extraction (Jsoup).
 - `di/Locator.kt`: shared repository instantiation.
+- `widget`: the two home screen widgets (`RemoteViews`, Compose configuration,
+  WorkManager refresh), and `data/WidgetConfig.kt` for their configuration.
 - `ui`: Compose Material3 around `PressVM` (list, article, subscriptions, search,
   duplicates, favorites, stats, settings, accounts, journal).
 - `AppLanguage.kt`: manual language choice (system, French, English, Spanish,
   German; Android 13+ uses `LocaleManager`, older versions a preferences mirror
   applied by `attachBaseContext`).
 
-No XML views: the four article presentations are branches of the same composable
-(`ArticleRow`).
+No XML views for articles: the four article presentations are branches of the
+same composable (`ArticleRow`); only home screen widgets use XML layouts
+(`res/layout/widget_*.xml`).
 
 ## Accounts
 
@@ -106,11 +115,11 @@ plain HTTP server is entered with `http://`.
 
 ## Language
 
-Settings → Language offers System, Français, English, Español and Deutsch. On
-Android 13+ the choice is also available in the system app settings; on older
-versions it is stored by the app. Interface strings live in `values/` (French
-reference), `values-en`, `values-es` and `values-de`; a missing key is refused by
-`TranslationsTest`.
+Settings → Language offers System, Français, English, Español, Deutsch, Italiano
+and Português. On Android 13+ the choice is also available in the system app
+settings; on older versions it is stored by the app. Interface strings live in
+`values/` (French reference), `values-en`, `values-es`, `values-de`, `values-it`
+and `values-pt`; a missing key is refused by `TranslationsTest`.
 
 ## Build
 

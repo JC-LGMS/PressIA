@@ -475,6 +475,8 @@
     <string name="about_22_body">The version number advances by itself with every app change. Touching the version number with its build date — at the bottom of the menu or on this screen — opens the Journal: the “Changes” tab lists every delivered change, with its date, time and detail, since the first version; the “Sync” tab shows the last 48 hours of synchronization (successes, errors and their causes, missing images and their address, queue refusals).</string>
     <string name="about_23_title">Appearance and reading comfort</string>
     <string name="about_23_body">Night theme (dark, AMOLED), accent, background, four font sizes, menu and home scales: everything is adjustable and exported with the backup. Automatic appearance follows ambient light — threshold and switch delay (3 seconds by default) are adjustable.</string>
+    <string name="about_25_title">Home screen widgets: unread articles and counter</string>
+    <string name="about_25_body">Two PressIA widgets for the home screen. The large one shows the latest unread articles from everything, a rule, a feed or a folder, or from the last 1, 3, 6, 12 or 24 hours, in a scrolling list: titles on 1 to 3 lines, 1 to 100 articles, a free title shown or hidden, and adjustable appearance (opacity, background and text colours, sizes, 0 to 60 dp corner radius) with a live preview. The small counter gives the unread count for everything or a feed / folder, with a free title shown or hidden and adjustable font and font size. Its refresh button starts a real background sync and spins until it finishes; opening an article removes it from the widget, and widgets follow reads, markings and syncs. Their configuration travels in the Options section of the backup.</string>
     <string name="about_24_title">Licenses and source code</string>
     <string name="about_24_body">PressIA is distributed under GNU AGPL-3.0 “only” (not “or any later version”): the source code accompanies every published version, on the GitHub repository, and a commercial license without publication obligation is granted on request. The libraries assembled in the application keep their own compatible licenses: AndroidX, Jetpack Compose, Room, DataStore, WorkManager, Kotlin and kotlinx, OkHttp, Retrofit, Coil, AndroidSVG (Apache-2.0) and Jsoup (MIT); their copyright notices are preserved.</string>
     <string name="about_topics_count">%1$d topics</string>
@@ -855,4 +857,34 @@
         <item quantity="one">%1$d feed</item>
         <item quantity="other">%1$d feeds</item>
     </plurals>
+    <!-- Widget d'écran -->
+    <string name="widget_mode_since">New articles (last X hours)</string>
+    <string name="widget_mode_rule">A rule</string>
+    <string name="widget_mode_scope">A feed or folder</string>
+    <string name="widget_since">New since %1$d h</string>
+    <string name="widget_hours">Since (hours)</string>
+    <string name="widget_empty">No articles</string>
+    <string name="widget_no_rules">No saved rule</string>
+    <string name="widget_no_feeds">No feeds</string>
+    <string name="widget_config_title">Widget settings</string>
+    <string name="widget_config_intro">Choose what the widget shows.</string>
+    <string name="widget_count_name">PressIA — Unread</string>
+    <string name="widget_count_title_label">Title</string>
+    <string name="widget_count_title_default">Unread</string>
+    <string name="widget_style_section">Appearance</string>
+    <string name="widget_opacity">Opacity: %1$d%%</string>
+    <string name="widget_fg_color">Text color</string>
+    <string name="widget_title_size">Article title size: %1$d</string>
+    <string name="widget_meta_size">Source and date size: %1$d</string>
+    <string name="widget_corner_radius">Corner radius: %1$d dp</string>
+    <string name="widget_show_title">Show title</string>
+    <string name="widget_title_lines_label">Lines per article title</string>
+    <string name="widget_max_articles">Maximum articles: %1$d</string>
+    <string name="widget_preview_row_1">New article to read</string>
+    <string name="widget_preview_row_2">Another headline from the feed</string>
+    <string name="widget_preview_feed">News · 10:30</string>
+    <string name="widget_font_label">Font</string>
+    <string name="widget_font_default">Default</string>
+    <string name="widget_font_condensed">Condensed</string>
+    <string name="widget_count_size">Font size: %1$d</string>
 </resources>

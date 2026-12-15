@@ -4,6 +4,14 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-15|23:56|Widgets d'écran : articles non lus, compteur et actualisation" to ChangelogTranslation(
+    "Startbildschirm-Widgets: ungelesene Artikel, Zähler und Aktualisierung",
+    "Zwei PressIA-Widgets für den Startbildschirm und ihre Aktualisierung.\n\n" +
+        "- Großes Widget: die neuesten ungelesenen Artikel aus allem, einer Regel, einem Feed oder einem Ordner, oder seit X Stunden (1, 3, 6, 12 oder 24 Std.) in einer scrollbaren Liste; anpassbare Darstellung (Deckkraft, Hintergrundfarbe, Textfarbe, Größe von Titeln und Quellen, Eckenrundung 0 bis 60 dp, Titel auf 1, 2 oder 3 Zeilen, Titel ein- oder ausgeblendet, 1 bis 100 Artikel); freier Titel.\n" +
+        "- Kleines Zähler-Widget: die Zahl der ungelesenen Artikel aus allem oder einem Feed / Ordner, mit freiem Titel ein- oder ausgeblendet, einstellbarer Schriftart und Schriftgröße und derselben Darstellung.\n" +
+        "- Aktualisierung: die Schaltfläche startet eine echte Hintergrundsynchronisation (WorkManager) und dreht sich bis zu deren Ende; ein gelesener Artikel verschwindet aus dem Widget, und die Widgets aktualisieren sich nach jedem Lesen, Markieren oder Synchronisieren.\n" +
+        "- Einrichtung: eine Live-Vorschau und kompakte Regler; die Widget-Konfigurationen wandern im Abschnitt „Optionen“ der Sicherung mit."
+    ),
     "2026-12-15|02:28|Audit : sauvegarde chiffrée, pagination du balayage et corrections" to ChangelogTranslation(
     "Audit: verschlüsselte Sicherung, seitenweises Wischen und Korrekturen",
     "Korrekturen aus der vollständigen Prüfung des Repositorys.\n\n" +

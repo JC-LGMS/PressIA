@@ -67,6 +67,13 @@ vollständigen Artikeln und Bildern auf dem Gerät.
   werden auf dem Gerät mit dem Android-Keystore verschlüsselt: eine auf einem
   anderen Gerät wiederhergestellte Sicherung kann sie nicht entschlüsseln und die
   Konten müssen neu verbunden werden.
+- **Startbildschirm-Widgets**: ein großes scrollbares Widget mit den neuesten
+  ungelesenen Artikeln (alle, eine Regel, ein Feed oder Ordner, oder seit
+  1/3/6/12/24 Std.) und ein kleiner Zähler für ungelesene Artikel; anpassbare
+  Darstellung (Deckkraft, Farben, Größen, Eckenrundung 0 bis 60 dp, Titel auf 1
+  bis 3 Zeilen), freier Titel, Aktualisierung über eine echte
+  Hintergrundsynchronisation; ihre Konfigurationen wandern im Abschnitt
+  „Optionen“ der Sicherung mit.
 
 ## Struktur
 
@@ -89,14 +96,17 @@ vollständigen Artikeln und Bildern auf dem Gerät.
   WorkManager).
 - `data/readability`: Extraktion des Artikelkörpers (Jsoup).
 - `di/Locator.kt`: gemeinsame Instanziierung des Repositorys.
+- `widget`: die beiden Startbildschirm-Widgets (`RemoteViews`, Compose-Einrichtung,
+  WorkManager-Aktualisierung) und `data/WidgetConfig.kt` für ihre Konfiguration.
 - `ui`: Compose Material3 um `PressVM` (Liste, Artikel, Abonnements, Suche,
   Duplikate, Favoriten, Statistiken, Einstellungen, Konten, Journal).
 - `AppLanguage.kt`: manuelle Sprachwahl (System, Französisch, Englisch,
   Spanisch, Deutsch; Android 13+ nutzt `LocaleManager`, ältere Versionen einen
   Einstellungsspiegel, den `attachBaseContext` anwendet).
 
-Keine XML-Views: Die vier Artikeldarstellungen sind Zweige desselben Composables
-(`ArticleRow`).
+Keine XML-Views für Artikel: Die vier Artikeldarstellungen sind Zweige desselben
+Composables (`ArticleRow`); nur die Startbildschirm-Widgets nutzen XML-Layouts
+(`res/layout/widget_*.xml`).
 
 ## Konten
 
@@ -115,11 +125,12 @@ Ein reiner HTTP-Server wird mit `http://` eingegeben.
 
 ## Sprache
 
-Einstellungen → Sprache bietet System, Français, English, Español und Deutsch. Ab
-Android 13 ist die Wahl auch in den Systemeinstellungen der App verfügbar; auf
-älteren Versionen speichert sie die App. Die Oberflächentexte liegen in
-`values/` (französische Referenz), `values-en`, `values-es` und `values-de`; ein
-fehlender Schlüssel wird von `TranslationsTest` abgelehnt.
+Einstellungen → Sprache bietet System, Français, English, Español, Deutsch,
+Italiano und Português. Ab Android 13 ist die Wahl auch in den Systemeinstellungen
+der App verfügbar; auf älteren Versionen speichert sie die App. Die
+Oberflächentexte liegen in `values/` (französische Referenz), `values-en`,
+`values-es`, `values-de`, `values-it` und `values-pt`; ein fehlender Schlüssel
+wird von `TranslationsTest` abgelehnt.
 
 ## Build
 

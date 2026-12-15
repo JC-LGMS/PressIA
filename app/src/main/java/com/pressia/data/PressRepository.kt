@@ -15,6 +15,7 @@ import com.pressia.appString
 import com.pressia.data.local.*
 import com.pressia.data.readability.Readability
 import com.pressia.data.remote.*
+import com.pressia.widget.refreshAllWidgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -573,6 +574,50 @@ class PressRepository(
         notices
     }
 
+    // ----- Widgets d'écran (voir `data/WidgetConfig.kt` et `widget/`) -----
+    private val widgetMutex = Mutex()
+
+    suspend fun widgetConfigs(): List<WidgetConfig> =
+        decodeWidgets(prefs.data.first()[Prefs.WIDGET_CONFIGS])
+
+    suspend fun saveWidgetConfig(config: WidgetConfig) = widgetMutex.withLock {
+        val all = decodeWidgets(prefs.data.first()[Prefs.WIDGET_CONFIGS]).filterNot { it.id == config.id }
+        prefs.set(Prefs.WIDGET_CONFIGS, encodeWidgets(all + config.normalized()))
+    }
+
+    suspend fun removeWidgetConfig(id: Int) = widgetMutex.withLock {
+        val all = decodeWidgets(prefs.data.first()[Prefs.WIDGET_CONFIGS])
+        if (all.any { it.id == id }) {
+            prefs.set(Prefs.WIDGET_CONFIGS, encodeWidgets(all.filterNot { it.id == id }))
+        }
+    }
+
+    /** Articles non lus qu'un widget affiche, du plus récent au plus ancien. */
+    suspend fun widgetArticles(config: WidgetConfig, limit: Int = WIDGET_MAX_ARTICLES): List<ArticleEntity> {
+        if (config.mode == WIDGET_RULE) {
+            val rule = storedRules().firstOrNull { it.id == config.ruleId } ?: return emptyList()
+            return search(rule.query, rule.feedId, rule.categoryId, rule.withBody, unreadOnly = true, limit = limit)
+        }
+        val (feedId, catId) = widgetScopeTarget(config)
+        val (catIds, catEmpty) = catScope(catId)
+        val since = widgetSince(config, System.currentTimeMillis())
+        return dao.widgetArticles(feedId, catIds, catEmpty, since, limit)
+    }
+
+    /** Nombre de non lus dans la portée d'un widget de compteur. */
+    suspend fun widgetUnreadCount(config: WidgetConfig): Int {
+        if (config.mode == WIDGET_RULE) {
+            val rule = storedRules().firstOrNull { it.id == config.ruleId } ?: return 0
+            return searchCount(
+                rule.query, rule.feedId, rule.categoryId, rule.withBody, unreadOnly = true
+            )
+        }
+        val (feedId, catId) = widgetScopeTarget(config)
+        val (catIds, catEmpty) = catScope(catId)
+        val since = widgetSince(config, System.currentTimeMillis())
+        return dao.widgetUnreadCount(feedId, catIds, catEmpty, since)
+    }
+
     // ----- Actions utilisateur (optimiste + file de sync sauf en local) -----
     suspend fun setRead(id: String, unread: Boolean) = withContext(Dispatchers.IO) {
         // Sous le verrou des articles : un upsert concurrent (`storeArticles`) relit les drapeaux
@@ -591,6 +636,7 @@ class PressRepository(
         // Hors du verrou : la poussée fait du réseau (toute la file peut partir d'ici) et
         // retenait sinon `storeArticles` et le marquage des images pendant des secondes.
         // Fusionnée avec la passe en cours (voir `schedulePush`).
+        runCatching { refreshAllWidgets(appCtx) }
         if (queued) schedulePush()
     }
     /**
@@ -731,6 +777,7 @@ class PressRepository(
                 markReadLocked(ids, now)
             }
         }
+        runCatching { refreshAllWidgets(appCtx) }
         if (rows < 0) {
             // Hors du verrou : la poussée fait du réseau. Pas de barre de progression : elle
             // compte des **lignes** de file (une par flux ou par compte) alors que le marquage
@@ -802,6 +849,7 @@ class PressRepository(
         // drapeaux puis remplace la ligne entière, et un marquage glissé entre les deux serait
         // perdu (irréparable pour un flux local). La poussée reste dehors : elle fait du réseau.
         val rows = articlesMutex.withLock { markReadLocked(ids, now) }
+        runCatching { refreshAllWidgets(appCtx) }
         if (rows > 0) pushWithProgress(rows)
     }
 
@@ -839,6 +887,7 @@ class PressRepository(
                 actions.size
             }
         }
+        runCatching { refreshAllWidgets(appCtx) }
         if (rows > 0) pushWithProgress(rows)
     }
     /**
@@ -1214,6 +1263,8 @@ class PressRepository(
         // Copie automatique (flux locaux, favoris, lus) : c'est elle que la sauvegarde Google
         // emporte, la base en étant exclue. Réécrite après chaque passe réussie.
         writeAutoBackup()
+        // Widgets d'écran : la base vient de bouger, ils relisent leurs articles.
+        runCatching { refreshAllWidgets(ctx) }
         // Chronométrage par phase (poussée, descente, images+tableau, favicons) : la descente
         // et les images dominent à tour de rôle selon les nouveautés — sans lui on optimise à l'aveugle.
         android.util.Log.i("PressIA", "pipeline: montée=${tDown - tPush}ms descente=${tImg - tDown}ms images+tableau=${tFav - tImg}ms favicons=${System.currentTimeMillis() - tFav}ms total=${System.currentTimeMillis() - t0}ms")

@@ -66,6 +66,12 @@ completo e imágenes conservados en el dispositivo.
   las cuentas se cifran en el dispositivo con el Keystore de Android: una copia
   restaurada en otro dispositivo no puede descifrarlos y hay que reconectar las
   cuentas.
+- **Widgets de pantalla**: widget grande desplazable con los últimos artículos no
+  leídos (todo, una regla, un feed o carpeta, o desde hace 1/3/6/12/24 h) y
+  pequeño contador de no leídos; apariencia ajustable (opacidad, colores,
+  tamaños, redondeo de 0 a 60 dp, títulos en 1 a 3 líneas), título libre,
+  actualización mediante una sincronización real en segundo plano; sus
+  configuraciones viajan en la sección Opciones de la copia de seguridad.
 
 ## Estructura
 
@@ -87,14 +93,17 @@ completo e imágenes conservados en el dispositivo.
 - `data/sync`: pasada de fondo periódica (`BackgroundSync.kt`, WorkManager).
 - `data/readability`: extracción del cuerpo del artículo (Jsoup).
 - `di/Locator.kt`: instanciación compartida del repositorio.
+- `widget`: los dos widgets de pantalla (`RemoteViews`, configuración Compose,
+  actualización WorkManager), y `data/WidgetConfig.kt` para su configuración.
 - `ui`: Compose Material3 alrededor de `PressVM` (lista, artículo, suscripciones,
   búsqueda, duplicados, favoritos, estadísticas, ajustes, cuentas, diario).
 - `AppLanguage.kt`: elección manual de idioma (sistema, francés, inglés, español,
   alemán; Android 13+ usa `LocaleManager`, las versiones anteriores un espejo de
   preferencias aplicado por `attachBaseContext`).
 
-Sin vistas XML: las cuatro presentaciones del artículo son ramas del mismo
-composable (`ArticleRow`).
+Sin vistas XML para los artículos: las cuatro presentaciones son ramas del mismo
+composable (`ArticleRow`); solo los widgets de pantalla usan plantillas XML
+(`res/layout/widget_*.xml`).
 
 ## Cuentas
 
@@ -111,11 +120,12 @@ contraseña. Un servidor en HTTP simple se introduce con `http://`.
 
 ## Idioma
 
-Ajustes → Idioma ofrece Sistema, Français, English, Español y Deutsch. En
-Android 13+ la elección también está disponible en los ajustes del sistema para la
-aplicación; en versiones anteriores la guarda la aplicación. Las cadenas de la
-interfaz viven en `values/` (referencia francesa), `values-en`, `values-es` y
-`values-de`; una clave que falte la rechaza `TranslationsTest`.
+Ajustes → Idioma ofrece Sistema, Français, English, Español, Deutsch, Italiano y
+Português. En Android 13+ la elección también está disponible en los ajustes del
+sistema para la aplicación; en versiones anteriores la guarda la aplicación. Las
+cadenas de la interfaz viven en `values/` (referencia francesa), `values-en`,
+`values-es`, `values-de`, `values-it` y `values-pt`; una clave que falte la
+rechaza `TranslationsTest`.
 
 ## Compilación
 
