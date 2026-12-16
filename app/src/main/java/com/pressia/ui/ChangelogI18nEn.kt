@@ -4,6 +4,18 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-16|01:20|Lecture vocale : la notification média réutilise l'activité ouverte" to ChangelogTranslation(
+    "Speech playback: the media notification reuses the open activity",
+    "Opening the article from the media notification during playback created a second activity with its own inactive playback session: the playback bar looked closed and its button did not control the ongoing playback. `MainActivity` is now `singleTop` in the manifest and the notification intent uses a distinct request code: the already open activity receives the tap and finds the ongoing session."
+    ),
+    "2026-12-16|01:13|Lecture vocale : la notification rouvre l'article sans couper la lecture, boutons réparés" to ChangelogTranslation(
+    "Speech playback: the notification reopens the article without stopping playback, buttons fixed",
+    "Tapping the media notification stacked a second activity (playback bar closed, fresh inactive session) and a second article page whose closing cut the playback: the intent reuses the already open activity and navigation does not move when the article being read is already shown. The notification's previous / play-pause / next buttons now go through a receiver of PressIA's own (AndroidX's `MediaButtonReceiver` requires a media service PressIA does not have): play, pause and article switching respond again."
+    ),
+    "2026-12-16|01:06|Lecture vocale : la carte média du volet n'est plus bloquée par la permission de notifications" to ChangelogTranslation(
+    "Speech playback: the shade media card is no longer blocked by the notification permission",
+    "Article audio playback showed its controls neither in the notification shade nor in the status bar when the app lacked the notification permission (Android 13+): PressIA only asks for it for rule notifications, and a guard in the app blocked the media notification even though the system exempts it. It is now posted without that condition; the system only shows it if the user has not turned off the app's notifications."
+    ),
     "2026-12-16|00:48|Articles YouTube : vidéo en tête et description mise en forme" to ChangelogTranslation(
     "YouTube articles: video at the top and description formatted",
     "A YouTube channel feed only carries the description: the video is absent from the HTML and the article opened without it. It is now taken from the entry link and shown at the top of the article, without a duplicate when the feed already embeds its video. The description, delivered as plain text, keeps its paragraphs and line breaks, its separator lines (____), its clickable web addresses and hashtags (the hashtag page on YouTube), and isolated heading lines become subheadings; article text also gets a bit more breathing room between paragraphs."

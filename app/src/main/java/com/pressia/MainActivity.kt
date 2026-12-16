@@ -368,6 +368,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(speechLink.value) {
                     val id = speechLink.value ?: return@LaunchedEffect
                     speechLink.value = null
+                    // Déjà sur l'article lu : ne pas empiler une seconde destination, dont
+                    // l'ancienne se fermerait — `ArticleScreen` coupe alors la lecture.
+                    val top = nav.currentBackStackEntry
+                    if (top?.destination?.route == "article" &&
+                        top.savedStateHandle.get<String>(ARTICLE_ID) == id
+                    ) return@LaunchedEffect
                     nav.navigate("article")
                     nav.currentBackStackEntry?.savedStateHandle?.set(ARTICLE_ID, id)
                 }

@@ -1296,7 +1296,12 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   commande depuis le volet des notifications et l'écran verrouillé : une notification `MediaStyle`
   (canal `speech`, importance basse) porte le titre de l'article, l'état vient de
   `publish()` (`PLAYING` / `PAUSED` / `STOPPED`), et `onPlay`/`onPause`/`onStop` retombent sur
-  `play()`/`pause()`/`stop()`. **Un appui sur la notification ouvre l'article lu** dans
+  `play()`/`pause()`/`stop()`. **Ne jamais conditionner cette notification à
+  `areNotificationsEnabled()`** : sur Android 13+, elle vaut faux tant que `POST_NOTIFICATIONS`
+  n'est pas accordée (PressIA ne la demande que pour les règles), alors qu'une notification média
+  en est exemptée par le système — la garde masquait la carte média du volet et de la barre d'état
+  (constaté sur téléphone). `notify` est appelé directement ; le système filtre si l'utilisateur a
+  coupé les notifications. **Un appui sur la notification ouvre l'article lu** dans
   l'application (`EXTRA_ARTICLE`, `FLAG_UPDATE_CURRENT` — les extras ne comptent pas dans
   l'égalité d'une intention, sans ce drapeau un appui rouvrait l'article de la lecture
   précédente ; `MainActivity` gère l'arrivée à froid et `onNewIntent`, et navigue vers `article`
@@ -1308,7 +1313,17 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   balayage). La notification ajoute aussi trois actions explicites (précédent, lecture/pause,
   suivant) pour les anciennes versions ; **Android 13+ redessine la carte média lui-même**
   (SystemUI ignore ces actions : grand bouton lecture/pause, petits précédent/suivant en dessous),
-  et le style ne se règle pas depuis l'application. Le `stopForNavigation` du changement d'article
+  et le style ne se règle pas depuis l'application. **Les actions de la notification passent par
+  `SpeechActionReceiver`**, pas par `MediaButtonReceiver` d'AndroidX : celui-ci cherche un service
+  média (ou un `MediaBrowserService`) que PressIA n'a pas, ses intentions ne faisaient rien
+  (constaté : pause sans effet). **Un appui sur la notification ne doit ni empiler une seconde
+  activité ni une seconde destination « article »** : `MainActivity` est en `launchMode="singleTop"`
+  dans le manifeste (le drapeau seul dans l'intention ne suffit pas : `FLAG_UPDATE_CURRENT`
+  n'actualise que les extras d'une intention existante ; sans singleTop une activité neuve, avec sa
+  propre session inactive, s'empilait — barre de lecture fermée) et saute la navigation quand
+  l'article lu est déjà affiché (sinon
+  l'ancien `ArticleScreen` se ferme, son `onDispose` appelle `stopForNavigation` et coupe la
+  lecture). Le `stopForNavigation` du changement d'article
   a quitté `DisposableEffect(articleId)` pour un `LaunchedEffect(articleId)` : depuis `onDispose`,
   il pouvait s'exécuter après le démarrage du nouvel article et l'arrêter (course vue au
   « suivant » de la notification) ; quitter l'écran article, lui, coupe toujours le son

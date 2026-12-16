@@ -38,6 +38,10 @@ private val PITCHES = listOf(0.8f, 0.9f, 1f, 1.1f, 1.2f)
  */
 @Stable
 class ArticleSpeech(private val ctx: Context) {
+    init {
+        activeInstance = this
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var initStatus: Int? = null
@@ -173,17 +177,23 @@ class ArticleSpeech(private val ctx: Context) {
         )
         mediaSession.isActive = state != android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED
         val manager = androidx.core.app.NotificationManagerCompat.from(ctx)
-        if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED ||
-            !manager.areNotificationsEnabled()
-        ) {
+        // Pas de garde `areNotificationsEnabled()` : sur Android 13+ elle vaut faux tant que
+        // POST_NOTIFICATIONS n'est pas accordée (PressIA ne la demande que pour les règles), alors
+        // qu'une notification média en est exemptée et que la carte média du volet en dépend.
+        if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED) {
             runCatching { manager.cancel(NOTIF_SPEECH) }
             return
         }
         ensureChannel()
         val open = android.app.PendingIntent.getActivity(
-            ctx, 0,
+            // Identifiant distinct des autres intentions d'activité : `FLAG_UPDATE_CURRENT`
+            // n'actualise que les extras, un ancien enregistrement sans `SINGLE_TOP` resterait.
+            ctx, 100,
             android.content.Intent(ctx, com.pressia.MainActivity::class.java)
-                .putExtra(EXTRA_ARTICLE, mediaArticleId),
+                .putExtra(EXTRA_ARTICLE, mediaArticleId)
+                // SINGLE_TOP : l'activité déjà vivante reçoit l'intention par `onNewIntent` ; sans
+                // lui une seconde activité (et une session de lecture neuve) s'empilait.
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
             // FLAG_UPDATE_CURRENT : les extras ne comptent pas dans l'égalité d'une intention, sans
             // lui l'article d'une lecture précédente resterait dans l'intention réutilisée.
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
@@ -198,22 +208,28 @@ class ArticleSpeech(private val ctx: Context) {
             .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(state == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING)
         val compact = ArrayList<Int>()
-        fun key(code: Long) = androidx.media.session.MediaButtonReceiver.buildMediaButtonPendingIntent(ctx, code)
+        // `MediaButtonReceiver` d'AndroidX cherche un service média (absent chez PressIA) : nos
+        // actions passent par notre récepteur, qui pilote la session ouverte.
+        fun key(action: String, request: Int) = android.app.PendingIntent.getBroadcast(
+            ctx, request,
+            android.content.Intent(ctx, SpeechActionReceiver::class.java).setAction(action),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
         if (hasPrev) {
             builder.addAction(
                 android.R.drawable.ic_media_previous, ctx.appString(R.string.desc_prev_article),
-                key(android.support.v4.media.session.PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
+                key(ACTION_PREV, 1)
             )
         }
         builder.addAction(
             if (speaking) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
             ctx.appString(if (speaking) R.string.ui_pause else R.string.ui_lecture),
-            key(android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY_PAUSE)
+            key(ACTION_PLAY_PAUSE, 2)
         )
         if (hasNext) {
             builder.addAction(
                 android.R.drawable.ic_media_next, ctx.appString(R.string.desc_next_article),
-                key(android.support.v4.media.session.PlaybackStateCompat.ACTION_SKIP_TO_NEXT)
+                key(ACTION_NEXT, 3)
             )
         }
         for (i in 0 until builder.mActions.size) compact += i
@@ -232,6 +248,23 @@ class ArticleSpeech(private val ctx: Context) {
         /** Identifiant de l'article lu, glissé dans l'intention de la notification : un appui
          *  ouvre cet article (et non l'écran d'accueil). */
         const val EXTRA_ARTICLE = "speech_article"
+
+        internal const val ACTION_PLAY_PAUSE = "com.pressia.action.SPEECH_PLAY_PAUSE"
+        internal const val ACTION_PREV = "com.pressia.action.SPEECH_PREV"
+        internal const val ACTION_NEXT = "com.pressia.action.SPEECH_NEXT"
+
+        @Volatile
+        private var activeInstance: ArticleSpeech? = null
+
+        /** Action d'un bouton de la notification, reçue par `SpeechActionReceiver`. */
+        internal fun onAction(action: String?) {
+            val speech = activeInstance ?: return
+            when (action) {
+                ACTION_PLAY_PAUSE -> if (speech.speaking) speech.pause() else speech.play()
+                ACTION_PREV -> speech.skipPrev?.invoke()
+                ACTION_NEXT -> speech.skipNext?.invoke()
+            }
+        }
     }
 
     /** Demande d'annoncer l'article suivant (enchaînement automatique) au prochain démarrage. */
@@ -370,6 +403,7 @@ class ArticleSpeech(private val ctx: Context) {
 
     fun shutdown() {
         stop()
+        if (activeInstance === this) activeInstance = null
         mediaSession.release()
         engine?.shutdown()
         engine = null

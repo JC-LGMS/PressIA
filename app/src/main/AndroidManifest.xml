@@ -38,6 +38,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.PressIA"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout">
             <intent-filter>
@@ -52,6 +53,11 @@
                 <data android:scheme="pressia" android:host="oauth" />
             </intent-filter>
         </activity>
+
+        <!-- Boutons de la notification de lecture vocale (lecture/pause, précédent, suivant). -->
+        <receiver
+            android:name=".ui.SpeechActionReceiver"
+            android:exported="false" />
 
         <!-- Widget d'écran : derniers articles d'un périmètre (tout, une règle, un flux ou un
              dossier, ou les articles parus depuis X heures). -->

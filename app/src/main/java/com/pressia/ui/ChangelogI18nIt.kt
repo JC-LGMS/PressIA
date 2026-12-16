@@ -4,6 +4,18 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-16|01:20|Lecture vocale : la notification média réutilise l'activité ouverte" to ChangelogTranslation(
+    "Lettura vocale: la notifica multimediale riusa l'attività aperta",
+    "Aprire l'articolo dalla notifica multimediale durante la lettura creava una seconda attività con la propria sessione di lettura inattiva: la barra di lettura sembrava chiusa e il suo pulsante non comandava la lettura in corso. `MainActivity` passa a `singleTop` nel manifest e l'intento della notifica usa un codice di richiesta distinto: l'attività già aperta riceve il tocco e ritrova la sessione in corso."
+    ),
+    "2026-12-16|01:13|Lecture vocale : la notification rouvre l'article sans couper la lecture, boutons réparés" to ChangelogTranslation(
+    "Lettura vocale: la notifica riapre l'articolo senza interrompere la lettura, pulsanti riparati",
+    "Toccare la notifica multimediale impilava una seconda attività (barra di lettura chiusa, sessione nuova inattiva) e una seconda pagina articolo la cui chiusura tagliava la lettura: l'intento riusa l'attività già aperta e la navigazione non si muove quando l'articolo in lettura è già mostrato. I pulsanti precedente / riproduci-pausa / successivo della notifica passano per un ricevitore proprio di PressIA (il `MediaButtonReceiver` di AndroidX richiede un servizio multimediale assente): riproduci, pausa e cambio articolo rispondono di nuovo."
+    ),
+    "2026-12-16|01:06|Lecture vocale : la carte média du volet n'est plus bloquée par la permission de notifications" to ChangelogTranslation(
+    "Lettura vocale: la scheda multimediale del pannello non è più bloccata dal permesso di notifiche",
+    "La lettura audio di un articolo non mostrava i comandi né nel pannello delle notifiche né nella barra di stato quando l'app non aveva il permesso di notifiche (Android 13+): PressIA lo chiede solo per le notifiche delle regole, e un controllo dell'app bloccava la notifica multimediale che il sistema invece esenta. Ora viene pubblicata senza quella condizione; il sistema la mostra solo se l'utente non ha disattivato le notifiche dell'app."
+    ),
     "2026-12-16|00:48|Articles YouTube : vidéo en tête et description mise en forme" to ChangelogTranslation(
     "Articoli YouTube: video in cima e descrizione formattata",
     "Un feed di un canale YouTube contiene solo la descrizione: il video non è nell'HTML e l'articolo si apriva senza. Ora viene preso dal link della voce e mostrato in cima all'articolo, senza doppioni quando il feed integra già il suo video. La descrizione, fornita in testo semplice, conserva i paragrafi e gli a capo, le righe di separazione (____), gli indirizzi web e gli hashtag cliccabili (la pagina dell'hashtag su YouTube), e le righe di titolo isolate diventano sottotitoli; il testo degli articoli ha anche un po' più d'aria tra i paragrafi."

@@ -74,6 +74,29 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.65",
+        listOf(
+            ChangelogItem(
+                "2026-12-16",
+                "Lecture vocale : la notification média réutilise l'activité ouverte",
+                "Ouvrir l'article depuis la notification média pendant la lecture créait une seconde activité avec sa propre session de lecture inactive : la barre de lecture paraissait fermée et son bouton ne commandait pas la lecture en cours. `MainActivity` passe en `singleTop` dans le manifeste et l'intention de la notification prend un identifiant distinct : l'activité déjà ouverte reçoit l'appui et retrouve la session en cours.",
+                time = "01:20"
+            ),
+            ChangelogItem(
+                "2026-12-16",
+                "Lecture vocale : la notification rouvre l'article sans couper la lecture, boutons réparés",
+                "Toucher la notification média empilait une seconde activité (barre de lecture fermée, session neuve inactive) et une seconde page article dont la fermeture coupait la lecture : l'intention réutilise l'activité déjà ouverte et la navigation ne bouge pas quand l'article lu est déjà affiché. Les boutons précédent / lecture-pause / suivant de la notification passent par un récepteur propre à PressIA (le `MediaButtonReceiver` d'AndroidX exige un service média absent) : lecture, pause et changement d'article répondent de nouveau.",
+                time = "01:13"
+            ),
+            ChangelogItem(
+                "2026-12-16",
+                "Lecture vocale : la carte média du volet n'est plus bloquée par la permission de notifications",
+                "La lecture audio d'un article n'affichait ses commandes ni dans le volet des notifications ni dans la barre d'état quand l'application n'avait pas la permission de notifier (Android 13+) : PressIA ne la demande que pour les notifications de règles, et une garde de l'application bloquait la notification média pourtant exemptée par le système. Elle est désormais publiée sans cette condition ; le système ne l'affiche que si l'utilisateur n'a pas coupé les notifications de l'application.",
+                time = "01:06"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.64",
         listOf(
             ChangelogItem(

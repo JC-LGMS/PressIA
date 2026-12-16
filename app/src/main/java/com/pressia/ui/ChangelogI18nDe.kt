@@ -4,6 +4,18 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-16|01:20|Lecture vocale : la notification média réutilise l'activité ouverte" to ChangelogTranslation(
+    "Sprachwiedergabe: Die Medienbenachrichtigung nutzt die offene Aktivität wieder",
+    "Das Öffnen des Artikels über die Medienbenachrichtigung während der Wiedergabe erzeugte eine zweite Aktivität mit eigener inaktiver Wiedergabesitzung: Die Wiedergabeleiste wirkte geschlossen und ihre Schaltfläche steuerte die laufende Wiedergabe nicht. `MainActivity` ist jetzt `singleTop` im Manifest und das Intent der Benachrichtigung nutzt einen eigenen Request-Code: Die bereits offene Aktivität empfängt den Tipp und findet die laufende Sitzung."
+    ),
+    "2026-12-16|01:13|Lecture vocale : la notification rouvre l'article sans couper la lecture, boutons réparés" to ChangelogTranslation(
+    "Sprachwiedergabe: Die Benachrichtigung öffnet den Artikel wieder, ohne die Wiedergabe zu stoppen, Schaltflächen repariert",
+    "Ein Tippen auf die Medienbenachrichtigung stapelte eine zweite Aktivität (Wiedergabeleiste geschlossen, frische inaktive Sitzung) und eine zweite Artikelseite, deren Schließen die Wiedergabe abschnitt: Das Intent nutzt die bereits offene Aktivität wieder und die Navigation bewegt sich nicht, wenn der gelesene Artikel schon angezeigt wird. Die Schaltflächen Zurück / Wiedergabe-Pause / Weiter der Benachrichtigung laufen über einen eigenen Empfänger von PressIA (AndroidX' `MediaButtonReceiver` verlangt einen Mediendienst, den PressIA nicht hat): Abspielen, Pause und Artikelwechsel reagieren wieder."
+    ),
+    "2026-12-16|01:06|Lecture vocale : la carte média du volet n'est plus bloquée par la permission de notifications" to ChangelogTranslation(
+    "Sprachwiedergabe: Die Medienkarte im Benachrichtigungsfeld wird nicht mehr durch die Benachrichtigungsberechtigung blockiert",
+    "Die Audiowiedergabe eines Artikels zeigte ihre Bedienelemente weder im Benachrichtigungsfeld noch in der Statusleiste, wenn die App die Benachrichtigungsberechtigung nicht hatte (Android 13+): PressIA fragt sie nur für Regelbenachrichtigungen ab, und eine Sperre in der App blockierte die Medienbenachrichtigung, obwohl das System sie davon ausnimmt. Sie wird jetzt ohne diese Bedingung veröffentlicht; das System zeigt sie nur, wenn du die Benachrichtigungen der App nicht abgeschaltet hast."
+    ),
     "2026-12-16|00:48|Articles YouTube : vidéo en tête et description mise en forme" to ChangelogTranslation(
     "YouTube-Artikel: Video oben und Beschreibung formatiert",
     "Ein YouTube-Kanal-Feed liefert nur die Beschreibung: Das Video fehlt im HTML und der Artikel öffnete sich ohne es. Es wird jetzt aus dem Link des Eintrags genommen und oben im Artikel angezeigt, ohne Doppelung, wenn der Feed sein Video schon einbettet. Die Beschreibung kommt als reiner Text an und behält jetzt ihre Absätze und Zeilenumbrüche, ihre Trennlinien (____), ihre anklickbaren Web-Adressen und Hashtags (die Hashtag-Seite auf YouTube), und alleinstehende Überschriftzeilen werden zu Zwischentiteln; der Artikeltext bekommt außerdem etwas mehr Luft zwischen zwei Absätzen."
