@@ -173,9 +173,10 @@ class ArticleSpeech(private val ctx: Context) {
         )
         mediaSession.isActive = state != android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED
         val manager = androidx.core.app.NotificationManagerCompat.from(ctx)
-        if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED ||
-            !manager.areNotificationsEnabled()
-        ) {
+        // Pas de garde `areNotificationsEnabled()` : sur Android 13+ elle vaut faux tant que
+        // POST_NOTIFICATIONS n'est pas accordée (PressIA ne la demande que pour les règles), alors
+        // qu'une notification média en est exemptée et que la carte média du volet en dépend.
+        if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED) {
             runCatching { manager.cancel(NOTIF_SPEECH) }
             return
         }

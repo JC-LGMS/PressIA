@@ -1296,7 +1296,12 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   commande depuis le volet des notifications et l'écran verrouillé : une notification `MediaStyle`
   (canal `speech`, importance basse) porte le titre de l'article, l'état vient de
   `publish()` (`PLAYING` / `PAUSED` / `STOPPED`), et `onPlay`/`onPause`/`onStop` retombent sur
-  `play()`/`pause()`/`stop()`. **Un appui sur la notification ouvre l'article lu** dans
+  `play()`/`pause()`/`stop()`. **Ne jamais conditionner cette notification à
+  `areNotificationsEnabled()`** : sur Android 13+, elle vaut faux tant que `POST_NOTIFICATIONS`
+  n'est pas accordée (PressIA ne la demande que pour les règles), alors qu'une notification média
+  en est exemptée par le système — la garde masquait la carte média du volet et de la barre d'état
+  (constaté sur téléphone). `notify` est appelé directement ; le système filtre si l'utilisateur a
+  coupé les notifications. **Un appui sur la notification ouvre l'article lu** dans
   l'application (`EXTRA_ARTICLE`, `FLAG_UPDATE_CURRENT` — les extras ne comptent pas dans
   l'égalité d'une intention, sans ce drapeau un appui rouvrait l'article de la lecture
   précédente ; `MainActivity` gère l'arrivée à froid et `onNewIntent`, et navigue vers `article`

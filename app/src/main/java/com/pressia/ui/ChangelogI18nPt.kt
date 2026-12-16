@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-16|01:06|Lecture vocale : la carte média du volet n'est plus bloquée par la permission de notifications" to ChangelogTranslation(
+    "Leitura de voz: o cartão multimédia do painel já não é bloqueado pela permissão de notificações",
+    "A leitura áudio de um artigo não mostrava os seus controlos nem no painel de notificações nem na barra de estado quando a aplicação não tinha a permissão de notificações (Android 13+): a PressIA só a pede para as notificações de regras, e uma proteção da aplicação bloqueava a notificação multimédia que o sistema, no entanto, isenta. Agora é publicada sem essa condição; o sistema só a mostra se o utilizador não tiver desligado as notificações da aplicação."
+    ),
     "2026-12-16|00:48|Articles YouTube : vidéo en tête et description mise en forme" to ChangelogTranslation(
     "Artigos do YouTube: vídeo no topo e descrição formatada",
     "Um feed de canal do YouTube só traz a descrição: o vídeo não está no HTML e o artigo abria sem ele. Agora é retirado da ligação da entrada e mostrado no topo do artigo, sem duplicar quando o feed já integra o seu vídeo. A descrição, entregue em texto simples, mantém os parágrafos e as quebras de linha, as linhas de separação (____), os endereços web e as hashtags clicáveis (a página da hashtag no YouTube), e as linhas de título isoladas tornam-se subtítulos; o texto dos artigos também tem um pouco mais de espaço entre parágrafos."
