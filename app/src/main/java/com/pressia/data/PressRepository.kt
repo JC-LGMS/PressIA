@@ -50,6 +50,26 @@ const val SEARCH_PAGE = 200
 const val STREAM_PAGE = 200
 
 /**
+ * Conserve le premier propriétaire d'un flux partagé entre deux comptes du même service
+ * (provider et dossier, y compris un dossier nul) tout en réappliquant le rang local.
+ */
+internal fun preserveSharedFeedOwner(
+    incoming: SubscriptionEntity,
+    existing: SubscriptionEntity?,
+    accountId: String,
+    sortOrder: Int
+): SubscriptionEntity {
+    if (existing != null && !sameAccount(existing.provider, accountId)) {
+        return incoming.copy(
+            sortOrder = sortOrder,
+            provider = existing.provider,
+            categoryId = existing.categoryId
+        )
+    }
+    return incoming.copy(sortOrder = sortOrder)
+}
+
+/**
  * Rétention des statistiques, en mois : les traces de lecture et d'extraction plus vieilles
  * partent au fil des synchros. Sans elle, les deux tables grossissaient indéfiniment (une ligne
  * par ouverture, à vie) et l'export « statistiques » avec elles. Trois ans couvrent largement
@@ -172,6 +192,25 @@ class PressRepository(
      * ligne restait en file jusqu'à la synchro suivante. Le canal conserve la demande.
      */
     private val pushAgain = kotlinx.coroutines.channels.Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * Rafraîchissements des widgets : un seul passager à la fois, et les demandes arrivées
+     * pendant la passe sont couvertes par une unique passe de rattrapage. Chaque appelant
+     * attend la passe qui couvre sa propre demande (le processus peut être tué juste après).
+     */
+    private val widgetRefreshMutex = Mutex()
+    private val widgetRefreshRequested = java.util.concurrent.atomic.AtomicLong()
+    private val widgetRefreshDone = java.util.concurrent.atomic.AtomicLong()
+
+    private suspend fun scheduleWidgetRefresh() {
+        val target = widgetRefreshRequested.incrementAndGet()
+        widgetRefreshMutex.withLock {
+            if (widgetRefreshDone.get() >= target) return
+            val covered = widgetRefreshRequested.get()
+            runCatching { refreshAllWidgets(appCtx) }
+            widgetRefreshDone.set(covered)
+        }
+    }
 
     suspend fun <T> withSyncLock(block: suspend () -> T): T = syncMutex.withLock { block() }
     /**
@@ -312,6 +351,7 @@ class PressRepository(
         // La copie automatique est réécrite : vide, elle ne ressuscitera pas la bibliothèque
         // qu'on vient de supprimer au prochain lancement (`restoreAutoBackupIfEmpty`).
         writeAutoBackup()
+        scheduleWidgetRefresh()
     }
 
 
@@ -477,6 +517,8 @@ class PressRepository(
     // ----- Règles de recherche automatique (voir `data/Rules.kt`) -----
 
     private val rulesMutex = Mutex()
+    /** Sérialise une passe entière de `applyRules` (synchro et enregistrement de règle). */
+    private val rulesApplyMutex = Mutex()
     /** Bandeau des règles : « Règle « X » : 2 nouveaux articles », posé après une synchro. */
     val ruleNotice = MutableStateFlow<List<RuleNotice>?>(null)
     val rulesFlow: Flow<List<Rule>> = prefs.flow(Prefs.RULES, "").map { decodeRules(it) }
@@ -514,7 +556,8 @@ class PressRepository(
      * Appelée après chaque synchronisation (pipeline, première connexion) et à l'enregistrement
      * d'une règle. Jamais fatale : l'appelant enveloppe l'appel dans `runCatching`.
      */
-    suspend fun applyRules(): List<RuleNotice> = withContext(Dispatchers.IO) {
+    suspend fun applyRules(): List<RuleNotice> = rulesApplyMutex.withLock {
+        withContext(Dispatchers.IO) {
         val all = storedRules()
         // Effacé même sans règle : supprimer la dernière règle doit retirer ses surbrillances
         // (la requête ne touche que les lignes marquées). Sous le verrou des articles, comme le
@@ -572,6 +615,7 @@ class PressRepository(
         // qui se contentent du bandeau.
         if (system.isNotEmpty()) runCatching { RuleNotifier.post(appCtx, system) }
         notices
+        }
     }
 
     // ----- Widgets d'écran (voir `data/WidgetConfig.kt` et `widget/`) -----
@@ -628,7 +672,8 @@ class PressRepository(
             val a = dao.feedOfIds(listOf(id)).firstOrNull() ?: return@withLock false
             dao.setRead(id, unread, if (!unread) System.currentTimeMillis() else null)
             // Sans aucun compte connecté, la file montante n'a aucun sens : l'état reste local.
-            if (accountService.all().isNotEmpty()) {
+            // Un article de flux local n'a pas de compte à qui pousser non plus.
+            if (accountService.all().isNotEmpty() && !isLocalProvider(dao.subscription(a.feedId)?.provider)) {
                 dao.enqueue(SyncActionEntity(articleId = id, feedId = a.feedId, kind = if (unread) "unread" else "read"))
                 true
             } else false
@@ -636,7 +681,7 @@ class PressRepository(
         // Hors du verrou : la poussée fait du réseau (toute la file peut partir d'ici) et
         // retenait sinon `storeArticles` et le marquage des images pendant des secondes.
         // Fusionnée avec la passe en cours (voir `schedulePush`).
-        runCatching { refreshAllWidgets(appCtx) }
+        scheduleWidgetRefresh()
         if (queued) schedulePush()
     }
     /**
@@ -777,7 +822,7 @@ class PressRepository(
                 markReadLocked(ids, now)
             }
         }
-        runCatching { refreshAllWidgets(appCtx) }
+        scheduleWidgetRefresh()
         if (rows < 0) {
             // Hors du verrou : la poussée fait du réseau. Pas de barre de progression : elle
             // compte des **lignes** de file (une par flux ou par compte) alors que le marquage
@@ -849,7 +894,7 @@ class PressRepository(
         // drapeaux puis remplace la ligne entière, et un marquage glissé entre les deux serait
         // perdu (irréparable pour un flux local). La poussée reste dehors : elle fait du réseau.
         val rows = articlesMutex.withLock { markReadLocked(ids, now) }
-        runCatching { refreshAllWidgets(appCtx) }
+        scheduleWidgetRefresh()
         if (rows > 0) pushWithProgress(rows)
     }
 
@@ -861,9 +906,16 @@ class PressRepository(
         if (ids.isEmpty()) return 0
         ids.chunked(500).forEach { dao.markIdsRead(it, now) }
         if (accountService.all().isEmpty()) return 0
+        // Les articles des flux locaux restent purement locaux : inutile de les enfiler,
+        // `pushPage` les jetterait ensuite (des milliers de lignes pour rien).
+        val providers = dao.subscriptions().associate { it.id to it.provider }
         val actions = ids.chunked(500).flatMap { chunk ->
             val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
-            chunk.map { SyncActionEntity(articleId = it, feedId = feeds[it].orEmpty(), kind = "read") }
+            chunk.mapNotNull { id ->
+                val feedId = feeds[id].orEmpty()
+                if (isLocalProvider(providers[feedId])) null
+                else SyncActionEntity(articleId = id, feedId = feedId, kind = "read")
+            }
         }
         dao.enqueueAll(actions)
         return actions.size
@@ -879,15 +931,20 @@ class PressRepository(
         val rows = articlesMutex.withLock {
             ids.chunked(500).forEach { dao.markIdsUnread(it) }
             if (accountService.all().isEmpty()) 0 else {
+                val providers = dao.subscriptions().associate { it.id to it.provider }
                 val actions = ids.chunked(500).flatMap { chunk ->
                     val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
-                    chunk.map { SyncActionEntity(articleId = it, feedId = feeds[it].orEmpty(), kind = "unread") }
+                    chunk.mapNotNull { id ->
+                        val feedId = feeds[id].orEmpty()
+                        if (isLocalProvider(providers[feedId])) null
+                        else SyncActionEntity(articleId = id, feedId = feedId, kind = "unread")
+                    }
                 }
                 dao.enqueueAll(actions)
                 actions.size
             }
         }
-        runCatching { refreshAllWidgets(appCtx) }
+        scheduleWidgetRefresh()
         if (rows > 0) pushWithProgress(rows)
     }
     /**
@@ -1255,7 +1312,8 @@ class PressRepository(
         if (failuresByAccount.isEmpty()) {
             logSync(SyncLogKind.OK, "", ctx.appString(R.string.sync_done))
         } else {
-            val labels = accountService.all().associate { it.id to it.label }
+            val accounts = accountService.all()
+            val labels = accounts.associate { it.id to feedAccountLabel(it.id, accounts) }
             failuresByAccount.forEach { (id, cause) ->
                 logSync(SyncLogKind.ERROR, labels[id] ?: id, cause)
             }
@@ -1264,7 +1322,7 @@ class PressRepository(
         // emporte, la base en étant exclue. Réécrite après chaque passe réussie.
         writeAutoBackup()
         // Widgets d'écran : la base vient de bouger, ils relisent leurs articles.
-        runCatching { refreshAllWidgets(ctx) }
+        scheduleWidgetRefresh()
         // Chronométrage par phase (poussée, descente, images+tableau, favicons) : la descente
         // et les images dominent à tour de rôle selon les nouveautés — sans lui on optimise à l'aveugle.
         android.util.Log.i("PressIA", "pipeline: montée=${tDown - tPush}ms descente=${tImg - tDown}ms images+tableau=${tFav - tImg}ms favicons=${System.currentTimeMillis() - tFav}ms total=${System.currentTimeMillis() - t0}ms")
@@ -1532,7 +1590,8 @@ class PressRepository(
             if (failuresByAccount.isEmpty()) {
                 logSync(SyncLogKind.OK, "", ctx.appString(R.string.sync_done_first))
             } else {
-                val labels = accountService.all().associate { it.id to it.label }
+                val accounts = accountService.all()
+                val labels = accounts.associate { it.id to feedAccountLabel(it.id, accounts) }
                 failuresByAccount.forEach { (id, cause) ->
                     logSync(SyncLogKind.ERROR, labels[id] ?: id, cause)
                 }
@@ -1541,6 +1600,7 @@ class PressRepository(
             // et une application tuée avant le prochain passage en arrière-plan laisserait la
             // sauvegarde Google avec une copie vide.
             writeAutoBackup()
+            scheduleWidgetRefresh()
             completed
             } finally {
                 // Voir syncPipeline : aucune étape ne doit survivre à la passe.
@@ -1911,12 +1971,7 @@ class PressRepository(
                         // est le même, il n'y a qu'une ligne. Le premier propriétaire le reste —
                         // le réécrire à chaque passe faisait changer la mention du compte sous le
                         // flux et renvoyait le désabonnement au seul dernier synchronisé.
-                        val owner = owners[s.id]?.takeIf { !sameAccount(it.provider, account.id) }
-                        s.copy(
-                            sortOrder = ranks[s.id] ?: 0,
-                            provider = owner?.provider ?: s.provider,
-                            categoryId = owner?.categoryId ?: s.categoryId
-                        )
+                        preserveSharedFeedOwner(s, owners[s.id], account.id, ranks[s.id] ?: 0)
                     })
                 }
                 // Flux désabonnés côté compte : leurs articles partent avec eux (sinon orphelins
@@ -2187,12 +2242,18 @@ class PressRepository(
                 )
             }
             replaceCategories(account.id, cats)
-            val ranks = dao.subscriptions().associate { it.id to it.sortOrder }
+            val current = dao.subscriptions()
+            val ranks = current.associate { it.id to it.sortOrder }
+            val owners = current.associateBy { it.id }
             // Effacement et réinsertion dans une seule transaction : un processus tué entre
             // les deux laissait le compte sans abonnements (même motif que `syncAccount`).
             db.withTransaction {
                 dao.clearSubscriptionsOf(account.id)
-                dao.upsertSubscriptions(subs.map { s -> s.copy(sortOrder = ranks[s.id] ?: 0) })
+                dao.upsertSubscriptions(subs.map { s ->
+                    // Même garde que `syncAccount` : un flux partagé garde son premier
+                    // propriétaire (sinon désabonnement et dossiers basculent au mauvais compte).
+                    preserveSharedFeedOwner(s, owners[s.id], account.id, ranks[s.id] ?: 0)
+                })
             }
             // Les flux sont connus dès maintenant : l'accueil les affiche sans attendre les
             // milliers d'articles qui suivent.
@@ -2891,7 +2952,8 @@ class PressRepository(
                     )
                     // Journal : le refus et sa cause (le service a dit non, la ligne est jetée).
                     logSync(
-                        SyncLogKind.QUEUE, account.label,
+                        SyncLogKind.QUEUE,
+                        feedAccountLabel(account.id, accountService.all()),
                         "${rows.size} × ${rows.firstOrNull()?.kind} : ${syncFailureCause(e)}"
                     )
                     rows.map { it.rowId }.chunked(500).forEach { dao.dequeueAll(it) }
@@ -3490,6 +3552,7 @@ class PressRepository(
         // Sans flux ni favori, la copie automatique ne doit plus rien contenir : sinon la
         // restauration automatique ressusciterait le flux supprimé au prochain lancement.
         writeAutoBackup()
+        scheduleWidgetRefresh()
     }
 
     /**

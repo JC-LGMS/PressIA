@@ -64,9 +64,11 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
                 ?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_SECRET
             redirect = BuildConfig.FEEDLY_REDIRECT_URI
         } else {
-            clientId = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
-            clientSecret = com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])
-                ?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
+            clientId = vm.pendingInoreaderAppId?.takeIf { it.isNotBlank() }
+                ?: d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
+            clientSecret = vm.pendingInoreaderAppKey?.takeIf { it.isNotBlank() }
+                ?: com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])
+                    ?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
             redirect = BuildConfig.INOREADER_REDIRECT_URI
         }
         loaded = true
@@ -86,24 +88,35 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
         error = null
         scope.launch {
             try {
-                vm.repo.prefs.set(
-                    if (provider == "feedly") Prefs.FEEDLY_CLIENT_ID else Prefs.INOREADER_APP_ID, clientId
-                )
-                vm.repo.prefs.set(
-                    if (provider == "feedly") Prefs.FEEDLY_CLIENT_SECRET else Prefs.INOREADER_APP_KEY,
-                    com.pressia.data.TokenVault.seal(clientSecret)
-                )
-                // Identifiants d'application publiés aussitôt : l'API Inoreader les exige en
-                // en-tête sur chaque appel, y compris sur les appels qui suivent l'échange.
-                if (provider != "feedly") vm.repo.refreshInoreaderAppAuth()
                 // Les deux jetons sont récupérés pour Inoreader : le jeton de renouvellement
                 // accompagne le compte, c'est lui qui permet de renouveler un jeton d'accès
-                // expiré sans refaire la connexion.
+                // expiré sans refaire la connexion. Les identifiants d'application ne sont
+                // écrits qu'après un échange réussi : un App ID/Key faux ne doit pas casser
+                // les comptes Inoreader existants.
                 val tokens = if (provider == "feedly") null
                 else OAuth.inoreaderTokens(code, clientId, clientSecret, redirect)
                 val tok = if (provider == "feedly") OAuth.feedlyToken(code, clientId, clientSecret, redirect)
                 else tokens?.access
                 if (!tok.isNullOrBlank()) {
+                    if (provider == "feedly") {
+                        vm.repo.prefs.set(Prefs.FEEDLY_CLIENT_ID, clientId)
+                        vm.repo.prefs.set(Prefs.FEEDLY_CLIENT_SECRET, com.pressia.data.TokenVault.seal(clientSecret))
+                    } else {
+                        // Valeur par défaut stockée vide : elle reste ainsi vivante.
+                        vm.repo.prefs.set(
+                            Prefs.INOREADER_APP_ID,
+                            if (clientId == BuildConfig.INOREADER_APP_ID) "" else clientId
+                        )
+                        vm.repo.prefs.set(
+                            Prefs.INOREADER_APP_KEY,
+                            com.pressia.data.TokenVault.seal(
+                                if (clientSecret == BuildConfig.INOREADER_APP_KEY) "" else clientSecret
+                            )
+                        )
+                        vm.repo.refreshInoreaderAppAuth()
+                        vm.pendingInoreaderAppId = null
+                        vm.pendingInoreaderAppKey = null
+                    }
                     // Passage par le registre de comptes : écrire seulement TOKEN/PROVIDER
                     // ferait perdre le compte dès que Prefs.ACCOUNTS existe.
                     vm.connectAccount(provider, tok, "", tokens?.refresh.orEmpty())

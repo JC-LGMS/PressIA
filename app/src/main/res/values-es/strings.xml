@@ -793,6 +793,8 @@
     <string name="inoreader_ids_intro">Valores que PressIA usa para consultar la API de Inoreader. Se pueden sustituir: una aplicación de Inoreader registrada por ti, o los valores de la extensión oficial del navegador.</string>
     <string name="inoreader_token_hide">ocultar el token</string>
     <string name="inoreader_token_show">mostrar el token</string>
+    <string name="inoreader_key_hide">ocultar la App Key</string>
+    <string name="inoreader_key_show">mostrar la App Key</string>
     <string name="inoreader_header_sent">Cabecera enviada:</string>
     <string name="inoreader_token_masked">oculto (botón del ojo para mostrar)</string>
     <string name="inoreader_replace_note">Solo se sustituye si Inoreader lo acepta y pertenece a esta cuenta.</string>

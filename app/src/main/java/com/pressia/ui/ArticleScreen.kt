@@ -519,9 +519,11 @@ fun ArticleScreen(
                                 }
                                 "star" -> IconButton({ doStar() }) {
                                     // Favori dans la couleur dominante de l'application.
+                                    val starred = article?.let { vm.starState(it) } == true
                                     Icon(
-                                        if (article?.let { vm.starState(it) } == true) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                        "favori", tint = MaterialTheme.colorScheme.primary
+                                        if (starred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                        stringResource(if (starred) R.string.desc_unstar else R.string.desc_star),
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                                 "read" -> IconButton({ doRead() }) {

@@ -218,16 +218,11 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(), singleLine = true
             )
             Button({
-                scope.launch {
-                    vm.repo.prefs.set(Prefs.INOREADER_APP_ID, inoreaderId)
-                    vm.repo.prefs.set(
-                        Prefs.INOREADER_APP_KEY, com.pressia.data.TokenVault.seal(inoreaderKey)
-                    )
-                    // Les identifiants saisis sont publiés aussitôt : l'API Inoreader les
-                    // exige en en-tête sur chaque appel.
-                    vm.repo.refreshInoreaderAppAuth()
-                    onOAuth("inoreader")
-                }
+                // Rien n'est écrit dans les préférences avant le succès de l'échange : un
+                // identifiant faux casserait sinon tous les comptes Inoreader (403).
+                vm.pendingInoreaderAppId = inoreaderId.trim()
+                vm.pendingInoreaderAppKey = inoreaderKey.trim()
+                onOAuth("inoreader")
             }, Modifier.fillMaxWidth(), enabled = inoreaderId.isNotBlank()) { Text(stringResource(R.string.ui_valider_et_connecter)) }
             Text(
                 stringResource(R.string.login_oauth_help),
@@ -707,10 +702,22 @@ suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String {
             ?.takeIf { it.isNotBlank() } ?: BuildConfig.FEEDLY_CLIENT_SECRET
         OAuth.feedlyToken(code, id, secret, redirect)
     } else {
-        val id = d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
-        val key = com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])
-            ?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
-        OAuth.inoreaderTokens(code, id, key, redirect)?.also { refreshToken = it.refresh }?.access
+        val id = vm.pendingInoreaderAppId?.takeIf { it.isNotBlank() }
+            ?: d[Prefs.INOREADER_APP_ID]?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_ID
+        val key = vm.pendingInoreaderAppKey?.takeIf { it.isNotBlank() }
+            ?: com.pressia.data.TokenVault.reveal(d[Prefs.INOREADER_APP_KEY])
+                ?.takeIf { it.isNotBlank() } ?: BuildConfig.INOREADER_APP_KEY
+        OAuth.inoreaderTokens(code, id, key, redirect)?.also { tokens ->
+            refreshToken = tokens.refresh
+            vm.repo.prefs.set(Prefs.INOREADER_APP_ID, if (id == BuildConfig.INOREADER_APP_ID) "" else id)
+            vm.repo.prefs.set(
+                Prefs.INOREADER_APP_KEY,
+                com.pressia.data.TokenVault.seal(if (key == BuildConfig.INOREADER_APP_KEY) "" else key)
+            )
+            vm.repo.refreshInoreaderAppAuth()
+            vm.pendingInoreaderAppId = null
+            vm.pendingInoreaderAppKey = null
+        }?.access
     }
     if (token.isNullOrBlank()) return vm.repo.appCtx.getString(R.string.login_oauth_exchange)
     vm.connectAccount(service, token, "", refreshToken)

@@ -116,7 +116,7 @@ fun StatsScreen(vm: PressVM) {
         }
         if (s.perCategory.isNotEmpty()) {
             Text(stringResource(R.string.ui_temps_par_dossier), style = MaterialTheme.typography.titleMedium)
-            val maxCat = s.perCategory.maxOfOrNull { it.second } ?: 1
+            val maxCat = s.perCategory.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
             s.perCategory.forEach { (label, secs) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

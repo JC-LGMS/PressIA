@@ -286,3 +286,8 @@ dependencies {
     // réelle est nécessaire pour tester le registre de comptes (et la sauvegarde).
     testImplementation("org.json:json:20260814")
 }
+
+ksp {
+    // Schémas Room exportés : base de référence pour les migrations et leurs tests.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}

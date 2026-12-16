@@ -4,6 +4,14 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
+    "Auditoria de controlo: feeds partilhados, adição de feeds, diário e migração Room",
+    "Correções dos pontos restantes da auditoria.\n\nUm feed partilhado entre duas contas mantém agora a pasta do seu primeiro proprietário mesmo quando este não o arquivou em lado nenhum (a pasta já não salta a cada sincronização). Adicionar um feed aplica de imediato as regras ativas e atualiza os widgets. Uma recusa definitiva na fila é registada com o rótulo completo da conta, que o estado do feed encontra. Os widgets esperam pelo fim da sua atualização antes de devolver o controlo (sem perda se o processo morrer logo após uma leitura). As estatísticas por pasta distinguem as pastas homónimas por serviço, e um teste instrumentado verifica toda a cadeia de migrações Room v1 → v12."
+    ),
+    "2026-12-16|23:28|Corrections d'audit : comptes, règles, widgets et statistiques" to ChangelogTranslation(
+    "Correções de auditoria: contas, regras, widgets e estatísticas",
+    "Várias correções de fiabilidade e apresentação.\n\nOs IDs de aplicação Inoreader introduzidos para OAuth só são guardados após uma troca bem-sucedida: uma introdução errada já não quebra todas as contas Inoreader. O registo de contas já não mantém o seu bloqueio durante as chamadas de rede ao adicionar uma conta, e a recuperação inicial de uma conta preserva o proprietário de um feed partilhado. A aplicação das regras está serializada (destaques e notificações já não se sobrepõem) e uma notificação de regra abre a pesquisa certa no arranque a frio. Os artigos dos feeds locais já não enchem a fila de saída. Os widgets atualizam-se após eliminar uma conta ou um feed e após a primeira sincronização, e as suas atualizações são agrupadas durante a leitura rápida. As estatísticas por feed já não juntam dois feeds com o mesmo nome nem dividem por zero. As notificações de regra atualizam a sua intenção, dois rótulos de acessibilidade estão traduzidos e o esquema Room é exportado."
+    ),
     "2026-12-16|01:20|Lecture vocale : la notification média réutilise l'activité ouverte" to ChangelogTranslation(
     "Leitura de voz: a notificação multimédia reutiliza a atividade aberta",
     "Abrir o artigo a partir da notificação multimédia durante a leitura criava uma segunda atividade com a sua própria sessão de leitura inativa: a barra de leitura parecia fechada e o seu botão não controlava a leitura em curso. `MainActivity` passa a `singleTop` no manifesto e a intenção da notificação usa um código de pedido distinto: a atividade já aberta recebe o toque e reencontra a sessão em curso."

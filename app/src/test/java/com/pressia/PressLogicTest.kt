@@ -1861,6 +1861,28 @@ class PressLogicTest {
         assertTrue(com.pressia.data.sameAccount("feedly#ab12", "feedly#ab12"))
         assertFalse(com.pressia.data.sameAccount("feedly#ab12", "feedly#cd34"))
         assertFalse(com.pressia.data.sameAccount(null, "feedly#ab12"))
+        // Flux partagé : le premier propriétaire est conservé, y compris sans dossier.
+        val partage = com.pressia.data.local.SubscriptionEntity(
+            id = "feed/x", title = "X", categoryId = "cat-b", provider = "feedly#b"
+        )
+        val premier = com.pressia.data.local.SubscriptionEntity(
+            id = "feed/x", title = "X", categoryId = null, provider = "feedly#a", sortOrder = 3
+        )
+        val conserve = com.pressia.data.preserveSharedFeedOwner(partage, premier, "feedly#b", 7)
+        assertEquals("feedly#a", conserve.provider)
+        assertNull(conserve.categoryId)
+        assertEquals(7, conserve.sortOrder)
+        val propre = com.pressia.data.preserveSharedFeedOwner(
+            partage,
+            com.pressia.data.local.SubscriptionEntity(
+                id = "feed/x", title = "X", categoryId = "cat-b", provider = "feedly#b"
+            ),
+            "feedly#b",
+            4
+        )
+        assertEquals("cat-b", propre.categoryId)
+        assertEquals("feedly#b", propre.provider)
+        assertEquals(4, propre.sortOrder)
     }
 
     @Test fun `registre de comptes aller-retour`() {

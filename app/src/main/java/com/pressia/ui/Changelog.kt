@@ -74,6 +74,23 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.66",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Audit de contrôle : flux partagés, ajout de flux, journal et migration Room",
+                "Corrections des points restants de l'audit.\n\nUn flux partagé entre deux comptes garde désormais le dossier de son premier propriétaire même quand celui-ci ne l'a rangé dans aucun dossier (le dossier ne saute plus à chaque synchronisation). L'ajout d'un flux applique aussitôt les règles actives et rafraîchit les widgets. Un refus définitif en file est journalisé au libellé complet du compte, retrouvé par l'état du flux. Les widgets attendent la fin de leur rafraîchissement avant de rendre la main (plus de perte si le processus meurt juste après une lecture). Les statistiques par dossier précisent les homonymes par service, et un test instrumenté vérifie la chaîne complète des migrations Room v1 → v12.",
+                time = "00:01"
+            ),
+            ChangelogItem(
+                "2026-12-16",
+                "Corrections d'audit : comptes, règles, widgets et statistiques",
+                "Divers correctifs de fiabilité et d'affichage.\n\nLes identifiants d'application Inoreader saisis pour OAuth ne sont enregistrés qu'après un échange réussi : une saisie erronée ne casse plus tous les comptes Inoreader. Le registre des comptes ne garde plus son verrou pendant les appels réseau d'ajout, et le rattrapage d'un compte préserve le propriétaire d'un flux partagé. L'application des règles est sérialisée (surbrillances et notifications ne se chevauchent plus) et une notification de règle ouvre la bonne recherche au démarrage à froid. Les articles des flux locaux n'encombrent plus la file montante. Les widgets se mettent à jour après suppression d'un compte ou d'un flux et après la première synchro, et leurs rafraîchissements sont regroupés pendant la lecture rapide. Les statistiques par flux ne fusionnent plus deux flux homonymes et ne divisent plus par zéro. Les notifications de règle actualisent leur intention, deux libellés d'accessibilité sont traduits et le schéma Room est exporté.",
+                time = "23:28"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.65",
         listOf(
             ChangelogItem(

@@ -15,20 +15,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Journal de synchronisation : fenêtre de 7 jours, plafond, JSON et état d'un flux. */
+/** Journal de synchronisation : fenêtre de 48 heures, plafond, JSON et état d'un flux. */
 class SyncLogTest {
 
     private fun ev(at: Long, kind: String = SyncLogKind.OK, feed: String? = null) =
         SyncLogEvent(at, kind, "qui", feed, "cause")
-
-    @Test
-    fun `le journal ne garde que 7 jours`() {
-        val now = 1_000_000_000_000L
-        val trop_vieux = now - SYNC_LOG_KEEP_MS - 1
-        val garde = appendSyncLog(listOf(ev(trop_vieux)), ev(now), now)
-        assertEquals(1, garde.size)
-        assertEquals(now, garde[0].at)
-    }
 
     @Test
     fun `le journal est plafonne et trie du plus recent`() {

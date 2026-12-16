@@ -82,14 +82,20 @@ class AccountService(
         val svc = service.lowercase()
         val p = providerFor(svc)
         val userId = runCatching { p.userId(token) }.getOrDefault("")
+        // Comptes préexistants sans identifiant distant (versions antérieures) : une seule
+        // résolution chacun, persistée — sinon chaque reconnexion recréerait un doublon.
+        // Les appels réseau se font **hors** d'`accountMutex` : il ne doit pas retenir le
+        // registre pendant un délai réseau.
+        val resolved = all()
+            .filter { it.service == svc && it.userId.isBlank() }
+            .mapNotNull { acc ->
+                runCatching { p.userId(acc.token) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }?.let { acc.id to it }
+            }
+            .toMap()
         val account = accountMutex.withLock {
-            var accounts = all()
-            // Comptes préexistants sans identifiant distant (versions antérieures) : une seule
-            // résolution chacun, persistée — sinon chaque reconnexion recréerait un doublon.
-            accounts.filter { it.service == svc && it.userId.isBlank() }.forEach { acc ->
-                runCatching { p.userId(acc.token) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { uid ->
-                    accounts = accounts.map { if (it.id == acc.id) it.copy(userId = uid) else it }
-                }
+            var accounts = all().map { acc ->
+                resolved[acc.id]?.let { acc.copy(userId = it) } ?: acc
             }
             accounts = AccountStore.refreshToken(accounts, service, token, name, userId, refreshToken)
             val added = accounts.first { it.token == token && it.service == svc }

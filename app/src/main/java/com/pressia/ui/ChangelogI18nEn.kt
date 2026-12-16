@@ -4,6 +4,14 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
+    "Follow-up audit: shared feeds, feed adding, journal and Room migration",
+    "Fixes for the remaining audit points.\n\nA feed shared between two accounts now keeps its first owner's folder even when that owner has not filed it anywhere (the folder no longer jumps on every sync). Adding a feed immediately applies active rules and refreshes widgets. A permanent queue refusal is logged with the account's full label, so the feed's status can find it. Widgets wait for their refresh to finish before returning (no loss if the process dies right after a read). Per-folder statistics distinguish same-named folders by service, and an instrumented test checks the full Room migration chain v1 → v12."
+    ),
+    "2026-12-16|23:28|Corrections d'audit : comptes, règles, widgets et statistiques" to ChangelogTranslation(
+    "Audit fixes: accounts, rules, widgets and statistics",
+    "Various reliability and display fixes.\n\nInoreader application IDs entered for OAuth are only saved after a successful exchange: a wrong entry no longer breaks every Inoreader account. The account registry no longer holds its lock during network calls when adding an account, and a new account's backfill preserves the owner of a shared feed. Applying rules is serialized (highlights and notifications no longer overlap) and a rule notification opens the right search on a cold start. Local feed articles no longer clutter the outgoing queue. Widgets update after deleting an account or feed and after the first sync, and their refreshes are coalesced during fast reading. Per-feed statistics no longer merge two same-named feeds and no longer divide by zero. Rule notifications update their intent, two accessibility labels are translated and the Room schema is exported."
+    ),
     "2026-12-16|01:20|Lecture vocale : la notification média réutilise l'activité ouverte" to ChangelogTranslation(
     "Speech playback: the media notification reuses the open activity",
     "Opening the article from the media notification during playback created a second activity with its own inactive playback session: the playback bar looked closed and its button did not control the ongoing playback. `MainActivity` is now `singleTop` in the manifest and the notification intent uses a distinct request code: the already open activity receives the tap and finds the ongoing session."

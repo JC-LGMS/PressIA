@@ -45,6 +45,7 @@ import com.pressia.ui.*
 import com.pressia.ui.theme.PressIATheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -236,9 +237,10 @@ class MainActivity : ComponentActivity() {
                 val ruleIntent = ruleFromNotification
                 LaunchedEffect(ruleIntent.value) {
                     val id = ruleIntent.value ?: return@LaunchedEffect
+                    // Les règles arrivent de DataStore de façon asynchrone : on attend
+                    // réellement leur première émission avant de consommer l'intention.
+                    val rule = vm.repo.rulesFlow.first().firstOrNull { it.id == id }
                     ruleIntent.value = null
-                    // Les règles arrivent de DataStore : on attend qu'elles soient là.
-                    val rule = vm.rules.firstOrNull { it.id == id }
                     if (rule != null) {
                         vm.dismissRuleNotice(rule.id)
                         vm.runRule(rule)

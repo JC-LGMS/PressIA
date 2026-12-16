@@ -88,7 +88,7 @@ fun InoreaderIdsDialog(
                         IconButton({ showKey = !showKey }) {
                             Icon(
                                 if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                if (showKey) "masquer l'App Key" else "montrer l'App Key",
+                                stringResource(if (showKey) R.string.inoreader_key_hide else R.string.inoreader_key_show),
                                 Modifier.size(18.dp)
                             )
                         }

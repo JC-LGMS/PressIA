@@ -56,17 +56,51 @@ class StatsService(
         val perDay = dao.readsPerLocalDay(f, to)
         val seconds = dao.secondsBetween(f, to)
         val quick = dao.readWithoutOpeningBetween(f, to)
-        val titles = dao.subscriptions().associateBy({ it.id }, { it.title })
-        val cats = dao.categories().associateBy({ it.id }, { it.label })
-        val perCategory = dao.secondsByCategory(f, to)
-            .map { (cats[it.categoryId] ?: it.categoryId.orEmpty()) to it.secs }
+        val subs = dao.subscriptions()
+        val titles = subs.associateBy({ it.id }, { it.title })
+        val catRows = dao.categories()
+        val cats = catRows.associateBy({ it.id }, { it.label })
+        val catById = catRows.associateBy { it.id }
+        val catSeconds = dao.secondsByCategory(f, to)
+        val catTitleOf = { id: String -> cats[id] ?: id }
+        val duplicatedCats = catSeconds.map { catTitleOf(it.categoryId.orEmpty()) }
+            .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        val perCategory = catSeconds
+            .map { row ->
+                val id = row.categoryId.orEmpty()
+                val base = catTitleOf(id)
+                val label = if (base in duplicatedCats) {
+                    val provider = catById[id]?.provider
+                    val detail = if (provider != null && !isLocalProvider(provider)) {
+                        serviceLabel(providerBase(provider))
+                    } else ""
+                    if (detail.isNotBlank()) "$base ($detail)" else base
+                } else base
+                label to row.secs
+            }
             .filter { it.first.isNotBlank() }
         // Les traces d'un flux supprimé sont conservées (les stats ne repartent pas de zéro avec
         // un compte) : sans titre en base, ses lectures se regroupent sous un même libellé.
-        val perFeed = dao.secondsByFeed(f, to)
-            .groupBy { titles[it.feedId] ?: deletedFeedLabel }
-            .map { (label, rows) -> label to (rows.sumOf { it.secs } to rows.sumOf { it.c }) }
-            .sortedByDescending { it.second.first }
+        // Regroupement par identifiant de flux (et non par titre) : deux flux homonymes ne
+        // doivent pas additionner leurs lectures ; leurs libellés sont précisés par l'hôte.
+        val byFeed = dao.secondsByFeed(f, to).groupBy { it.feedId }
+        val titleOf = { id: String -> titles[id] ?: deletedFeedLabel }
+        val duplicated = byFeed.keys.groupingBy(titleOf).eachCount().filterValues { it > 1 }.keys
+        val subById = subs.associateBy { it.id }
+        val detail = { feedId: String ->
+            val sub = subById[feedId]
+            val raw = sub?.siteUrl?.takeIf { it.isNotBlank() }
+                ?: sub?.url?.takeIf { it.isNotBlank() } ?: feedId
+            val host = Regex("https?://([^/]+)").find(raw)?.groupValues?.getOrNull(1)
+                ?.removePrefix("www.").orEmpty()
+            if (host.isNotBlank()) host else sub?.let { serviceLabel(providerBase(it.provider)) }.orEmpty()
+        }
+        val perFeed = byFeed.map { (feedId, rows) ->
+            val base = titleOf(feedId)
+            val label = if (base in duplicated) detail(feedId).takeIf { it.isNotBlank() }
+                ?.let { "$base ($it)" } ?: base else base
+            label to (rows.sumOf { it.secs } to rows.sumOf { it.c })
+        }.sortedByDescending { it.second.first }
         val ex = dao.extractStatsBetween(f, to).associate { it.ok to it.c }
         ReadingStats(
             totalOpens = total,

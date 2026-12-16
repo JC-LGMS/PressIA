@@ -40,7 +40,7 @@ object RuleNotifier {
                 Intent(ctx, MainActivity::class.java)
                     .putExtra(EXTRA_RULE, notice.rule.id)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             postNotification(
                 ctx = ctx,

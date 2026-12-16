@@ -1014,6 +1014,10 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   devant la partie longue. Son échec est avalé par `reconcileAccount`, l'attendre ne peut pas faire
   échouer la synchro. Mesure : `reconcileReadState <compte> : Nms (N non-lus distants, N lus,
   N rouverts)`.
+- **Le geste de rafraîchissement éteint son spinner après `delay(100)`** (`StreamScreen` /
+  `SubscriptionsScreen`) : c'est normal, deux autres indicateurs visuels prennent le relais — le
+  bandeau en haut et le bandeau en bas (les étapes `syncStep` et le message `syncMsg` de fin de
+  passe). Ne pas remplacer ce délai par une attente de la fin de synchro.
 - **Un compte en échec est nommé** : `failuresByAccount` (libellé → cause : « délai dépassé »,
   « réseau indisponible », « HTTP 500 ») alimente `finishSync` (« Synchronisation incomplète :
   Inoreader (délai dépassé) »). Sans cela, un compte en échec annonçait « Synchronisation

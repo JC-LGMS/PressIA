@@ -230,6 +230,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     private var searchJob: Job? = null
     /** Règles enregistrées (voir `data/Rules.kt`), suivies depuis DataStore. */
     var rules by mutableStateOf<List<Rule>>(emptyList())
+    /** Identifiants Inoreader saisis pour le flux OAuth : en mémoire jusqu'à l'échange réussi. */
+    var pendingInoreaderAppId: String? = null
+    var pendingInoreaderAppKey: String? = null
     /** Règle en cours de modification : la page Recherche paramétrée la reprend à l'enregistrement. */
     var editingRule by mutableStateOf<Rule?>(null)
     /**
@@ -1054,7 +1057,23 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                             // ses flux et son rappel d'avancement dans des champs partagés, une passe
                             // qui se chevauche les écraserait (flux ajouté pendant une synchro).
                             // target non nul = ajout d'un flux local : le seul cas qui retente un 404 X.
-                            repo.withSyncLock { repo.syncDown(target, retryX404 = target != null) }
+                            repo.withSyncLock {
+                                repo.syncDown(target, retryX404 = target != null)
+                                // Même fin que le pipeline : les règles actives s'appliquent au
+                                // nouveau flux et les widgets le voient tout de suite.
+                                try {
+                                    repo.applyRules()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                                try {
+                                    com.pressia.widget.refreshAllWidgets(repo.appCtx)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
                             val n = repo.countArticlesOfFeed(link)
                             messages += if (n > 0) repo.appCtx.appString(R.string.add_ok, where, n)
                             else repo.appCtx.appString(R.string.add_empty, where)
