@@ -859,13 +859,13 @@ fun centeredStopIndex(lastUnread: Int, visibleCount: Int): Int =
     (lastUnread - visibleCount / 2).coerceAtLeast(0)
 
 /**
- * Index paresseux du dernier non-lu « simple » (un non-lu étoilé ou rangé dans « Read later »
- * ne compte pas : [isExcluded], typiquement l'étoile effective qui couvre les deux), en-têtes
- * de jour ET intercalaires comptés : la LazyColumn ajoute un espace avant chaque en-tête sauf
- * le premier, donc l'index affiché dépasse celui dans [items]. Vaut -1 si aucun. Pur et testé.
+ * Index paresseux du dernier non-lu (favoris et « Read later » compris : ils restent non lus
+ * après un marquage de masse), en-têtes de jour ET intercalaires comptés : la LazyColumn
+ * ajoute un espace avant chaque en-tête sauf le premier, donc l'index affiché dépasse celui
+ * dans [items]. Vaut -1 si aucun. Pur et testé.
  */
-fun lastUnreadLazyIndex(items: List<StreamItem>, isExcluded: (ArticleEntity) -> Boolean = { false }): Int {
-    val p = items.indexOfLast { it is StreamItem.Art && it.article.unread && !isExcluded(it.article) }
+fun lastUnreadLazyIndex(items: List<StreamItem>): Int {
+    val p = items.indexOfLast { it is StreamItem.Art && it.article.unread }
     if (p < 0) return -1
     val gaps = items.subList(0, p).count { it is StreamItem.Day } -
         if (items.firstOrNull() is StreamItem.Day) 1 else 0
@@ -1268,9 +1268,9 @@ fun ArticleList(
             { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 },
             articles.size, onEndReached
         )
-        // Position du dernier non-lu « simple » (la grille n'a pas d'en-têtes : index direct).
+        // Position du dernier non-lu (la grille n'a pas d'en-têtes : index direct).
         val unreadStopPos = remember(articles, stopAtUnread) {
-            if (stopAtUnread) articles.indexOfLast { it.unread && !vm.starState(it) } else -1
+            if (stopAtUnread) articles.indexOfLast { it.unread } else -1
         }
         // Valeurs vivantes : la descente charge des pages, donc la liste et l'arrêt changent
         // pendant l'action — la lambda du bouton, elle, garde la composition qui l'a créée.
@@ -1346,10 +1346,10 @@ fun ArticleList(
             { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 },
             grouped.size, onEndReached
         )
-        // Position du dernier non-lu « simple » (ni étoile ni « Read later »), en-têtes de
-        // jour ET intercalaires inclus (voir lastUnreadLazyIndex).
+        // Position du dernier non-lu, en-têtes de jour ET intercalaires inclus (voir
+        // lastUnreadLazyIndex).
         val unreadStopPos = remember(grouped, stopAtUnread) {
-            if (stopAtUnread) lastUnreadLazyIndex(grouped) { vm.starState(it) } else -1
+            if (stopAtUnread) lastUnreadLazyIndex(grouped) else -1
         }
         // Valeurs vivantes (voir la branche magazine).
         val articlesNow by rememberUpdatedState(articles)

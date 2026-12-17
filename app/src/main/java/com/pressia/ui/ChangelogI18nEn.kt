@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|23:33|Bouton descendre : l'arrêt compte les favoris et Read later" to ChangelogTranslation(
+    "Go-to-bottom arrow: the stop includes favorites and Read later",
+    "The lists' go-to-bottom arrow stopped at the last unread while skipping starred articles or ones in \u201CRead later\u201D: it therefore stopped above them. They stay unread after a bulk marking, so they now count like the others and the stop goes down to the list's actual last unread."
+    ),
     "2026-12-17|23:17|Lecture vidéo écran éteint et corrections d'audit" to ChangelogTranslation(
     "Screen-off video playback and audit fixes",
     "Screen-off video: sound continues with the screen off (partial wake lock released on pause or end), the player pauses when leaving the app with the screen on, and the YouTube logo opens the watch page outside the WebView; fixes for the 15 other audit points.\n\n" +

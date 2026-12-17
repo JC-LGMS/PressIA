@@ -70,6 +70,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.72",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Bouton descendre : l'arrêt compte les favoris et Read later",
+                "Le bouton « descendre » des listes s'arrêtait au dernier non-lu en écartant les articles étoilés ou rangés dans « Read later » : il s'arrêtait donc au-dessus d'eux. Ils restent non lus après un marquage de masse, ils comptent désormais comme les autres et l'arrêt va jusqu'au dernier non-lu réel de la liste.",
+                time = "23:33"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.71",
         listOf(
             ChangelogItem(

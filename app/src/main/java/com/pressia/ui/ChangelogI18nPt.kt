@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|23:33|Bouton descendre : l'arrêt compte les favoris et Read later" to ChangelogTranslation(
+    "Botão de descer: a paragem conta favoritos e Read later",
+    "A seta de descer das listas parava no último não lido ignorando os artigos com estrela ou guardados em \u201CRead later\u201D: por isso parava antes deles. Continuam não lidos depois de uma marcação em massa, por isso contam agora como os outros e a paragem vai até ao último não lido real da lista."
+    ),
     "2026-12-17|23:17|Lecture vidéo écran éteint et corrections d'audit" to ChangelogTranslation(
     "Vídeo com ecrã desligado e correções de auditoria",
     "Vídeo com ecrã desligado: o som continua com o ecrã desligado (bloqueio parcial libertado ao pausar ou ao terminar), o leitor pausa ao sair da aplicação com o ecrã ligado e o logótipo do YouTube abre a página de reprodução fora da WebView; correções dos outros 15 pontos da auditoria.\n\n" +

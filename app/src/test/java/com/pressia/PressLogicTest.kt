@@ -2144,9 +2144,9 @@ class PressLogicTest {
         // Tout lu : -1 (le bouton va tout en bas direct).
         val lus = com.pressia.ui.groupByDay(listOf(art("a", 0, false), art("b", 3, false)), now)
         assertEquals(-1, com.pressia.ui.lastUnreadLazyIndex(lus))
-        // Non-lu étoilé ou « read later » en fin de liste : ignoré, l'arrêt recule au dernier
-        // non-lu simple (ici b).
-        assertEquals(2, com.pressia.ui.lastUnreadLazyIndex(items) { it.id == "d" })
+        // Un non-lu étoilé ou « read later » compte comme les autres : il reste non lu après un
+        // marquage de masse, et le bouton doit s'arrêter dessus (d en 6, pas b en 2).
+        assertEquals(6, com.pressia.ui.lastUnreadLazyIndex(items))
     }
 
     @Test fun `libelle du jeu de favoris`() {
