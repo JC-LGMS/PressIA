@@ -74,6 +74,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.70",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Flèche « descendre » : descente rapide et arrivée complète",
+                "Sur une liste de plusieurs centaines d'articles, la flèche du bas attendait trois secondes et chargeait des pages inutiles avant de démarrer : la recherche d'un non-lu plus ancien comptait l'article déjà chargé le plus ancien comme « plus ancien ». Elle ne demande plus de page que lorsqu'il en manque vraiment, et la descente animée est bornée dans le temps comme la remontée, au lieu d'utiliser `animateScrollToItem` sur de longues listes.",
+                time = "14:14"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.69",
         listOf(
             ChangelogItem(

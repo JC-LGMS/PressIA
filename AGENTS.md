@@ -2092,16 +2092,20 @@ elle-même vit dans `ImagePass`.)*
   que la liste grandit (`SCROLL_END_PAGE_WAIT_MS`, 3 s sans croissance = fin du périmètre —
   le délai couvre la requête Room d'une page). Le premier appui garde l'arrêt sur le dernier
   non-lu (`downTarget`) **sauf quand rien de lu ne suit** : là, l'arrêt serait la fin de la
-  page chargée, et le bouton va jusqu'au dernier article du flux. Vers le haut, rien à faire :
-  les pages s'ajoutent **en dessous** (`ORDER BY published DESC`), l'élément 0 est donc déjà
-  le plus récent.
+  page chargée, et le bouton va jusqu'au dernier article du flux. L'arrêt sur le dernier non-lu
+  passe par `LazyListState.animateToItem` / `LazyGridState.animateToItem` : même descente
+  continue bornée que la remontée (`TOP_REWIND_MS`), `animateScrollToItem` mettant des dizaines
+  de secondes sur des centaines d'articles. Vers le haut, rien à faire : les pages s'ajoutent
+  **en dessous** (`ORDER BY published DESC, id DESC`), l'élément 0 est donc déjà le plus récent.
   - **L'arrêt doit viser le plus ancien non lu du flux, pas de la page chargée.** La liste
     n'étant lue que par tranches de 200, l'arrêt calculé sur les articles présents tombait au
     dernier non-lu de la tranche — bien avant le vrai. Comme les non-lus sont dispersés (un lu
     ne dit pas qu'il n'y en a plus derrière), la seule réponse exacte vient de la base :
     `dao.hasUnreadOlder` / `PressVM.hasUnreadOlder` demandent « reste-t-il un non-lu plus ancien
-    que cet article, dans ce périmètre ? » (même filtre que `streamFlow`, `published <=` pour ne
-    pas sauter une date égale) et `loadUntilReadBoundary` charge la page suivante tant que oui,
+    que cet article, dans ce périmètre ? » (même filtre et même ordre que `streamFlow`,
+    `published DESC, id DESC`, l'article lui-même **exclu** : `published <=` seul se comptait
+    lui-même et rechargeait une page dans le vide, trois secondes d'attente à chaque appui) et
+    `loadUntilReadBoundary` charge la page suivante tant que oui,
     en attendant que la liste grandisse (`SCROLL_END_PAGE_WAIT_MS`). La lambda vient de l'écran
     (`hasUnreadOlder` d'`ArticleList` : `StreamScreen` la fournit, l'écran Recherche non — ses
     résultats n'ont pas de périmètre de flux et l'arrêt reste sur ce qui est chargé).
