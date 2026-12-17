@@ -908,6 +908,32 @@ suspend fun LazyGridState.animateToTop() {
     scrollToItem(0)
 }
 
+/**
+ * Descente animée jusqu'à [target] (arrêt du bouton « bas ») : même bornage que la remontée,
+ * `animateScrollToItem` mettant des dizaines de secondes sur des centaines d'articles. Passé
+ * [TOP_REWIND_MS] on se pose directement sur la cible.
+ */
+suspend fun LazyListState.animateToItem(target: Int) {
+    val start = System.currentTimeMillis()
+    while (firstVisibleItemIndex < target) {
+        if (System.currentTimeMillis() - start >= TOP_REWIND_MS) break
+        scrollBy(layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat())
+        withFrameNanos { }
+    }
+    scrollToItem(target)
+}
+
+/** Même descente animée pour la vue magazine (grille d'articles). */
+suspend fun LazyGridState.animateToItem(target: Int) {
+    val start = System.currentTimeMillis()
+    while (firstVisibleItemIndex < target) {
+        if (System.currentTimeMillis() - start >= TOP_REWIND_MS) break
+        scrollBy(layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat())
+        withFrameNanos { }
+    }
+    scrollToItem(target)
+}
+
 /** Attente d'une page de plus quand on descend au bas de la liste (voir [LazyListState.scrollToEnd]). */
 private const val SCROLL_END_PAGE_WAIT_MS = 3000L
 
@@ -917,13 +943,14 @@ private const val SCROLL_END_PAGE_WAIT_MS = 3000L
  * La liste est paginée : se poser sur le dernier élément fait demander la page suivante
  * (`EndReachedEffect` → `loadMoreStream`). On attend donc que la liste grandisse et on
  * recommence ; sans croissance dans le délai, c'est la fin du périmètre (ou aucune page à
- * demander, `onEndReached` absent) et l'arrêt est bon.
+ * demander, `onEndReached` absent) et l'arrêt est bon. Chaque étape passe par [animateToItem],
+ * même descente animée bornée que la remontée ([animateToTop]).
  */
 suspend fun LazyListState.scrollToEnd() {
     while (true) {
         val n = layoutInfo.totalItemsCount
         if (n <= 0) return
-        scrollToItem(n - 1)
+        animateToItem(n - 1)
         // La page suivante arrive par Room, à la composition suivante.
         val grew = withTimeoutOrNull(SCROLL_END_PAGE_WAIT_MS) {
             snapshotFlow { layoutInfo.totalItemsCount }.first { it > n }
@@ -937,7 +964,7 @@ suspend fun LazyGridState.scrollToEnd() {
     while (true) {
         val n = layoutInfo.totalItemsCount
         if (n <= 0) return
-        scrollToItem(n - 1)
+        animateToItem(n - 1)
         val grew = withTimeoutOrNull(SCROLL_END_PAGE_WAIT_MS) {
             snapshotFlow { layoutInfo.totalItemsCount }.first { it > n }
         }
@@ -1293,7 +1320,7 @@ fun ArticleList(
                             // chargeant les pages (voir scrollToEnd), pas jusqu'à celle chargée.
                             val toEnd = target >= last || unreadStopNow < 0 || unreadStopNow >= last
                             if (toEnd && onEndReached != null) gridState.scrollToEnd()
-                            else gridState.animateScrollToItem(target)
+                            else gridState.animateToItem(target)
                         }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -1384,7 +1411,7 @@ fun ArticleList(
                             // chargeant les pages (voir scrollToEnd), pas jusqu'à celle chargée.
                             val toEnd = target >= last || unreadStopNow < 0 || unreadStopNow >= last
                             if (toEnd && onEndReached != null) listState.scrollToEnd()
-                            else listState.animateScrollToItem(target)
+                            else listState.animateToItem(target)
                         }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)

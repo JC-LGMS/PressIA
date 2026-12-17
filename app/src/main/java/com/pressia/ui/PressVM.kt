@@ -792,8 +792,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * « descendre » s'en sert pour charger les pages jusqu'au plus ancien non lu du flux, et pas
      * seulement de la page déjà lue de la base (voir `ArticleList`).
      */
-    suspend fun hasUnreadOlder(published: Long): Boolean =
-        repo.hasUnreadOlder(scope.feedId, scope.categoryId, unreadOnly, published = published)
+    suspend fun hasUnreadOlder(published: Long, id: String): Boolean =
+        repo.hasUnreadOlder(scope.feedId, scope.categoryId, unreadOnly, published = published, id = id)
 
     /** Changement de périmètre ou de filtre : la liste repart de la première page. */
     private fun resetStreamPages() {

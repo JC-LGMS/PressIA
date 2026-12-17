@@ -463,15 +463,17 @@ class PressRepository(
     }
 
     /**
-     * Reste-t-il un non-lu plus ancien que [published] dans le périmètre ? Le bouton
-     * « descendre » charge les pages tant que c'est vrai (voir `loadUntilReadBoundary`).
+     * Reste-t-il un non-lu plus ancien que l'article [id] (publié à [published]) dans le
+     * périmètre ? Le bouton « descendre » charge les pages tant que c'est vrai (voir
+     * `loadUntilReadBoundary`).
      */
     suspend fun hasUnreadOlder(
-        feedId: String?, catId: String?, unreadOnly: Boolean, favScope: String = "", published: Long
+        feedId: String?, catId: String?, unreadOnly: Boolean, favScope: String = "",
+        published: Long, id: String
     ): Boolean {
         val (catIds, catEmpty) = catScope(catId)
         return dao.hasUnreadOlder(
-            feedId, catIds, catEmpty, if (unreadOnly) 1 else 0, favScopeArg(favScope), published
+            feedId, catIds, catEmpty, if (unreadOnly) 1 else 0, favScopeArg(favScope), published, id
         )
     }
     /**

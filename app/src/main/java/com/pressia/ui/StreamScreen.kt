@@ -221,7 +221,7 @@ fun StreamScaffold(
                         // Bas de liste : page suivante (la liste n'est plus plafonnée à 2000).
                         onEndReached = { vm.loadMoreStream(localArticles.size) },
                         // Bouton « descendre » : arrêt sur le plus ancien non lu du flux entier.
-                        hasUnreadOlder = { a -> vm.hasUnreadOlder(a.published) })
+                        hasUnreadOlder = { a -> vm.hasUnreadOlder(a.published, a.id) })
                 }
             }
             if (onSwipeBack != null && backDrag > 0f) {

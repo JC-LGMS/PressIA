@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|14:14|Flèche « descendre » : descente rapide et arrivée complète" to ChangelogTranslation(
+    "“Go to bottom” arrow: fast descent and full arrival",
+    "On a list of several hundred articles, the bottom arrow waited three seconds and loaded pages for nothing before starting: the check for an older unread article counted the oldest already-loaded article itself as “older”. It now requests a page only when one is really missing, and the animated descent is time-bounded like the scroll to top instead of using `animateScrollToItem` over long lists."
+    ),
     "2026-12-17|09:14|Corrections d'audit : comptes, file montante, sauvegarde et affichage" to ChangelogTranslation(
     "Audit fixes: accounts, outgoing queue, backup and display",
     "Fixes for the 14 audit findings.\n\n" +
