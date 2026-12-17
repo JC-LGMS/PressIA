@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.pressia.data.CloudAccount
 import com.pressia.data.remote.InoreaderAuth
 import com.pressia.data.remote.inoreaderAuth
 
@@ -39,16 +41,18 @@ import com.pressia.data.remote.inoreaderAuth
 fun InoreaderIdsDialog(
     appId: String,
     appKey: String,
-    auth: String,
-    hasAccount: Boolean,
+    accounts: List<CloudAccount>,
     onDismiss: () -> Unit,
-    onSave: (appId: String, appKey: String, auth: String) -> Unit
+    onSave: (appId: String, appKey: String, auth: String, accountId: String?) -> Unit
 ) {
     var id by remember { mutableStateOf(appId) }
     var key by remember { mutableStateOf(appKey) }
-    var token by remember { mutableStateOf(auth) }
+    var selectedId by remember { mutableStateOf(accounts.firstOrNull()?.id.orEmpty()) }
+    val account = accounts.firstOrNull { it.id == selectedId }
+    var token by remember(selectedId) { mutableStateOf(account?.token.orEmpty()) }
     var showKey by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
+    val hasAccount = account != null
     // Forme d'authentification déduite du champ : le rappel de l'en-tête envoyé et le
     // libellé s'y adaptent (jeton OAuth ou cookie de session web).
     val cred = inoreaderAuth(token)
@@ -67,6 +71,22 @@ fun InoreaderIdsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (accounts.size > 1) {
+                    Text(
+                        stringResource(R.string.ui_vos_comptes),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    accounts.forEach { acc ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selectedId = acc.id },
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = acc.id == selectedId, onClick = null)
+                            Text(acc.name.ifBlank { acc.label }, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = id,
                     onValueChange = { id = it },
@@ -148,7 +168,7 @@ fun InoreaderIdsDialog(
         },
         confirmButton = {
             TextButton({
-                onSave(id.trim(), key.trim(), token.trim())
+                onSave(id.trim(), key.trim(), token.trim(), account?.id)
                 onDismiss()
             }) { Text(stringResource(R.string.ui_enregistrer)) }
         },

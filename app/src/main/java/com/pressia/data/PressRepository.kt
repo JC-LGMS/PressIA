@@ -59,7 +59,12 @@ internal fun preserveSharedFeedOwner(
     accountId: String,
     sortOrder: Int
 ): SubscriptionEntity {
-    if (existing != null && !sameAccount(existing.provider, accountId)) {
+    val sameOwner = existing != null && (
+        sameAccount(existing.provider, accountId) ||
+        // Ancienne base : propriétaire écrit avec le seul nom du service (« feedly »).
+        (!existing.provider.contains('#') && providerBase(existing.provider) == providerBase(accountId))
+    )
+    if (existing != null && !sameOwner) {
         return incoming.copy(
             sortOrder = sortOrder,
             provider = existing.provider,
@@ -142,7 +147,9 @@ class PressRepository(
         // sérialise la synchro et les gestes de l'utilisateur.
         storeArticles = { list, cutoff -> storeArticles(list, keepReadBeforeMs = cutoff) },
         cutoffFor = { cutoffFor(it) },
-        noteRateLimit = { e, service -> noteRateLimit(e, service) },
+        // La clé est l'identifiant du compte, pas son libellé de service : deux comptes
+        // Inoreader en 429 ne doivent pas s'écraser dans la table.
+        noteRateLimit = { e, key, label -> noteRateLimit(e, key, label) },
         pokeLists = { pokeLists() }
     )
 
@@ -224,14 +231,41 @@ class PressRepository(
         try { return block() } finally { syncMutex.unlock() }
     }
 
+    /**
+     * Rattache une fois les lignes d'une ancienne base (propriétaire écrit « feedly » au lieu
+     * de « feedly#ab12 ») au compte migré. Sans cela, `preserveSharedFeedOwner` garde
+     * l'ancienne clé et `deleteAccount` ne retrouve jamais ces flux.
+     */
+    @Volatile private var legacyProvidersNormalized = false
+    private val legacyProvidersMutex = Mutex()
+
+    suspend fun normalizeLegacyProviders() {
+        if (legacyProvidersNormalized) return
+        legacyProvidersMutex.withLock {
+            if (legacyProvidersNormalized) return@withLock
+            // Un processus lancé par WorkManager ne passe pas par PressVM : l'ancien couple
+            // PROVIDER/TOKEN doit être repris ici avant de chercher les comptes migrés.
+            accountService.migrateLegacy()
+            val accounts = accountService.all()
+            if (accounts.isEmpty()) return@withLock
+            for (acc in accounts) {
+                val service = providerBase(acc.id)
+                if (service.isBlank() || service == acc.id || service == LOCAL_PROVIDER) continue
+                dao.reassignSubscriptions(service, acc.id)
+                dao.reassignCategories(service, acc.id)
+            }
+            legacyProvidersNormalized = true
+        }
+    }
+
 
     /**
      * Supprime un compte : ses dossiers, ses flux et les articles mis en cache disparaissent.
      * Les autres comptes — y compris un compte du même service — n'en pâtissent pas.
      *
-     * Ordre voulu : registre, base, préférences, fichiers. Les suppressions SQL sont rapides ;
-     * le ménage des fichiers est lent (milliers de miniatures) et passe en dernier pour
-     * qu'une interruption ne laisse que des fichiers orphelins (inoffensifs, repris par le
+     * Ordre voulu : registre, base, préférences, fichiers. La transaction base passe avant le
+     * retrait du registre et le ménage des fichiers (lent, tuable sans casse) reste en dernier
+     * pour qu'une interruption ne laisse que des fichiers orphelins (inoffensifs, repris par le
      * prochain nettoyage) au lieu d'abonnements fantômes. Le cache Coil (favicons, images
      * plein format des articles) part aussi : sans cela « Cache utilisé » restait
      * plein de Mo orphelins après la déconnexion. Idem pour la file de sync du compte :
@@ -243,9 +277,11 @@ class PressRepository(
      * service alors que [Prefs.TOKEN] appartenait encore à l'ancien compte.
      */
     suspend fun deleteAccount(accountId: String) = withContext(Dispatchers.IO) {
-        // Registre puis alertes : le service tient `accountMutex`/`expiredMutex`, le dépôt ne
-        // touche plus directement à ces tables.
-        val remaining = accountService.remove(accountId)
+        normalizeLegacyProviders()
+        // Les comptes restants sont lus avant la suppression : la transaction base doit réussir
+        // avant de retirer le compte du registre, sinon une erreur laisse des flux orphelins
+        // qu'aucun écran ne peut plus supprimer.
+        val remaining = accountService.all().filterNot { it.id == accountId }
         // Flux du compte **avant** toute réaffectation : leur file montante doit partir avec
         // eux. Après, les lignes confiées à un survivant ne sont plus retrouvées, et leurs
         // actions (lues, étoiles) partaient vers un compte qui ne connaît pas ces articles.
@@ -307,9 +343,8 @@ class PressRepository(
         // orphelins **non enregistrés** partent : un « Read later » d'un flux non suivi (ou une
         // étoile locale) survit à la déconnexion d'un compte.
         val orphanImages = imagesOf(htmlSizesOf(dao.orphanArticleIds(unsavedOnly = 1)))
-        // Six écritures qui doivent aller ensemble : le registre (DataStore) est déjà vidé, donc
-        // une coupure au milieu laisserait des flux et des articles qu'aucun compte ne réclame,
-        // et que plus aucun nettoyage ne reprendrait.
+        // Six écritures qui doivent aller ensemble : une coupure au milieu laisserait des flux et
+        // des articles qu'aucun compte ne réclame, et que plus aucun nettoyage ne reprendrait.
         db.withTransaction {
             dao.clearArticlesOf(accountId)
             // Par paquets : un compte de plus de 999 flux dépassait la limite de variables.
@@ -329,6 +364,8 @@ class PressRepository(
             // ceux d'un autre compte, notamment, ne doivent pas disparaître avec celui-ci.
             dao.deleteUnsavedOrphanArticles()
         }
+        // La base est propre : retirer le compte du registre (et ses alertes) maintenant.
+        accountService.remove(accountId)
         // Les traces de lecture et d'extraction **restent** : elles ne servent qu'aux
         // statistiques, qui ne doivent pas repartir de zéro parce qu'un compte est supprimé
         // (au plus leurs lectures s'affichent sous « Flux supprimé »). Seule la file montante
@@ -808,14 +845,20 @@ class PressRepository(
                 // Par paquets : un dossier de plus de 999 flux dépassait la limite de
                 // variables de SQLite.
                 else feedIds.chunked(500).sumOf { dao.markFeedsRead(it, now) }
-                if (n > 0) marker = now
-                // Un marquage global part sur **une ligne par compte** (voir `markAllReadRows`) :
-                // un compte à session expirée garde ainsi la sienne en file jusqu'à sa
-                // reconnexion, au lieu de voir le marquage global retiré après le seul
-                // compte joignable.
-                val accountIds = if (feedIds.isEmpty()) accountService.all().map { it.id } else emptyList()
-                dao.enqueueAll(markAllReadRows(feedIds, accountIds))
-                -1
+                if (n > 0) {
+                    marker = now
+                    // Un marquage global part sur **une ligne par compte** (voir `markAllReadRows`) :
+                    // un compte à session expirée garde ainsi la sienne en file jusqu'à sa
+                    // reconnexion, au lieu de voir le marquage global retiré après le seul
+                    // compte joignable.
+                    val accountIds = if (feedIds.isEmpty()) accountService.all().map { it.id } else emptyList()
+                    dao.enqueueAll(markAllReadRows(feedIds, accountIds))
+                    -1
+                } else {
+                    // Aucun article local marqué : ne pas envoyer un marquage de masse au
+                    // serveur, qui fermerait des articles jamais vus ou arrivés entre-temps.
+                    0
+                }
             } else {
                 // Repli à l'unité quand des favoris/read later traînent, ou quand le compte ne
                 // sait pas pousser un marquage de masse (`FeedProvider.bulkMarkAllRead`) : la
@@ -1150,8 +1193,8 @@ class PressRepository(
      * Mémorise un 429 (avec son `Retry-After`) sans avaler l'erreur : les échecs par compte
      * restent contenus, mais le message final dira que la synchro n'a pas pu avoir lieu.
      */
-    fun noteRateLimit(e: Throwable, service: String) {
-        rateLimitOf(e, service)?.let { rateFailures[service] = it }
+    fun noteRateLimit(e: Throwable, key: String, service: String = key) {
+        rateLimitOf(e, service)?.let { rateFailures[key] = it }
     }
 
     /**
@@ -1405,6 +1448,7 @@ class PressRepository(
      * de [syncImages]) ; les comptes cloud partent en parallèle, l'ordre varie.
      */
     suspend fun syncDown(feedId: String? = null, withThumbs: Boolean = true, onSource: ((String) -> Unit)? = null, retryX404: Boolean = false): Int = withContext(Dispatchers.IO) {
+        normalizeLegacyProviders()
         val max = maxItems()
         val t0 = System.currentTimeMillis()
         var added = 0
@@ -1487,7 +1531,7 @@ class PressRepository(
                                 // « annulée » continue en tâche de fond (résurrection
                                 // d'articles après une déconnexion, verrou jamais rendu).
                                 if (it is CancellationException) throw it
-                                noteRateLimit(it, account.label)
+                                noteRateLimit(it, account.id, account.label)
                                 // Clé = identifiant du compte : le libellé du service seul
                                 // faisait écraser l'échec d'un compte Feedly par l'autre.
                                 failuresByAccount[account.id] = syncFailureCause(it)
@@ -1555,6 +1599,7 @@ class PressRepository(
     suspend fun initialSync(accountId: String): Int = withSyncLock {
         withContext(Dispatchers.IO) {
             try {
+            normalizeLegacyProviders()
             rateFailures.clear()
             failuresByAccount.clear()
             val account = accountService.all().firstOrNull { it.id == accountId } ?: return@withContext 0
@@ -1698,7 +1743,7 @@ class PressRepository(
             }
         }.onFailure {
             if (it is CancellationException) throw it
-            noteRateLimit(it, account.label)
+            noteRateLimit(it, account.id, account.label)
             android.util.Log.e("PressIA", "reconcile ${account.id} failed", it)
         }
     }
@@ -1753,7 +1798,7 @@ class PressRepository(
         runCatching { providerFor(account.provider).unreadCountsByFeed(account.token) }
             .onFailure {
                 if (it is CancellationException) throw it
-                noteRateLimit(it, account.label)
+                noteRateLimit(it, account.id, account.label)
                 android.util.Log.w("PressIA", "rattrapage ${account.id} : compteurs injoignables ($it)")
             }
             .getOrNull()?.filterKeys { it in subIds }
@@ -1922,7 +1967,7 @@ class PressRepository(
                     runCatching { p.unreadCountsByFeed(account.token) }
                         .onFailure {
                             if (it is CancellationException) throw it
-                            noteRateLimit(it, account.label)
+                            noteRateLimit(it, account.id, account.label)
                         }
                         .getOrNull().also { msCounts = System.currentTimeMillis() - s }
                 }
@@ -2370,7 +2415,7 @@ class PressRepository(
             val page = runCatching { p.stream(account.token, null, categoryId, pageSize, continuation, newerThanMs) }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    noteRateLimit(it, account.label)
+                    noteRateLimit(it, account.id, account.label)
                     android.util.Log.e("PressIA", "backfill ${account.id} page failed", it)
                     if (isAuthFailure(it)) {
                         authFailed = true
@@ -2466,13 +2511,15 @@ class PressRepository(
         var emptyStreak = 0
         var continuation: String? = null
         var authFailed = false
+        // La file ne change pas pendant la pagination : une seule lecture pour toutes les pages.
+        val pendingReads = dao.pendingReadIds().toSet()
         while (seen < backfillSafetyCap) {
             // `getOrNull` et non `getOrElse` : sortir de la boucle depuis une lambda inline
             // (`break`) est une fonctionnalité expérimentale de Kotlin.
             val page = runCatching { p.stream(account.token, feedId, null, pageSize, continuation, newerThanMs) }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    noteRateLimit(it, account.label)
+                    noteRateLimit(it, account.id, account.label)
                     android.util.Log.e("PressIA", "backfill ${account.id} page failed", it)
                     if (isAuthFailure(it)) {
                         authFailed = true
@@ -2502,7 +2549,11 @@ class PressRepository(
             // Hors favoris : les lignes plus vieilles que la fenêtre sautent (sauf déjà
             // connues ou marquées, voir withinHistory).
             val fresh = withinHistory(page.articles, cutoff, known)
-            added += storeArticles(capByQuota(fresh, counts, known, keep), keepReadBeforeMs = cutoffFor(p.id))
+            added += storeArticles(
+                capByQuota(fresh, counts, known, keep),
+                keepReadBeforeMs = cutoffFor(p.id),
+                pendingReads = pendingReads
+            )
             seen += page.articles.size
             onProgress?.invoke(seen)
             // Passe par flux : quota atteint sans rien de nouveau à rafraîchir — les pages
@@ -2649,7 +2700,9 @@ class PressRepository(
                 }
                 if (s.categoryId != restored) moves.getOrPut(restored) { mutableListOf() } += s.id
             }
-            moves.forEach { (target, ids) -> dao.moveFeeds(ids, target) }
+            moves.forEach { (target, ids) ->
+                ids.chunked(500).forEach { dao.moveFeeds(it, target) }
+            }
         }
     }
 
@@ -2943,7 +2996,7 @@ class PressRepository(
             }
             suspend fun postpone(rows: List<SyncActionEntity>, e: Throwable) {
                 android.util.Log.w("PressIA", "file: ${rows.size} ${rows.firstOrNull()?.kind} reportée : ${e::class.java.simpleName} ${e.message}")
-                noteRateLimit(e, account.label)
+                noteRateLimit(e, account.id, account.label)
                 if (isAuthFailure(e)) accountService.markExpired(account.id)
                 // Refus définitif (4xx explicite) : aucun nouvel essai ne le changera. La ligne
                 // est jetée tout de suite — la garder la ferait retenter à chaque passe et
@@ -3041,7 +3094,7 @@ class PressRepository(
                                     .onSuccess { accountService.clearExpired(acc.id) }
                                     .onFailure { e ->
                                         if (e is CancellationException) throw e
-                                        noteRateLimit(e, acc.label)
+                                        noteRateLimit(e, acc.id, acc.label)
                                         if (isAuthFailure(e)) accountService.markExpired(acc.id)
                                         throw e
                                     }
@@ -3464,6 +3517,7 @@ class PressRepository(
      * du seul compte coché restait attribué à ce fantôme au lieu d'être supprimé.
      */
     suspend fun feedFollowers(feedId: String): List<FeedFollower> = withContext(Dispatchers.IO) {
+        normalizeLegacyProviders()
         val key = feedUrlKey(feedId)
         val accounts = accountService.all()
         val owner = dao.subscription(feedId)?.provider?.takeIf { id -> accounts.any { it.id == id } }
@@ -3500,6 +3554,7 @@ class PressRepository(
         survivorId: String? = null,
         onStep: ((String) -> Unit)? = null
     ): Boolean = withContext(Dispatchers.IO) {
+        normalizeLegacyProviders()
         val sub = dao.subscription(feedId) ?: return@withContext false
         val accounts = accountService.all()
         val targets = from.filter { f -> accounts.any { it.id == f.accountId } }

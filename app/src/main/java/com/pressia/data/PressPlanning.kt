@@ -219,7 +219,11 @@ fun undoneReadRows(page: List<QueuedAction>, queued: List<QueuedAction>): Set<Lo
     val unreads = queued.filter { it.kind == "unread" }.groupBy { it.articleId }
     val drop = mutableSetOf<Long>()
     page.filter { it.kind == "read" }.forEach { read ->
-        val undo = unreads[read.articleId]?.firstOrNull { it.createdAt >= read.createdAt }
+        // `createdAt` seul ne suffit pas : deux actions dans la même milliseconde sont
+        // départagées par `rowId` (même ordre que la requête de la file).
+        val undo = unreads[read.articleId]?.firstOrNull {
+            it.createdAt > read.createdAt || (it.createdAt == read.createdAt && it.rowId > read.rowId)
+        }
         if (undo != null) {
             drop += read.rowId
             drop += undo.rowId
@@ -235,14 +239,17 @@ fun undoneReadRows(page: List<QueuedAction>, queued: List<QueuedAction>): Set<Lo
  */
 internal fun chunkByHtmlSize(
     items: List<Pair<String, Int>>,
-    budget: Int = 250_000
+    budget: Int = 250_000,
+    maxItems: Int = 500
 ): List<List<String>> {
     val out = ArrayList<List<String>>()
     var cur = ArrayList<String>()
     var used = 0
     for ((id, size) in items) {
         val s = size.coerceAtLeast(0)
-        if (cur.isNotEmpty() && used + s > budget) {
+        // Le plafond de variables SQLite (~999 sur les anciens Android) s'applique aussi :
+        // des articles vides (taille 0) ne doivent pas former un paquet de plusieurs milliers d'ID.
+        if (cur.isNotEmpty() && (cur.size >= maxItems || used + s > budget)) {
             out += cur
             cur = ArrayList()
             used = 0

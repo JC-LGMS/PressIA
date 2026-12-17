@@ -4,6 +4,16 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|09:14|Corrections d'audit : comptes, file montante, sauvegarde et affichage" to ChangelogTranslation(
+    "Audit fixes: accounts, outgoing queue, backup and display",
+    "Fixes for the 14 audit findings.\n\n" +
+        "- Feeds and folders from an old database (owner written as “feedly”) are attached to the migrated account, so shared-feed ownership and account deletion find them again.\n" +
+        "- Backup: a file exported without tokens no longer replaces the device's accounts.\n" +
+        "- SQLite: identifiers are split in chunks of 500 in image batches and feed moves; deleting an account only removes it from the registry once the database is cleaned.\n" +
+        "- Outgoing queue: undo separates two actions in the same millisecond by queue order, “mark all read” sends nothing when no article is marked, and backfill no longer reads the queue on every page.\n" +
+        "- Accounts: 429s are tracked per account (two Inoreader accounts no longer overwrite each other), the Inoreader IDs dialog lets you pick the account, and rapid read/star toggles are serialized.\n" +
+        "- Display: “Yesterday” handles daylight saving time, date formats are cached, text-style patterns are precompiled, and Miniflux/FreshRSS server entry shares a single URL normalisation."
+    ),
     "2026-12-17|02:20|Ajout d'un flux depuis une vidéo ou un Short YouTube ou un tweet" to ChangelogTranslation(
     "Adding a feed from a YouTube video or Short, or a tweet",
     "Pasting a YouTube video or Short URL into the add-feed field adds the RSS feed of the channel that published it; pasting a tweet URL adds its X account's timeline, normalised to `x.com/<account>`. When the tweet URL has no handle (`x.com/i/status/…`), the fxtwitter relay finds its author. The resolution applies whichever PressIA account is chosen (Local or aggregator): an aggregator receives the resolved feed address, and the account choice is still offered when several accounts are configured."

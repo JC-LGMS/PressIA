@@ -37,19 +37,8 @@ data class MinifluxAuth(val baseUrl: String, val userId: String, val apiKey: Str
  * de base compris. Le schéma est ajouté quand il manque, les barres de fin et un `/v1` collé
  * en trop sont retirés (l'API l'ajoute elle-même : le doubler donnait un 404).
  */
-fun minifluxBaseUrl(raw: String): String {
-    var t = raw.trim()
-    if (t.isEmpty()) return ""
-    if (!t.contains("://")) t = "https://$t"
-    val lower = t.lowercase()
-    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return ""
-    val scheme = if (lower.startsWith("http://")) "http://" else "https://"
-    var host = t.substring(scheme.length)
-        .substringBefore('?').substringBefore('#')
-        .trimEnd('/')
-    if (host.endsWith("/v1")) host = host.dropLast(3).trimEnd('/')
-    return if (host.isBlank()) "" else scheme + host
-}
+fun minifluxBaseUrl(raw: String): String =
+    normalizeServerBaseUrl(raw, "/v1")
 
 /** Le serveur Miniflux est-il en clair (HTTP) ? Même avertissement que pour FreshRSS. */
 fun minifluxIsCleartext(server: String): Boolean =

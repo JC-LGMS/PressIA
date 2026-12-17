@@ -1436,6 +1436,38 @@ class PressLogicTest {
         assertEquals("Aujourd'hui", com.pressia.ui.dayLabel(com.pressia.ui.dayKey(now), now))
         assertEquals("Hier", com.pressia.ui.dayLabel(com.pressia.ui.dayKey(now - 86_400_000L), now))
     }
+    @Test fun `libelle de jour relatif gere le passage a l heure d ete`() {
+        val old = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris"))
+            // 30 mars 2026 00:30 CEST : le 29 mars n'a duré que 23 heures.
+            val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Paris")).apply {
+                clear(); set(2026, java.util.Calendar.MARCH, 30, 0, 30, 0)
+            }
+            val now = cal.timeInMillis
+            val yesterdayKey = com.pressia.ui.dayKey(
+                java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Paris")).apply {
+                    clear(); set(2026, java.util.Calendar.MARCH, 29, 12, 0, 0)
+                }.timeInMillis
+            )
+            assertEquals("Hier", com.pressia.ui.dayLabel(yesterdayKey, now))
+        } finally {
+            java.util.TimeZone.setDefault(old)
+        }
+    }
+    @Test fun `formats de date caches suivent le fuseau systeme`() {
+        val old = java.util.TimeZone.getDefault()
+        try {
+            val ts = 1_767_268_800_000L // 1er janvier 2026 12:00 UTC
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+            val utc = com.pressia.ui.fmtTime(ts, java.util.Locale.FRANCE)
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris"))
+            val paris = com.pressia.ui.fmtTime(ts, java.util.Locale.FRANCE)
+            assertTrue(utc != paris)
+        } finally {
+            java.util.TimeZone.setDefault(old)
+        }
+    }
     @Test fun `image du flux déjà presente detectee comme doublon`() {
         assertTrue(com.pressia.ui.isSameImage("https://cdn.ex.com/photo.jpg?w=800", "https://cdn.ex.com/photo.jpg"))
         assertTrue(com.pressia.ui.isSameImage("//cdn.ex.com/photo.jpg", "https://www.cdn.ex.com/photo.jpg"))
@@ -1896,6 +1928,17 @@ class PressLogicTest {
         assertEquals("cat-b", propre.categoryId)
         assertEquals("feedly#b", propre.provider)
         assertEquals(4, propre.sortOrder)
+        // Ancienne base : le propriétaire « feedly » seul est le compte migré, pas un intrus.
+        val legacy = com.pressia.data.preserveSharedFeedOwner(
+            partage,
+            com.pressia.data.local.SubscriptionEntity(
+                id = "feed/x", title = "X", categoryId = null, provider = "feedly"
+            ),
+            "feedly#b",
+            5
+        )
+        assertEquals("feedly#b", legacy.provider)
+        assertEquals(5, legacy.sortOrder)
     }
 
     @Test fun `registre de comptes aller-retour`() {
@@ -2275,6 +2318,20 @@ class PressLogicTest {
         // Aucun « unread » en face : la lecture part normalement.
         assertTrue(
             com.pressia.data.undoneReadRows(listOf(row(7, "a5", "read", 100)), listOf(row(7, "a5", "read", 100))).isEmpty()
+        )
+        // Même milliseconde : seul un « unread » postérieur (rowId plus grand) annule le read.
+        assertTrue(
+            com.pressia.data.undoneReadRows(
+                listOf(row(2, "a6", "read", 100)),
+                listOf(row(1, "a6", "unread", 100), row(2, "a6", "read", 100))
+            ).isEmpty()
+        )
+        assertEquals(
+            setOf(3L, 4L),
+            com.pressia.data.undoneReadRows(
+                listOf(row(3, "a7", "read", 100)),
+                listOf(row(3, "a7", "read", 100), row(4, "a7", "unread", 100))
+            )
         )
     }
 
@@ -3224,6 +3281,10 @@ class PressLogicTest {
             chunkByHtmlSize(listOf("a" to 200_000, "b" to 100_000))
         )
         assertTrue(chunkByHtmlSize(emptyList()).isEmpty())
+        // Le nombre d'identifiants est plafonné même quand le HTML est vide (limite SQLite).
+        val many = (1..600).map { "id$it" to 0 }
+        val chunks = chunkByHtmlSize(many)
+        assertEquals(listOf(500, 100), chunks.map { it.size })
     }
 
     @Test fun `choix de portee suit l ordre de l accueil`() {

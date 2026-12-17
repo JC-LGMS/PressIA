@@ -1647,9 +1647,6 @@ class FreshRssProvider : InoreaderProvider() {
      */
     override fun streamPath(stream: String): String =
         java.net.URLEncoder.encode(stream, "UTF-8").replace("+", "%20")
-
-    /** Rien à capturer : FreshRSS ne se connecte pas par une session web dans l'application. */
-    override suspend fun verifyWebSession(tokens: List<String>): WebSession? = null
 }
 
 /**

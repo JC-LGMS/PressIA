@@ -4,6 +4,16 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|09:14|Corrections d'audit : comptes, file montante, sauvegarde et affichage" to ChangelogTranslation(
+    "Correzioni di audit: account, coda in uscita, backup e visualizzazione",
+    "Correzioni dei 14 punti dell'audit.\n\n" +
+        "- Feed e cartelle di un vecchio database (proprietario scritto come «feedly») vengono associati all'account migrato, così la proprietà di un feed condiviso e l'eliminazione di un account li ritrovano.\n" +
+        "- Backup: un file esportato senza token non sostituisce più gli account del dispositivo.\n" +
+        "- SQLite: gli identificatori vengono divisi in gruppi di 500 nei pacchetti di immagini e negli spostamenti di feed; eliminare un account lo rimuove dal registro solo dopo la pulizia del database.\n" +
+        "- Coda in uscita: l'annullamento distingue due azioni nello stesso millisecondo in base all'ordine della coda, «segna tutto come letto» non invia nulla quando non viene segnato alcun articolo e il recupero non rilegge più la coda a ogni pagina.\n" +
+        "- Account: i 429 vengono seguiti per account (due account Inoreader non si sovrascrivono più), la finestra degli identificativi Inoreader permette di scegliere l'account e i rapidi cambi di lettura/stella sono serializzati.\n" +
+        "- Interfaccia: «Ieri» tiene conto del passaggio all'ora legale, i formati di data sono in cache, i modelli di stile del testo sono precompilati e l'inserimento di un server Miniflux/FreshRSS condivide un'unica normalizzazione dell'indirizzo."
+    ),
     "2026-12-17|02:20|Ajout d'un flux depuis une vidéo ou un Short YouTube ou un tweet" to ChangelogTranslation(
     "Aggiungere un feed da un video o Short di YouTube o da un tweet",
     "Incollare l'URL di un video o Short di YouTube nel campo di aggiunta di un feed aggiunge il feed RSS del canale che lo ha pubblicato; incollare l'URL di un tweet aggiunge la timeline del suo account X, normalizzata su `x.com/<account>`. Quando l'URL del tweet non contiene il nome (`x.com/i/status/…`), il relè fxtwitter ne trova l'autore. La risoluzione si applica qualunque sia l'account PressIA scelto (Locale o aggregatore): un aggregatore riceve l'indirizzo del feed risolto, e la scelta dell'account resta proposta quando sono configurati più account."

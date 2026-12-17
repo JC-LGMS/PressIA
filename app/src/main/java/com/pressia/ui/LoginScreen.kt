@@ -102,8 +102,8 @@ fun LoginScreen(
     var inoAppKey by remember { mutableStateOf("") }
 
     val accounts = vm.accounts
-    /** Compte Inoreader connecté : c'est lui qui porte l'en-tête d'authentification (AUTH). */
-    val inoAccount = accounts.firstOrNull { it.service == "inoreader" }
+    /** Comptes Inoreader connectés : c'est l'un d'eux qui porte l'en-tête d'authentification (AUTH). */
+    val inoAccounts = accounts.filter { it.service == "inoreader" }
     // Comptes à la session expirée : avertis avec réinvite (boutons de connexion existants).
     val expired by vm.expiredAccounts.collectAsState()
 
@@ -695,10 +695,9 @@ fun LoginScreen(
         InoreaderIdsDialog(
             appId = inoAppId,
             appKey = inoAppKey,
-            auth = inoAccount?.token.orEmpty(),
-            hasAccount = inoAccount != null,
+            accounts = inoAccounts,
             onDismiss = { showInoreaderIds = false },
-            onSave = { appId, appKey, auth ->
+            onSave = { appId, appKey, auth, accountId ->
                 scope.launch {
                     // Un identifiant égal à la valeur par défaut est stocké **vide** : la
                     // valeur par défaut reste ainsi vivante (elle peut être mise à jour) et
@@ -716,7 +715,7 @@ fun LoginScreen(
                         vm.repo.refreshInoreaderAppAuth()
                     }
                     writeAppAuth(rawId(appId), rawKey(appKey))
-                    val acc = inoAccount
+                    val acc = inoAccounts.firstOrNull { it.id == accountId }
                     val newToken = auth.trim().takeIf { it.isNotBlank() && acc != null && it != acc.token }
                     // Un identifiant d'application faux est **global** à tous les comptes
                     // Inoreader : on le valide avec un vrai appel avant de le garder. Jeton

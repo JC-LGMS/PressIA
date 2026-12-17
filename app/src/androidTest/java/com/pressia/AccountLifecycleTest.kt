@@ -140,6 +140,57 @@ class AccountLifecycleTest : AppTest() {
         }
     }
 
+    /** Ancienne base : un propriétaire écrit « feedly » / « inoreader » suit le compte migré. */
+    @Test
+    fun normalisation_des_anciens_proprietaires_rattache_flux_et_dossiers() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prepare(prefs)
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.upsertCategories(
+                    listOf(
+                        CategoryEntity("cat-legacy", "Legacy", provider = "feedly"),
+                        CategoryEntity("cat-other", "Autre", provider = "inoreader")
+                    )
+                )
+                dao.upsertSubscriptions(
+                    listOf(
+                        SubscriptionEntity(
+                            id = "feed/legacy", title = "Ancien", provider = "feedly",
+                            categoryId = "cat-legacy"
+                        ),
+                        SubscriptionEntity(
+                            id = "feed/other", title = "Autre", provider = "inoreader"
+                        )
+                    )
+                )
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(),
+                    inoreader = FakeInoreader(followed = false)
+                )
+                repo.normalizeLegacyProviders()
+
+                assertEquals("feedly#aa", dao.subscription("feed/legacy")?.provider)
+                assertEquals("inoreader#bb", dao.subscription("feed/other")?.provider)
+                assertEquals(
+                    "le dossier suit le compte de son service",
+                    "feedly#aa",
+                    dao.categories().first { it.id == "cat-legacy" }.provider
+                )
+                assertEquals(
+                    "aucun dossier local n'est touché",
+                    "inoreader#bb",
+                    dao.categories().first { it.id == "cat-other" }.provider
+                )
+            } finally {
+                db.close()
+            }
+        }
+    }
+
     /** Et si personne ne le suit, la ligne part (les favoris, eux, restent des orphelins). */
     @Test
     fun suppression_de_compte_retire_un_flux_que_personne_ne_suit() = runBlocking {

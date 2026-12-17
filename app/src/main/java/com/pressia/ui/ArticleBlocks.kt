@@ -173,21 +173,33 @@ internal val ARTICLE_SELECTOR =
  */
 internal const val MAX_NEST = 100
 
+private val UNDERLINE_TAGS = setOf("u", "ins")
+private val STRIKE_TAGS = setOf("s", "del", "strike")
+private val UNDERLINE_STYLE = Regex("text-decoration[^;]*underline", RegexOption.IGNORE_CASE)
+private val STRIKE_STYLE = Regex("text-decoration[^;]*line-through", RegexOption.IGNORE_CASE)
+
 /**
  * Texte souligné ? Balises `u` et `ins`, ou style en ligne `text-decoration: underline` (les flux
  * emploient les deux ; Readability retire les styles, pas les balises). La détection remonte à
  * tous les descendants de l'élément.
  */
 internal fun isUnderlined(el: org.jsoup.nodes.Element): Boolean =
-    el.tagName() in setOf("u", "ins") || hasTextDecoration(el, "underline")
+    el.tagName() in UNDERLINE_TAGS || hasTextDecoration(el, "underline")
 
 /** Texte barré ? Balises `s`, `del` et `strike`, ou style en ligne `line-through`. */
 internal fun isStruck(el: org.jsoup.nodes.Element): Boolean =
-    el.tagName() in setOf("s", "del", "strike") || hasTextDecoration(el, "line-through")
+    el.tagName() in STRIKE_TAGS || hasTextDecoration(el, "line-through")
 
 /** Le style en ligne de l'élément demande-t-il ce trait (`underline`, `line-through`) ? */
-internal fun hasTextDecoration(el: org.jsoup.nodes.Element, value: String): Boolean =
-    Regex("text-decoration[^;]*$value", RegexOption.IGNORE_CASE).containsMatchIn(el.attr("style"))
+internal fun hasTextDecoration(el: org.jsoup.nodes.Element, value: String): Boolean {
+    val style = el.attr("style")
+    if (style.isEmpty()) return false
+    return when (value) {
+        "underline" -> UNDERLINE_STYLE
+        "line-through" -> STRIKE_STYLE
+        else -> Regex("text-decoration[^;]*$value", RegexOption.IGNORE_CASE)
+    }.containsMatchIn(style)
+}
 
 /**
  * Mise en forme en ligne en cours de parcours d'un conteneur : chaque morceau de texte est

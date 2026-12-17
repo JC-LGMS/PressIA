@@ -245,7 +245,7 @@ class FolderService(
             pushes.forEach { (cat, feeds, newId) ->
                 if (newId != null) {
                     dao.insertCategory(CategoryEntity(id = newId, label = name, provider = cat.provider))
-                    dao.moveFeeds(feeds, newId)
+                    feeds.chunked(500).forEach { dao.moveFeeds(it, newId) }
                     dao.deleteCategory(cat.id)
                 } else {
                     dao.renameCategory(cat.id, name)
@@ -304,7 +304,7 @@ class FolderService(
         targets.forEach { (cat, feeds) ->
             // Les flux contenus sont explicitement détachés : la clé étrangère les détachait de la
             // même façon, mais on veut un état net explicite et indépendant du ordre des requêtes.
-            dao.moveFeeds(feeds, null)
+            feeds.chunked(500).forEach { dao.moveFeeds(it, null) }
             dao.deleteCategory(cat.id)
         }
         true
@@ -341,7 +341,7 @@ class FolderService(
         if (subs.isEmpty()) return@withContext false
         if (categoryId == null) {
             if (!subs.values.all { pushMove(it, null) }) return@withContext false
-            dao.moveFeeds(feedIds, null)
+            feedIds.chunked(500).forEach { dao.moveFeeds(it, null) }
             return@withContext true
         }
         val ids = resolveCategoryIds(categoryId).orEmpty()

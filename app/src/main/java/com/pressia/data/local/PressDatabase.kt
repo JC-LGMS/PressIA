@@ -228,6 +228,9 @@ interface PressDao {
      */
     @Query("UPDATE subscriptions SET provider = :to WHERE provider = :from")
     suspend fun reassignSubscriptions(from: String, to: String)
+    /** Variante pour les dossiers : migration des anciennes clés « feedly » sans dièse. */
+    @Query("UPDATE categories SET provider = :to WHERE provider = :from")
+    suspend fun reassignCategories(from: String, to: String)
     /** Retire un seul flux (désabonnement d'un flux local). */
     @Query("DELETE FROM subscriptions WHERE id = :feedId")
     suspend fun deleteSubscription(feedId: String)

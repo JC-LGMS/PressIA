@@ -167,6 +167,11 @@ val NON_EXPORTED_PREFS = setOf(
     Prefs.BACKUP_CHECKPOINT.name, Prefs.BACKUP_CHECKPOINT_HASH.name, Prefs.BACKUP_NUDGE_AT.name
 )
 
+/** Comptes portés par une sauvegarde ; le champ `tokens` seul autorise leur lecture. */
+internal fun backupFileAccounts(filePrefs: JSONObject?, hasTokens: Boolean): List<CloudAccount> =
+    if (!hasTokens) emptyList()
+    else AccountStore.parse(TokenVault.reveal(filePrefs?.optString(Prefs.ACCOUNTS.name)))
+
 /**
  * Une préférence du fichier peut-elle être appliquée ? Les clés propres à l'appareil n'en
  * reviennent jamais ; un secret seulement si le fichier a été exporté avec les jetons.
@@ -412,7 +417,7 @@ suspend fun PressRepository.restaurationJson(
     var report = ImportReport()
     // Registre des comptes porté par le fichier (section « options », seulement avec les jetons).
     val filePrefs = root.optJSONObject(Sections.PREFS)
-    val fileAccounts = AccountStore.parse(TokenVault.reveal(filePrefs?.optString(Prefs.ACCOUNTS.name)))
+    val fileAccounts = backupFileAccounts(filePrefs, hasTokens)
     // Comptes de l'appareil : relus avant, puis après la fusion qui suit.
     var accountsNow = AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
 
@@ -437,7 +442,7 @@ suspend fun PressRepository.restaurationJson(
         }
         // Une seule écriture DataStore : `setAll` applique toutes les clés d'un coup.
         report = report.copy(prefs = prefs.setAll(values))
-        if (filePrefs?.has(Prefs.ACCOUNTS.name) == true) {
+        if (hasTokens && filePrefs?.has(Prefs.ACCOUNTS.name) == true) {
             // Un compte connecté depuis la sauvegarde reste connecté (voir [mergeAccounts]) :
             // l'écraser laissait ses flux sans propriétaire, donc définitivement hors synchro.
             accountsNow = mergeAccounts(accountsNow, fileAccounts)

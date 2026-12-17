@@ -4,6 +4,16 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|09:14|Corrections d'audit : comptes, file montante, sauvegarde et affichage" to ChangelogTranslation(
+    "Auditkorrekturen: Konten, Ausgangswarteschlange, Sicherung und Anzeige",
+    "Korrekturen der 14 Auditpunkte.\n\n" +
+        "- Feeds und Ordner aus einer alten Datenbank (Eigentümer als „feedly“ gespeichert) werden dem migrierten Konto zugeordnet, damit die Eigentümerschaft eines geteilten Feeds und die Kontolöschung sie wiederfinden.\n" +
+        "- Sicherung: Eine ohne Tokens exportierte Datei ersetzt nicht mehr die Konten des Geräts.\n" +
+        "- SQLite: Kennungen werden in Bilderstapeln und Feed-Verschiebungen in Blöcken von 500 verarbeitet; beim Löschen eines Kontos wird es erst aus dem Register entfernt, wenn die Datenbank bereinigt ist.\n" +
+        "- Ausgangswarteschlange: Der Rückgängig-Schritt trennt zwei Aktionen derselben Millisekunde nach der Warteschlangenreihenfolge, „Alle als gelesen markieren“ sendet nichts, wenn kein Artikel markiert wird, und der Nachabruf liest die Warteschlange nicht mehr auf jeder Seite neu.\n" +
+        "- Konten: 429-Antworten werden pro Konto verfolgt (zwei Inoreader-Konten überschreiben sich nicht mehr), im Dialog für Inoreader-IDs lässt sich das Konto wählen, und schnelle Gelesen/Stern-Umschaltungen werden serialisiert.\n" +
+        "- Anzeige: „Gestern“ berücksichtigt die Zeitumstellung, Datumsformate werden zwischengespeichert, Textstilmuster vorkompiliert, und die Servereingabe für Miniflux/FreshRSS teilt sich eine einzige URL-Normalisierung."
+    ),
     "2026-12-17|02:20|Ajout d'un flux depuis une vidéo ou un Short YouTube ou un tweet" to ChangelogTranslation(
     "Einen Feed aus einem YouTube-Video oder -Short oder einem Tweet hinzufügen",
     "Wer die URL eines YouTube-Videos oder -Shorts in das Feld zum Hinzufügen eines Feeds einfügt, fügt den RSS-Feed des Kanals hinzu, der es veröffentlicht hat; wer die URL eines Tweets einfügt, fügt die Zeitleiste seines X-Kontos hinzu, normalisiert auf `x.com/<Konto>`. Wenn die Tweet-URL keinen Namen enthält (`x.com/i/status/…`), findet das fxtwitter-Relais seinen Autor. Die Auflösung gilt unabhängig vom gewählten PressIA-Konto (Lokal oder Aggregator): Ein Aggregator erhält die aufgelöste Feed-Adresse, und die Kontowahl wird weiterhin angeboten, wenn mehrere Konten eingerichtet sind."

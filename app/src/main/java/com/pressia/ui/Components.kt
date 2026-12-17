@@ -611,18 +611,38 @@ private fun FeedAvatarContent(feedTitle: String?, iconUrl: String?, sizeDp: Int 
     }
 }
 
+private val dateTimeFormats = ThreadLocal.withInitial { java.util.HashMap<java.util.Locale, DateFormat>() }
+private val timeFormats = ThreadLocal.withInitial { java.util.HashMap<java.util.Locale, DateFormat>() }
+private val dayFormats = ThreadLocal.withInitial { java.util.HashMap<java.util.Locale, DateFormat>() }
+private val fullDateTimeFormats = ThreadLocal.withInitial { java.util.HashMap<java.util.Locale, DateFormat>() }
+
+private fun cachedFormat(
+    cache: ThreadLocal<java.util.HashMap<java.util.Locale, DateFormat>>,
+    locale: java.util.Locale,
+    factory: () -> DateFormat
+): DateFormat {
+    val map = cache.get() ?: java.util.HashMap<java.util.Locale, DateFormat>().also { cache.set(it) }
+    // Un DateFormat garde le fuseau de sa création : le rafraîchir pour suivre un
+    // changement de fuseau système (voyage, heure d'été) sans le recréer.
+    return (map[locale] ?: factory().also { map[locale] = it }).also {
+        it.timeZone = java.util.TimeZone.getDefault()
+    }
+}
+
 fun fmtDate(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
-    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale).format(Date(ts))
+    cachedFormat(dateTimeFormats, locale) {
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
+    }.format(Date(ts))
 } catch (_: Exception) { "" }
 
 /** Heure seule (« 14:32 ») : le jour est porté par l'en-tête de groupe du flux. */
 fun fmtTime(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
-    DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(ts))
+    cachedFormat(timeFormats, locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }.format(Date(ts))
 } catch (_: Exception) { "" }
 
 /** Date seule (« 5/10/26 »), sans l'heure. */
 fun fmtDay(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
-    DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(ts))
+    cachedFormat(dayFormats, locale) { DateFormat.getDateInstance(DateFormat.SHORT, locale) }.format(Date(ts))
 } catch (_: Exception) { "" }
 
 /**
@@ -631,7 +651,9 @@ fun fmtDay(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()
  * (`resources.configuration.locales[0]`), pas forcément celle du système.
  */
 fun fmtDateTime(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(ts))
+    cachedFormat(fullDateTimeFormats, locale) {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
+    }.format(Date(ts))
 } catch (_: Exception) { "" }
 
 /**
@@ -744,15 +766,21 @@ fun dayLabel(
     today: String = com.pressia.AppLanguage.stringOr(R.string.today, "Aujourd'hui"),
     yesterday: String = com.pressia.AppLanguage.stringOr(R.string.yesterday, "Hier"),
     locale: java.util.Locale = com.pressia.AppLanguage.locale()
-): String = when (key) {
-    dayKey(now) -> today
-    dayKey(now - 86400_000L) -> yesterday
-    else -> try {
-        val p = key.split("-").map { it.toInt() }
-        val c = java.util.Calendar.getInstance()
-        c.clear(); c.set(p[0], p[1] - 1, p[2])
-        DateFormat.getDateInstance(DateFormat.FULL, locale).format(c.time)
-    } catch (_: Exception) { key }
+): String {
+    val previousDay = java.util.Calendar.getInstance().apply {
+        timeInMillis = now
+        add(java.util.Calendar.DAY_OF_YEAR, -1)
+    }.timeInMillis
+    return when (key) {
+        dayKey(now) -> today
+        dayKey(previousDay) -> yesterday
+        else -> try {
+            val p = key.split("-").map { it.toInt() }
+            val c = java.util.Calendar.getInstance()
+            c.clear(); c.set(p[0], p[1] - 1, p[2])
+            DateFormat.getDateInstance(DateFormat.FULL, locale).format(c.time)
+        } catch (_: Exception) { key }
+    }
 }
 
 /** Deux URL d'image désignent-elles la même image (CDN, paramètres de requête, variantes de taille) ? */

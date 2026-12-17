@@ -56,6 +56,20 @@ class BackupAuditTest {
         assertFalse(Prefs.PROVIDER.name in avec)
     }
 
+    @Test fun `un fichier sans jetons ne livre pas les comptes`() {
+        val prefs = JSONObject().put(
+            "accounts",
+            """[{"id":"feedly#abcd","provider":"feedly","token":"secret"}]"""
+        )
+        assertTrue(
+            "sans le drapeau tokens, le registre du fichier est ignoré",
+            com.pressia.data.backupFileAccounts(prefs, hasTokens = false).isEmpty()
+        )
+        val avec = com.pressia.data.backupFileAccounts(prefs, hasTokens = true)
+        assertEquals(listOf("feedly#abcd"), avec.map { it.id })
+        assertEquals("secret", avec.single().token)
+    }
+
     @Test fun `format entier flottant accepte et texte refuse`() {
         // org.json rend 1.0 en Double : c'est le même format, il passe.
         checkBackupFormat(JSONObject().put("backupVersion", 1.0).put("app", "PressIA"))

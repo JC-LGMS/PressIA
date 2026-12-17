@@ -38,6 +38,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Périmètre d'une liste ou d'une recherche. [label] est fourni par l'appelant (nom du dossier ou
@@ -708,14 +710,17 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * suspendre.
      */
     fun refreshUnreadOnly() {
+        unreadOnlyJob?.cancel()
+        val expectedKey = unreadScopeKey(scope)
         val job = viewModelScope.launch {
             val data = prefs.data.first()
-            val key = unreadScopeKey(scope)
             val per: Boolean? = runCatching {
                 val o = org.json.JSONObject(data[Prefs.UNREAD_ONLY_BY_FEED].orEmpty())
-                if (o.has(key)) o.optBoolean(key) else null
+                if (o.has(expectedKey)) o.optBoolean(expectedKey) else null
             }.getOrNull()
-            unreadOnly = per ?: true
+            // Un changement de flux pendant la lecture DataStore ne doit pas appliquer
+            // l'ancien réglage au nouveau périmètre.
+            if (unreadScopeKey(scope) == expectedKey) unreadOnly = per ?: true
         }
         unreadOnlyJob = job
     }
@@ -849,6 +854,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         try {
         // Un compte connecté avant la version multi-comptes doit être repris avant d'être listé.
         repo.accountService.migrateLegacy()
+        repo.normalizeLegacyProviders()
         categories = repo.categories()
         folders = repo.folders(mergeFolders.value)
         subs = repo.subscriptions()
@@ -1289,8 +1295,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             }
         }
         // Détail des échecs (comptes) : la modale « Voir le détail » les nomme un par un.
-        syncFailures = fails.map { (label, rl) ->
-            label to rateLimitMessage(rl.service, rl.retryAfterSec, rl.header, repo.appCtx)
+        syncFailures = fails.map { (id, rl) ->
+            failureName(id) to rateLimitMessage(rl.service, rl.retryAfterSec, rl.header, repo.appCtx)
         }
         // Images manquantes : la synchro reste réussie (l'heure a été mise à jour), le message
         // n'en donne que le nombre ; le bandeau propose alors « Voir le détail » (modale).
@@ -1451,55 +1457,63 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             }
         }
     }
+    /** Sérialise les bascules lecture/étoile : deux appuis rapides ne doivent pas se croiser
+     *  sur Dispatchers.IO et finir dans l'ordre inverse. */
+    private val userActionMutex = Mutex()
+
     fun setRead(id: String, unread: Boolean) = viewModelScope.launch {
-        // Passer en lu : rendre l'article « collant » AVANT l'écriture - la réémission du flux
-        // qui suit l'écriture le trouve déjà gardé, sinon la ligne disparaissait puis
-        // réapparaissait (filtre non-lus + pas encore collant entre les deux émissions).
-        // Repasser en non-lu : l'oublier APRÈS l'écriture, pour la raison symétrique.
-        if (!unread) keep(listOf(id))
-        // Une erreur de base (disque plein, base verrouillée) ne doit pas fermer l'application :
-        // l'état local n'a pas été écrit, la synchro suivante ramènera celui du serveur.
-        try {
-            repo.setRead(id, unread)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("PressIA", "lecture non enregistrée : ${e.message}")
-            return@launch
+        userActionMutex.withLock {
+            // Passer en lu : rendre l'article « collant » AVANT l'écriture - la réémission du flux
+            // qui suit l'écriture le trouve déjà gardé, sinon la ligne disparaissait puis
+            // réapparaissait (filtre non-lus + pas encore collant entre les deux émissions).
+            // Repasser en non-lu : l'oublier APRÈS l'écriture, pour la raison symétrique.
+            if (!unread) keep(listOf(id))
+            // Une erreur de base (disque plein, base verrouillée) ne doit pas fermer l'application :
+            // l'état local n'a pas été écrit, la synchro suivante ramènera celui du serveur.
+            try {
+                repo.setRead(id, unread)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("PressIA", "lecture non enregistrée : ${e.message}")
+                return@withLock
+            }
+            if (unread) keepIds.value = keepIds.value - id
+            // La liste de recherche ne s'alimente pas du flux principal : sans ce report, son rond
+            // lu/non-lu y resterait celui d'avant le tap.
+            searchResults = searchResults.map { if (it.id == id) it.copy(unread = unread) else it }
+            // Écran Doublons visible : le groupe doit suivre (l'article lu sort du groupe), sinon la
+            // ligne et le compteur restent affichés comme si l'appui avait échoué.
+            if (dupsActive && !unread) dups = repo.duplicateGroups()
+            // Compteurs du titre, du tiroir et des pastilles : `unreads` est un instantané, et
+            // `repo.setRead` n'émet pas `listsChanged`. Sans ce rappel, le nombre restait à sa
+            // valeur d'avant la lecture jusqu'à la synchronisation suivante. Seuls les compteurs
+            // sont relus : `refreshNow()` rejouait huit requêtes (catégories, dossiers, flux,
+            // identifiants de balayage…) pour un seul article lu.
+            refreshUnreadCounts()
         }
-        if (unread) keepIds.value = keepIds.value - id
-        // La liste de recherche ne s'alimente pas du flux principal : sans ce report, son rond
-        // lu/non-lu y resterait celui d'avant le tap.
-        searchResults = searchResults.map { if (it.id == id) it.copy(unread = unread) else it }
-        // Écran Doublons visible : le groupe doit suivre (l'article lu sort du groupe), sinon la
-        // ligne et le compteur restent affichés comme si l'appui avait échoué.
-        if (dupsActive && !unread) dups = repo.duplicateGroups()
-        // Compteurs du titre, du tiroir et des pastilles : `unreads` est un instantané, et
-        // `repo.setRead` n'émet pas `listsChanged`. Sans ce rappel, le nombre restait à sa
-        // valeur d'avant la lecture jusqu'à la synchronisation suivante. Seuls les compteurs
-        // sont relus : `refreshNow()` rejouait huit requêtes (catégories, dossiers, flux,
-        // identifiants de balayage…) pour un seul article lu.
-        refreshUnreadCounts()
     }
     fun setStar(id: String, star: Boolean) = viewModelScope.launch {
-        // Même garde que `setRead` : une écriture refusée ne doit pas fermer l'application.
-        try {
-            repo.setStarred(id, star)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("PressIA", "étoile non enregistrée : ${e.message}")
-            return@launch
-        }
-        // La liste de recherche ne s'alimente pas du flux principal : sans ce report, l'étoile
-        // y restait celle d'avant le tap (et un second appui ne pouvait plus la retirer).
-        // La base dit ce qui a réellement été posé (étoile locale, ou « Read later » du compte) ;
-        // ses seuls drapeaux sont relus, pas le corps HTML de l'article.
-        val f = repo.flags(id) ?: return@launch
-        searchResults = searchResults.map {
-            if (it.id == id) {
-                it.copy(starred = f.starred, laterSaved = f.laterSaved, laterProvider = f.laterProvider)
-            } else it
+        userActionMutex.withLock {
+            // Même garde que `setRead` : une écriture refusée ne doit pas fermer l'application.
+            try {
+                repo.setStarred(id, star)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("PressIA", "étoile non enregistrée : ${e.message}")
+                return@withLock
+            }
+            // La liste de recherche ne s'alimente pas du flux principal : sans ce report, l'étoile
+            // y restait celle d'avant le tap (et un second appui ne pouvait plus la retirer).
+            // La base dit ce qui a réellement été posé (étoile locale, ou « Read later » du compte) ;
+            // ses seuls drapeaux sont relus, pas le corps HTML de l'article.
+            val f = repo.flags(id) ?: return@withLock
+            searchResults = searchResults.map {
+                if (it.id == id) {
+                    it.copy(starred = f.starred, laterSaved = f.laterSaved, laterProvider = f.laterProvider)
+                } else it
+            }
         }
     }
     /** Article d'un compte dont l'étoile est le « Read later » (Feedly, Inoreader). */

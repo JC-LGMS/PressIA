@@ -74,6 +74,23 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.69",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Corrections d'audit : comptes, file montante, sauvegarde et affichage",
+                "Corrections des 14 points de l'audit.\n\n" +
+                    "- Flux et dossiers d'une ancienne base (propriétaire écrit « feedly ») rattachés au compte migré, pour que le propriétaire d'un flux partagé et la suppression d'un compte les retrouvent.\n" +
+                    "- Sauvegarde : un fichier exporté sans jetons ne remplace plus les comptes de l'appareil.\n" +
+                    "- SQLite : identifiants découpés par 500 dans les paquets d'images et les déplacements de flux ; la suppression d'un compte ne le retire du registre qu'une fois la base nettoyée.\n" +
+                    "- File montante : l'annulation départage deux actions de la même milliseconde par l'ordre de la file, « tout marquer lu » n'envoie rien quand aucun article n'est marqué, et le rattrapage ne relit plus la file à chaque page.\n" +
+                    "- Comptes : les 429 sont suivis par compte (deux comptes Inoreader ne s'écrasent plus), le dialogue des identifiants Inoreader permet de choisir le compte, et les bascules lecture/étoile rapides sont sérialisées.\n" +
+                    "- Interface : « Hier » tient compte du changement d'heure, les formats de date sont mis en cache, les motifs de style de texte sont précompilés, et la saisie d'un serveur Miniflux/FreshRSS partage une seule normalisation d'adresse.",
+                time = "09:14"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.68",
         listOf(
             ChangelogItem(

@@ -31,6 +31,25 @@ const val FRESHRSS_PREFIX = "freshrss|"
 data class FreshRssAuth(val baseUrl: String, val token: String)
 
 /**
+ * Normalise l'adresse d'un serveur auto-hébergé : ajoute `https://` si le schéma manque,
+ * n'accepte que http/https, retire requête, fragment, barres finales et suffixes d'API connus
+ * (« /api/greader.php », « /v1 »). Partagé par FreshRSS et Miniflux.
+ */
+internal fun normalizeServerBaseUrl(raw: String, vararg suffixes: String): String {
+    var t = raw.trim()
+    if (t.isEmpty()) return ""
+    if (!t.contains("://")) t = "https://$t"
+    val lower = t.lowercase()
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return ""
+    val scheme = if (lower.startsWith("http://")) "http://" else "https://"
+    var host = t.substring(scheme.length)
+        .substringBefore('?').substringBefore('#')
+        .trimEnd('/')
+    for (suffix in suffixes) host = host.removeSuffix(suffix).trimEnd('/')
+    return if (host.isBlank()) "" else scheme + host
+}
+
+/**
  * Adresse d'un serveur FreshRSS ramenée à sa racine (`https://freshrss.exemple.org`).
  *
  * Le schéma est ajouté quand il manque (on tape « freshrss.exemple.org »), les barres de fin
@@ -38,21 +57,8 @@ data class FreshRssAuth(val baseUrl: String, val token: String)
  * réglages) est ramenée à la racine : l'API ajoute ce chemin elle-même, le doubler donnait un
  * 404. Rend "" quand l'adresse n'est pas exploitable (protocole autre que http/https).
  */
-fun freshRssBaseUrl(raw: String): String {
-    var t = raw.trim()
-    if (t.isEmpty()) return ""
-    if (!t.contains("://")) t = "https://$t"
-    val lower = t.lowercase()
-    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return ""
-    val scheme = if (lower.startsWith("http://")) "http://" else "https://"
-    // Seul l'hôte et son éventuel chemin comptent : une adresse complète
-    // (`…/api/greader.php`, celle qu'on copie parfois des réglages) est ramenée à la racine,
-    // l'API ajoutant ce chemin elle-même — le doubler donnait un 404.
-    val host = t.substring(scheme.length)
-        .substringBefore('?').substringBefore('#')
-        .trimEnd('/').removeSuffix("/api/greader.php").trimEnd('/')
-    return if (host.isBlank()) "" else scheme + host
-}
+fun freshRssBaseUrl(raw: String): String =
+    normalizeServerBaseUrl(raw, "/api/greader.php")
 
 /**
  * Le serveur est-il en clair (HTTP) ?

@@ -37,7 +37,7 @@ class ReadLaterService(
     private val accountService: AccountService,
     private val storeArticles: suspend (List<ArticleEntity>, Long?) -> Int,
     private val cutoffFor: suspend (String) -> Long?,
-    private val noteRateLimit: (Throwable, String) -> Unit,
+    private val noteRateLimit: (Throwable, String, String) -> Unit,
     private val pokeLists: () -> Unit
 ) {
     /** Empreintes des tableaux par compte (`READLATER_HASHES`) : lecture-modification-écriture. */
@@ -97,7 +97,7 @@ class ReadLaterService(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                noteRateLimit(e, account.label)
+                noteRateLimit(e, account.id, account.label)
                 android.util.Log.e("PressIA", "read later ${account.id} failed", e)
                 if (isAuthFailure(e)) accountService.markExpired(account.id)
                 return 0
@@ -117,7 +117,7 @@ class ReadLaterService(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                noteRateLimit(e, account.label)
+                noteRateLimit(e, account.id, account.label)
                 android.util.Log.e("PressIA", "read later ${account.id} failed", e)
                 if (isAuthFailure(e)) accountService.markExpired(account.id)
                 return 0

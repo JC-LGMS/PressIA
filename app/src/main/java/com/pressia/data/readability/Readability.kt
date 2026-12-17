@@ -58,7 +58,7 @@ object Readability {
     private val CONSENT_MARKERS = listOf(
         "retirer votre consentement", "retirer votre accord", "retirer consentement",
         "accepter l'usage", "cookies et autres traceurs", "politique de protection des données",
-        "prospection commerciale", "gestion de la relation client", "gestion de la relation client",
+        "prospection commerciale", "gestion de la relation client",
         "vous opposer à ces communications", "nous utilisons des cookies",
         "refuser et continuer", "gérer les options de consentement", "j'accepte tout",
         "before you continue to", "accept all cookies", "reject all", "manage your consent",

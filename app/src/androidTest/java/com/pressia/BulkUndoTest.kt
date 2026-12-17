@@ -143,4 +143,28 @@ class BulkUndoTest : AppTest() {
             }
         }
     }
+
+    @Test
+    fun marquage_de_masse_sans_non_lu_ne_pousse_rien() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prepare(provider = "feedly#aa", favorite = false)
+            prefs.set(
+                Prefs.ACCOUNTS,
+                TokenVault.seal(
+                    AccountStore.encode(listOf(CloudAccount("feedly#aa", "feedly", "t1", "Compte", "u1")))
+                )
+            )
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.markIdsRead(listOf("u1", "u2", "u3"), 1_000L)
+                val repo = PressRepository(ctx, db, prefs, feedly = FakeFeedly())
+                assertEquals(null, repo.markAllRead(listOf(feed)))
+                assertEquals("aucune ligne de file ne part", 0, dao.hasQueuedActions())
+            } finally {
+                db.close()
+            }
+        }
+    }
 }
