@@ -8,8 +8,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Notifications des règles : Android 13+ la demande à l'exécution (page Règles). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Lecture vidéo écran éteint : verrou partiel pour garder le son. -->
+    <!-- Lecture vidéo écran éteint : verrou partiel et service de premier plan (le réseau des
+         applications en arrière-plan est coupé par Android une fois l'activité arrêtée). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- Visible depuis l'API 30 seulement, et sans cette déclaration le menu de sélection ne voit
          aucune action de texte des autres applications : `queryIntentActivities` (le nôtre comme
@@ -60,6 +63,12 @@
         <receiver
             android:name=".ui.SpeechActionReceiver"
             android:exported="false" />
+
+        <!-- Lecture vidéo écran éteint : garde le processus au premier plan pour le réseau. -->
+        <service
+            android:name=".ui.VideoPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Widget d'écran : derniers articles d'un périmètre (tout, une règle, un flux ou un
              dossier, ou les articles parus depuis X heures). -->

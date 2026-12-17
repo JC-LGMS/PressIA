@@ -16,12 +16,13 @@ internal fun ensureNotificationChannel(
     ctx: Context,
     channel: String,
     @StringRes nameRes: Int,
-    @StringRes descriptionRes: Int
+    @StringRes descriptionRes: Int,
+    importance: Int = NotificationManager.IMPORTANCE_DEFAULT
 ) {
     val manager = ctx.getSystemService(NotificationManager::class.java) ?: return
     if (manager.getNotificationChannel(channel) != null) return
     manager.createNotificationChannel(
-        NotificationChannel(channel, ctx.appString(nameRes), NotificationManager.IMPORTANCE_DEFAULT)
+        NotificationChannel(channel, ctx.appString(nameRes), importance)
             .apply { description = ctx.appString(descriptionRes) }
     )
 }

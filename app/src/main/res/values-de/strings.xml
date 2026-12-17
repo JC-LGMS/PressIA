@@ -587,6 +587,9 @@
     <string name="sync_detail_intro">Fehlgeschlagene Konten und nicht abgerufene Bilder; alles andere ist aktuell. Diese Fälle werden bei der nächsten Synchronisierung erneut versucht.</string>
     <string name="rules_intro">Eine Regel übernimmt eine Suche (Schlüsselwörter, Bereich, Text oder Titel). Aktiv wird sie nach jeder Synchronisierung angewendet: gefundene Artikel als gelesen markieren, zu Favoriten hinzufügen oder hervorheben und neue melden.</string>
     <string name="speech_channel">Artikel-Vorlesen</string>
+    <string name="video_playback_channel">Videowiedergabe</string>
+    <string name="video_playback_channel_desc">Hält die Videowiedergabe bei ausgeschaltetem Bildschirm am Laufen.</string>
+    <string name="video_playback_title">Video wird abgespielt</string>
     <string name="notif_channel_sync">Neue Artikel</string>
     <string name="notif_channel_sync_desc">Meldet neue Artikel, die die Hintergrundsynchronisierung empfangen hat.</string>
     <string name="notif_sync_title">Neue Artikel</string>

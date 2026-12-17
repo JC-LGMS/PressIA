@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
+    "Video: Wiedergabe bei ausgeschaltetem Bildschirm, vollständige Medienbenachrichtigung und Entsperren",
+    "Videowiedergabe bei ausgeschaltetem Bildschirm: Ein `mediaPlayback`-Vordergrunddienst folgt der tatsächlichen Wiedergabe von YouTube-Videos und `<video>`-Elementen und hält den Netzwerkzugriff verfügbar, sobald die Activity beendet ist (ohne ihn kappt Android DNS und Download, sodass das Video am Pufferende stehen blieb), während ein partieller Wake-Lock den Prozessor wach hält. Seine Benachrichtigung ist eine `MediaStyle`-Medienkarte mit `MediaSessionCompat` — auch ohne `POST_NOTIFICATIONS` sichtbar — und zeigt Videotitel, Kanal, Poster und eine funktionierende Pause-Schaltfläche (bei einem lokalen `<video>` Artikeltitel und Poster). Beim Aufwachen und Entsperren bleibt die WebView sichtbar, solange der Player zusammengesetzt ist: YouTube pausiert nicht mehr; beim Verlassen der App bei eingeschaltetem Bildschirm pausiert es weiterhin, und das YouTube-Logo öffnet die Wiedergabeseite außerhalb der WebView."
+    ),
     "2026-12-17|23:33|Bouton descendre : l'arrêt compte les favoris et Read later" to ChangelogTranslation(
     "Pfeil nach unten: der Halt zählt Favoriten und Read later mit",
     "Der Pfeil nach unten in den Listen hielt beim letzten ungelesenen Artikel an und übersprang dabei markierte Artikel oder solche in \u201CRead later\u201D: Er blieb also vor ihnen stehen. Sie bleiben nach einem Massenmarkieren ungelesen, zählen jetzt wie die anderen, und der Halt geht bis zum wirklich letzten ungelesenen Artikel der Liste."

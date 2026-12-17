@@ -589,6 +589,9 @@
     <string name="sync_detail_intro">Les comptes en échec et les images non récupérées ; tout le reste est à jour. Ces cas seront retentés à la prochaine synchronisation.</string>
     <string name="rules_intro">Une règle reprend une recherche (mots-clés, portée, texte ou titre). Active, elle s\'applique après chaque synchronisation : marquer lu, ajouter aux favoris ou mettre en surbrillance les articles trouvés, et prévenir des nouveaux.</string>
     <string name="speech_channel">Lecture d\'un article</string>
+    <string name="video_playback_channel">Lecture vidéo</string>
+    <string name="video_playback_channel_desc">Maintient la lecture de la vidéo quand l\'écran est éteint.</string>
+    <string name="video_playback_title">Lecture vidéo en cours</string>
     <string name="notif_channel_sync">Nouveaux articles</string>
     <string name="notif_channel_sync_desc">Annonce les nouveaux articles reçus par la synchronisation en arrière-plan.</string>
     <string name="notif_sync_title">Nouveaux articles</string>

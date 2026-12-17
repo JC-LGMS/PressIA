@@ -808,7 +808,8 @@ fun ArticleScreen(
                             playing = playingVideo == b.url,
                             onPlay = { playingVideo = b.url },
                             modifier = Modifier.padding(bottom = 8.dp).fillMaxWidth()
-                                .playerGesture(inPlayer)
+                                .playerGesture(inPlayer),
+                            articleTitle = article?.title
                         )
                     }
                 }

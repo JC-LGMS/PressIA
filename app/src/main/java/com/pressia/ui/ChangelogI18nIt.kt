@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
+    "Video: riproduzione a schermo spento, notifica multimediale completa e sblocco",
+    "Riproduzione video a schermo spento: un servizio in primo piano `mediaPlayback` segue la riproduzione effettiva dei video di YouTube e dei tag `<video>` e mantiene la rete disponibile quando l'attività si ferma (senza di esso Android taglia DNS e download, e il video si fermava alla fine del buffer), mentre un blocco parziale tiene sveglio il processore. La sua notifica è una scheda multimediale `MediaStyle` con `MediaSessionCompat` — visibile anche senza `POST_NOTIFICATIONS` — che mostra titolo del video, canale, locandina e un pulsante pausa funzionante (il titolo e la locandina dell'articolo per una `<video>` locale). Al risveglio e allo sblocco, la WebView resta visibile finché il lettore è composto: YouTube non si mette più in pausa; uscire dall'app a schermo acceso lo mette comunque in pausa, e il logo YouTube apre la pagina di visualizzazione fuori dalla WebView."
+    ),
     "2026-12-17|23:33|Bouton descendre : l'arrêt compte les favoris et Read later" to ChangelogTranslation(
     "Freccia giù: l'arresto conta anche preferiti e Read later",
     "La freccia giù delle liste si fermava all'ultimo non letto ignorando gli articoli con stella o salvati in \u201CRead later\u201D: si fermava quindi prima di loro. Restano non letti dopo un segno di massa, ora contano come gli altri e l'arresto arriva all'ultimo non letto reale della lista."

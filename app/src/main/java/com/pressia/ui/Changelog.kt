@@ -70,6 +70,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.73",
+        listOf(
+            ChangelogItem(
+                "2026-12-18",
+                "Vidéo : lecture écran éteint, notification média complète et déverrouillage",
+                "Lecture vidéo écran éteint : un service de premier plan `mediaPlayback` suit la lecture réelle des vidéos YouTube et des balises `<video>` et laisse le réseau disponible quand l'activité est arrêtée (sans lui Android coupe DNS et téléchargement, la vidéo s'arrêtait au bout du tampon), tandis qu'un verrou partiel garde le processeur éveillé. Sa notification est une carte média `MediaStyle` avec `MediaSessionCompat` — visible même sans `POST_NOTIFICATIONS` — qui affiche le titre de la vidéo, la chaîne, l'affiche et un bouton pause fonctionnel (le titre et le poster de l'article pour une `<video>` locale). Au réveil et au déverrouillage, la WebView reste visible tant que le lecteur est composé : YouTube ne se met plus en pause ; quitter l'application écran allumé le met toujours en pause, et le logo YouTube ouvre la page de lecture hors de la WebView.",
+                time = "00:30"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.72",
         listOf(
             ChangelogItem(

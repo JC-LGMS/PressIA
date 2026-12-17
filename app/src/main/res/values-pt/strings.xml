@@ -587,6 +587,9 @@
     <string name="sync_detail_intro">As contas com falha e as imagens não obtidas; tudo o resto está atualizado. Estes casos serão tentados novamente na próxima sincronização.</string>
     <string name="rules_intro">Uma regra retoma uma pesquisa (palavras-chave, âmbito, texto ou título). Quando ativa, aplica-se depois de cada sincronização: marcar como lido, adicionar aos favoritos ou realçar os artigos encontrados, e avisar dos novos.</string>
     <string name="speech_channel">Leitura de um artigo</string>
+    <string name="video_playback_channel">Reprodução de vídeo</string>
+    <string name="video_playback_channel_desc">Mantém a reprodução do vídeo com o ecrã desligado.</string>
+    <string name="video_playback_title">Vídeo em reprodução</string>
     <string name="notif_channel_sync">Artigos novos</string>
     <string name="notif_channel_sync_desc">Anuncia os artigos novos recebidos pela sincronização em segundo plano.</string>
     <string name="notif_sync_title">Artigos novos</string>

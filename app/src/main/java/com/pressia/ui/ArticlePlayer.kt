@@ -246,7 +246,8 @@ fun VideoPlayer(
     embed: Boolean = false,
     playing: Boolean,
     onPlay: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    articleTitle: String? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -259,12 +260,15 @@ fun VideoPlayer(
     val youtubeId = remember(url) { if (embed) youtubeVideoId(url) else null }
     val watchUrl = remember(youtubeId) { youtubeId?.let { "https://www.youtube.com/watch?v=$it" } }
 
-    // Titre de la vidéo, sous le bloc : demandé à l'ouverture de l'article (oEmbed, mis en
-    // cache), pas à la lecture — il sert d'indication avant tout appui et l'ouvre dans YouTube.
-    var title by remember(youtubeId) { mutableStateOf(youtubeId?.let { youtubeTitles[it] }) }
+    // Titre (et chaîne) de la vidéo, sous le bloc : demandés à l'ouverture de l'article (oEmbed,
+    // mis en cache), pas à la lecture - le titre sert d'indication avant tout appui et l'ouvre
+    // dans YouTube, les deux habillent la notification pendant la lecture.
+    var meta by remember(youtubeId) { mutableStateOf(youtubeId?.let { youtubeMetas[it] }) }
     LaunchedEffect(youtubeId) {
-        if (youtubeId != null && title == null) title = youtubeTitle(youtubeId)
+        if (youtubeId != null && meta == null) meta = youtubeMeta(youtubeId)
     }
+    val title = meta?.title
+    val author = meta?.author
 
     // Affiche : le tap lance la lecture dans l'application (YouTube, fichier média) ou ouvre la
     // vidéo dans le navigateur (autre service d'intégration, qui n'a pas de lecteur ici).
@@ -278,7 +282,7 @@ fun VideoPlayer(
         if (youtubeId != null && playing) {
             // Lecteur YouTube : composé **seulement** à l'appui — une intégration que personne ne
             // regarde n'est ni composée ni chargée.
-            YoutubePlayer(videoId = youtubeId, title = title, poster = poster)
+            YoutubePlayer(videoId = youtubeId, title = title, author = author, poster = poster)
         } else if (!playing) {
             // Affiche (poster) : tap pour lancer la lecture ou ouvrir la vidéo.
             VideoPoster(
@@ -305,9 +309,18 @@ fun VideoPlayer(
                                 android.os.PowerManager.PARTIAL_WAKE_LOCK
                             )
                             start()
+                            VideoPlaybackService.start(
+                                ctx, title = articleTitle, art = poster
+                            )
+                        }
+                        setOnCompletionListener { VideoPlaybackService.stop(ctx) }
+                        setOnErrorListener { _, _, _ ->
+                            VideoPlaybackService.stop(ctx)
+                            false
                         }
                         setVideoURI(android.net.Uri.parse(url))
                         videoView = this
+                        VideoPlaybackService.pauseAction = { pause() }
                     }
                 },
                 modifier = Modifier
@@ -322,15 +335,23 @@ fun VideoPlayer(
                         androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
                             val pm = context.getSystemService(android.os.PowerManager::class.java)
                             // Écran éteint : on laisse jouer le son au lieu de mettre en pause.
-                            if (pm?.isInteractive != false) videoView?.pause()
+                            if (pm?.isInteractive != false) {
+                                videoView?.pause()
+                                VideoPlaybackService.stop(context)
+                            }
                         }
-                        androidx.lifecycle.Lifecycle.Event.ON_DESTROY -> videoView?.pause()
+                        androidx.lifecycle.Lifecycle.Event.ON_DESTROY -> {
+                            videoView?.pause()
+                            VideoPlaybackService.stop(context)
+                        }
                         else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose {
                     lifecycleOwner.lifecycle.removeObserver(observer)
+                    VideoPlaybackService.pauseAction = null
+                    VideoPlaybackService.stop(context)
                     videoView?.stopPlayback()
                     videoView = null
                 }
@@ -605,13 +626,11 @@ internal class PlayerWebView(context: android.content.Context) : android.webkit.
     }
 
     // Écran éteint : la fenêtre passe invisible et Chromium annonce `visibilityState = hidden`
-    // à la page, ce qui fait mettre YouTube en pause. Le lecteur doit continuer à jouer ; c'est
-    // l'application qui le met en pause quand on la quitte (écran allumé, voir [YoutubePlayer]).
+    // à la page, ce qui fait mettre YouTube en pause. Le lecteur doit continuer à jouer (et
+    // rester visible au réveil, verrouillage compris) : c'est l'application qui le met en pause
+    // quand on la quitte écran allumé, par `wv.onPause()` (voir [YoutubePlayer]).
     override fun onWindowVisibilityChanged(visibility: Int) {
-        val pm = context.getSystemService(android.os.PowerManager::class.java)
-        super.onWindowVisibilityChanged(
-            if (pm?.isInteractive == false) android.view.View.VISIBLE else visibility
-        )
+        super.onWindowVisibilityChanged(android.view.View.VISIBLE)
     }
 }
 
@@ -747,30 +766,32 @@ internal class PlayerFullscreen {
 }
 
 /**
- * Titres déjà obtenus (oEmbed) : une vidéo vue une fois ne redemande rien.
+ * Informations d'une vidéo YouTube obtenues par oEmbed : titre et chaîne.
  *
  * **Borné** comme les autres caches de session : un parcours d'articles vidéo en accumulait un
- * par vidéo rencontrée, pour la vie du processus. Au-delà de [YOUTUBE_TITLES_MAX], les titres les
- * moins récemment demandés partent (LRU par accès) ; un titre oublié se redemande, il n'est pas
- * perdu.
+ * par vidéo rencontrée, pour la vie du processus. Au-delà de [YOUTUBE_TITLES_MAX], les entrées
+ * les moins récemment demandées partent (LRU par accès) ; une entrée oubliée se redemande, elle
+ * n'est pas perdue.
  */
+internal data class YoutubeMeta(val title: String, val author: String?)
+
 internal const val YOUTUBE_TITLES_MAX = 200
-internal val youtubeTitles: MutableMap<String, String> =
+internal val youtubeMetas: MutableMap<String, YoutubeMeta> =
     java.util.Collections.synchronizedMap(
-        object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        object : LinkedHashMap<String, YoutubeMeta>(16, 0.75f, true) {
             override fun removeEldestEntry(
-                eldest: MutableMap.MutableEntry<String, String>?
+                eldest: MutableMap.MutableEntry<String, YoutubeMeta>?
             ): Boolean = size > YOUTUBE_TITLES_MAX
         }
     )
 
 /**
- * Titre d'une vidéo YouTube, par oEmbed — la seule source publique qui ne réclame pas de clé
- * d'API. Silencieux en cas d'échec (hors-ligne, vidéo retirée) : le bloc garde alors un lien
+ * Informations d'une vidéo YouTube, par oEmbed - la seule source publique qui ne réclame pas de
+ * clé d'API. Silencieux en cas d'échec (hors-ligne, vidéo retirée) : le bloc garde alors un lien
  * générique, et la lecture se comporte comme avant.
  */
-private suspend fun youtubeTitle(videoId: String): String? {
-    youtubeTitles[videoId]?.let { return it }
+private suspend fun youtubeMeta(videoId: String): YoutubeMeta? {
+    youtubeMetas[videoId]?.let { return it }
     val fetched = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
             val embed = java.net.URLEncoder.encode(
@@ -780,18 +801,21 @@ private suspend fun youtubeTitle(videoId: String): String? {
                 .url("https://www.youtube.com/oembed?url=$embed&format=json")
                 .header("User-Agent", youtubeBrowserUserAgent())
                 .build()
-            // Client partagé (celui de Readability) : délais globaux, annulation réelle — un
+            // Client partagé (celui de Readability) : délais globaux, annulation réelle - un
             // HttpURLConnection n'en avait aucun et retenait un fil jusqu'au bout.
             com.pressia.data.readability.Readability.http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) return@use null
                 val body = r.body?.byteStream()?.let { com.pressia.data.readCapped(it, 64 * 1024) }
                     ?.toString(Charsets.UTF_8).orEmpty()
-                org.json.JSONObject(body)
-                    .optString("title").trim().takeIf { it.isNotEmpty() }
+                val json = org.json.JSONObject(body)
+                val title = json.optString("title").trim().takeIf { it.isNotEmpty() }
+                    ?: return@use null
+                val author = json.optString("author_name").trim().takeIf { it.isNotEmpty() }
+                YoutubeMeta(title, author)
             }
         }.getOrNull()
     }
-    if (fetched != null) youtubeTitles[videoId] = fetched
+    if (fetched != null) youtubeMetas[videoId] = fetched
     return fetched
 }
 
@@ -886,9 +910,16 @@ fun YoutubePlayer(
     videoId: String,
     title: String?,
     poster: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    author: String? = null
 ) {
     val context = LocalContext.current
+    val titleNow by rememberUpdatedState(title)
+    val authorNow by rememberUpdatedState(author)
+    val artUrl = remember(poster, videoId) {
+        poster ?: "https://img.youtube.com/vi/$videoId/hqdefault.jpg"
+    }
+    val artNow by rememberUpdatedState(artUrl)
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     // Gestionnaire de retour de l'application : la touche Retour est rendue à l'application par
@@ -1085,6 +1116,16 @@ fun YoutubePlayer(
                                     onFullscreen = { scope.launch { fullscreen = !fullscreen } },
                                     onPlaying = { playing ->
                                         playingNow.set(playing)
+                                        // Service de premier plan : sans lui, Android coupe le
+                                        // réseau une fois l'activité arrêtée écran éteint, et
+                                        // YouTube s'arrête au bout du tampon.
+                                        if (playing) {
+                                            VideoPlaybackService.start(
+                                                context, titleNow, authorNow, artNow
+                                            )
+                                        } else {
+                                            VideoPlaybackService.stop(context)
+                                        }
                                         syncWake()
                                     }
                                 ),
@@ -1179,6 +1220,27 @@ fun YoutubePlayer(
         }
     }
 
+    // Si le titre, la chaîne ou l'affiche arrive après le début de la lecture, la notification suit.
+    LaunchedEffect(title, author, artUrl) {
+        if (playingNow.get()) VideoPlaybackService.start(context, title, author, artUrl)
+    }
+
+    // Action du bouton pause de la carte média : met en pause le lecteur YouTube de la WebView.
+    DisposableEffect(webView) {
+        val wv = webView
+        VideoPlaybackService.pauseAction = {
+            wv?.evaluateJavascript(
+                "(function(){var p=document.getElementById('movie_player');" +
+                    "if(p&&p.pauseVideo)p.pauseVideo();" +
+                    "var v=document.querySelector('video');if(v&&!v.paused)v.pause();})()",
+                null
+            )
+        }
+        onDispose {
+            if (webView == wv) VideoPlaybackService.pauseAction = null
+        }
+    }
+
     // Cycle de vie : la lecture YouTube se met en pause quand on quitte l'application (écran
     // allumé), et reprend au retour. Écran éteint, elle continue : le verrou partiel garde le
     // processeur éveillé pour le son.
@@ -1189,7 +1251,10 @@ fun YoutubePlayer(
             if (wv == null) return@LifecycleEventObserver
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
-                    if (pm?.isInteractive != false) wv.onPause()
+                    if (pm?.isInteractive != false) {
+                        wv.onPause()
+                        VideoPlaybackService.stop(context)
+                    }
                     syncWake()
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_START,
@@ -1206,6 +1271,8 @@ fun YoutubePlayer(
                 disposed.set(true)
                 releaseWake()
             }
+            VideoPlaybackService.pauseAction = null
+            VideoPlaybackService.stop(context)
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }

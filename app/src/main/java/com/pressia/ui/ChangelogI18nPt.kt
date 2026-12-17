@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
+    "Vídeo: reprodução com o ecrã desligado, notificação multimédia completa e desbloqueio",
+    "Reprodução de vídeo com o ecrã desligado: um serviço em primeiro plano `mediaPlayback` segue a reprodução real dos vídeos do YouTube e das etiquetas `<video>` e mantém a rede disponível quando a atividade para (sem ele o Android corta DNS e transferência, e o vídeo parava no fim do buffer), enquanto um bloqueio parcial mantém o processador acordado. A sua notificação é um cartão multimédia `MediaStyle` com `MediaSessionCompat` — visível mesmo sem `POST_NOTIFICATIONS` — que mostra o título do vídeo, o canal, o cartaz e um botão de pausa funcional (o título e o cartaz do artigo para uma `<video>` local). Ao acordar e desbloquear, a WebView mantém-se visível enquanto o leitor está composto: o YouTube deixa de pausar; sair da aplicação com o ecrã ligado continua a pausá-lo, e o logótipo do YouTube abre a página de visualização fora da WebView."
+    ),
     "2026-12-17|23:33|Bouton descendre : l'arrêt compte les favoris et Read later" to ChangelogTranslation(
     "Botão de descer: a paragem conta favoritos e Read later",
     "A seta de descer das listas parava no último não lido ignorando os artigos com estrela ou guardados em \u201CRead later\u201D: por isso parava antes deles. Continuam não lidos depois de uma marcação em massa, por isso contam agora como os outros e a paragem vai até ao último não lido real da lista."

@@ -587,6 +587,9 @@
     <string name="sync_detail_intro">Gli account in errore e le immagini non recuperate; tutto il resto è aggiornato. Questi casi saranno ritentati alla prossima sincronizzazione.</string>
     <string name="rules_intro">Una regola riprende una ricerca (parole chiave, ambito, testo o titolo). Se attiva, si applica dopo ogni sincronizzazione: segna come letto, aggiungi ai preferiti o evidenzia gli articoli trovati, e avvisa dei nuovi.</string>
     <string name="speech_channel">Lettura di un articolo</string>
+    <string name="video_playback_channel">Riproduzione video</string>
+    <string name="video_playback_channel_desc">Mantiene la riproduzione del video anche a schermo spento.</string>
+    <string name="video_playback_title">Video in riproduzione</string>
     <string name="notif_channel_sync">Nuovi articoli</string>
     <string name="notif_channel_sync_desc">Annuncia i nuovi articoli ricevuti dalla sincronizzazione in background.</string>
     <string name="notif_sync_title">Nuovi articoli</string>

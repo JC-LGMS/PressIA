@@ -587,6 +587,9 @@
     <string name="sync_detail_intro">Cuentas fallidas e imágenes no obtenidas; todo lo demás está al día. Estos casos se reintentarán en la próxima sincronización.</string>
     <string name="rules_intro">Una regla reutiliza una búsqueda (palabras clave, ámbito, texto o título). Activa, se aplica tras cada sincronización: marcar como leídos, añadir a favoritos o resaltar los artículos encontrados, y avisar de los nuevos.</string>
     <string name="speech_channel">Lectura de un artículo</string>
+    <string name="video_playback_channel">Reproducción de vídeo</string>
+    <string name="video_playback_channel_desc">Mantiene la reproducción del vídeo con la pantalla apagada.</string>
+    <string name="video_playback_title">Vídeo en reproducción</string>
     <string name="notif_channel_sync">Artículos nuevos</string>
     <string name="notif_channel_sync_desc">Anuncia los artículos nuevos recibidos por la sincronización en segundo plano.</string>
     <string name="notif_sync_title">Artículos nuevos</string>

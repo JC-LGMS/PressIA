@@ -587,6 +587,9 @@
     <string name="sync_detail_intro">Failed accounts and images not retrieved; everything else is up to date. These cases will be retried on the next sync.</string>
     <string name="rules_intro">A rule reuses a search (keywords, scope, text or title). Active, it applies after each sync: mark found articles read, add them to favorites or highlight them, and report new ones.</string>
     <string name="speech_channel">Article playback</string>
+    <string name="video_playback_channel">Video playback</string>
+    <string name="video_playback_channel_desc">Keeps the video playing while the screen is off.</string>
+    <string name="video_playback_title">Video playing</string>
     <string name="notif_channel_sync">New articles</string>
     <string name="notif_channel_sync_desc">Reports new articles received by background sync.</string>
     <string name="notif_sync_title">New articles</string>

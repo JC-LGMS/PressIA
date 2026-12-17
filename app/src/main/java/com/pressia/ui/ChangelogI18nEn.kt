@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
+    "Video: screen-off playback, full media notification and unlock fix",
+    "Screen-off video playback: a `mediaPlayback` foreground service follows actual playback of YouTube videos and `<video>` tags and keeps network access available once the activity stops (without it Android cuts DNS and downloading, so the video stopped at the end of its buffer), while a partial wake lock keeps the CPU awake. Its notification is a `MediaStyle` media card backed by a `MediaSessionCompat` — visible even without `POST_NOTIFICATIONS` — showing the video title, channel, poster and a working pause button (the article title and poster for a local `<video>`). On wake and unlock, the WebView stays visible while the player is composed: YouTube no longer pauses; leaving the app with the screen on still pauses it, and the YouTube logo opens the watch page outside the WebView."
+    ),
     "2026-12-17|23:33|Bouton descendre : l'arrêt compte les favoris et Read later" to ChangelogTranslation(
     "Go-to-bottom arrow: the stop includes favorites and Read later",
     "The lists' go-to-bottom arrow stopped at the last unread while skipping starred articles or ones in \u201CRead later\u201D: it therefore stopped above them. They stay unread after a bulk marking, so they now count like the others and the stop goes down to the list's actual last unread."
