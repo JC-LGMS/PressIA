@@ -497,8 +497,8 @@
     <string name="settings_desc_13">La vista compacta solo muestra 2 líneas de título; activada, muestra 3 como las demás vistas. Sin efecto en las otras vistas.</string>
     <string name="settings_desc_14">Los favoritos también se gestionan deslizando el artículo a la izquierda o a la derecha, según los dos ajustes de arriba.</string>
     <string name="settings_desc_15">Tocar el favicon del canal o la miniatura del artículo lo marca como leído o no leído sin abrirlo. Desactivado, el cambio de estado pasa por abrir el artículo o por el botón de acceso rápido de la derecha.</string>
-    <string name="settings_desc_16">Afecta a los nombres de canales y carpetas del menú lateral. 100 % corresponde al tamaño actual.</string>
-    <string name="settings_desc_17">Afecta a los nombres de canales y carpetas de la pantalla Inicio. 100 % corresponde al tamaño actual.</string>
+    <string name="settings_desc_16" formatted="false">Afecta a los nombres de canales y carpetas del menú lateral. 100 % corresponde al tamaño actual.</string>
+    <string name="settings_desc_17" formatted="false">Afecta a los nombres de canales y carpetas de la pantalla Inicio. 100 % corresponde al tamaño actual.</string>
     <string name="settings_desc_18">Un solo ajuste de volumen: el número de artículos conservados. La frecuencia fija la ventana durante la cual el inicio no vuelve a sincronizar; la sincronización en segundo plano funciona con la aplicación cerrada.</string>
     <string name="settings_desc_19">Todas las sincronizaciones obtienen lo mismo: los artículos nuevos de todas tus cuentas y la lista «Read later». Al iniciar, pero no si una sincronización terminó hace menos que la «Frecuencia de sincronización» de abajo (10 minutos por defecto): los datos ya están. Opción desactivada: no se obtiene nada al iniciar. El botón de actualizar siempre funciona.</string>
     <string name="settings_desc_20">Con la aplicación cerrada, Android la inicia pero decide el momento exacto (suspensión, ahorro de batería): cuenta con un retardo, no es un reloj.</string>

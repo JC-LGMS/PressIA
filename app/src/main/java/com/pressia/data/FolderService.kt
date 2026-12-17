@@ -229,10 +229,21 @@ class FolderService(
                 val account = accounts().firstOrNull { it.id == cat.provider }
                 if (account != null) {
                     val feeds = dao.subscriptionsForCategory(cat.id).map { it.id }
-                    // Refus : on s'arrête là. Continuer renommerait les autres comptes sans
-                    // rien écrire en local, et la synchronisation suivante séparerait le
-                    // dossier fusionné que l'utilisateur voyait encore en un.
-                    if (!pushRename(account, cat, feeds, name)) { ok = false; break }
+                    // Refus : rétablit les comptes déjà renommés, sinon la synchronisation
+                    // suivante séparerait le dossier fusionné que l'utilisateur voit encore en un.
+                    if (!pushRename(account, cat, feeds, name)) {
+                        pushes.forEach { (doneCat, doneFeeds, newId) ->
+                            if (!isLocalProvider(doneCat.provider)) {
+                                accounts().firstOrNull { it.id == doneCat.provider }?.let { done ->
+                                    // L'état distant est déjà au nouveau nom : c'est de lui qu'on repart.
+                                    val current = doneCat.copy(id = newId ?: doneCat.id, label = name)
+                                    pushRename(done, current, doneFeeds, doneCat.label)
+                                }
+                            }
+                        }
+                        ok = false
+                        break
+                    }
                     // L'API Google Reader tire l'identifiant du nom : le dossier en change.
                     val newId = renamedFolderId(account.provider, cat.id, cat.label, name)
                     pushes += Triple(cat, feeds, if (newId != cat.id) newId else null)

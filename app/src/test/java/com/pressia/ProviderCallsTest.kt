@@ -334,6 +334,33 @@ class ProviderCallsTest {
             assertTrue(e.message.orEmpty().contains("trop ancien"))
         }
     }
+
+    @Test fun `feedly reconciliation rend null quand le profil est injoignable`() = runBlocking {
+        val service = object : com.pressia.data.remote.FeedlyService {
+            override suspend fun categories(h: String): List<com.pressia.data.remote.FeedlyCategory> = error("unused")
+            override suspend fun subscriptions(h: String): List<com.pressia.data.remote.FeedlySubscription> = error("unused")
+            override suspend fun updateSubscription(h: String, b: com.pressia.data.remote.FeedlySubscriptionUpdate) = error("unused")
+            override suspend fun deleteSubscription(h: String, id: String) = error("unused")
+            override suspend fun updateCategory(h: String, id: String, b: com.pressia.data.remote.FeedlyCategory) = error("unused")
+            override suspend fun deleteCategory(h: String, id: String) = error("unused")
+            override suspend fun preferences(h: String, b: Map<String, String>): ResponseBody = error("unused")
+            override suspend fun profile(h: String): com.pressia.data.remote.FeedlyProfile =
+                throw java.io.IOException("offline")
+            override suspend fun stream(
+                h: String, streamId: String, count: Int, ranked: String, unreadOnly: Boolean,
+                cont: String?, newerThan: Long?
+            ): com.pressia.data.remote.FeedlyStream = error("unused")
+            override suspend fun streamIds(
+                h: String, streamId: String, count: Int, unreadOnly: Boolean, cont: String?, newerThan: Long?
+            ): com.pressia.data.remote.FeedlyIdList = error("unused")
+            override suspend fun unreadCounts(h: String): com.pressia.data.remote.FeedlyUnreadCounts = error("unused")
+            override suspend fun readMarks(h: String, newerThan: Long?): com.pressia.data.remote.FeedlyReadMarks = error("unused")
+            override suspend fun markers(h: String, b: com.pressia.data.remote.FeedlyMarkers) = error("unused")
+        }
+        val provider = com.pressia.data.remote.FeedlyProvider(service)
+        assertNull("profil en échec = énumération impossible", provider.unreadIds("token", 100))
+        assertNull("jeton vide = énumération impossible", provider.unreadIds("", 100))
+    }
 }
 
 private fun json(text: String): ResponseBody = text.toResponseBody("application/json".toMediaType())

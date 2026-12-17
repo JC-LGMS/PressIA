@@ -5,10 +5,8 @@ import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -26,12 +24,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -73,6 +69,24 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  * l'ouverture de la page ([changelog] n'est pas une constante chargée au démarrage).
  */
 fun changelog(): List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        "1.71",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Lecture vidéo écran éteint et corrections d'audit",
+                "Lecture vidéo écran éteint : le son continue écran éteint (verrou partiel libéré à la pause ou à la fin), le lecteur se met en pause quand on quitte l'application écran allumé, et le logo YouTube ouvre la page de lecture hors de la WebView ; corrections des 15 autres points de l'audit.\n\n" +
+                    "- Réconciliation Feedly : un profil injoignable rend une énumération impossible et ne pose plus de repère ni de contrôle complet.\n" +
+                    "- Read later : un contenu vide qui contredit des identifiants non vides ne vide plus le tableau, et supprimer un compte oublie son empreinte et ses caches de réconciliation.\n" +
+                    "- Statistiques : une seule ligne par ouverture (mise à jour et insertion dans une transaction, sauvegarde unique après ON_STOP).\n" +
+                    "- Marquage « tout lire » : un dossier mixte local + cloud marque les flux locaux directement et garde une ligne de masse par flux cloud.\n" +
+                    "- Dossiers fusionnés : un renommage refusé rétablit l'ancien nom chez les comptes déjà renommés.\n" +
+                    "- Affichage : dates, libellés et tri suivent la langue de l'application ; « Accueil » et « favori » sont traduits ; les bandeaux de règles s'ajoutent au lieu de s'écraser ; une passe de favicons refusée n'est plus retenue un mois.\n" +
+                    "- Robustesse : un échec du Keystore refuse d'écrire des jetons en clair, les connexions Miniflux et NewsBlur lisent sous plafond, la configuration des widgets vérifie son fournisseur, le lint release est réactivé (avec formatage des chaînes corrigé) et 231 imports inutilisés sont retirés.",
+                time = "23:17"
+            )
+        )
+    ),
     ChangelogEntry(
         "1.70",
         listOf(
@@ -3150,7 +3164,7 @@ private fun ChangelogTab() {
     // Recherche : le terme filtre sur le titre et le détail, casse ignorée, et reste surligné
     // (`highlightTerm`) pour qu'on voie pourquoi la ligne est là.
     var query by remember { mutableStateOf("") }
-    val lang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    val lang = com.pressia.AppLanguage.locale().language
     val shown = remember(query, entries, lang) {
         if (query.isBlank()) entries.map { it to it.items }
         else entries.mapNotNull { entry ->

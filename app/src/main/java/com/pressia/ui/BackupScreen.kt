@@ -6,66 +6,31 @@ package com.pressia.ui
 import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import kotlin.math.roundToInt
-import com.pressia.data.FailedImage
-import com.pressia.data.FeedSort
 import com.pressia.data.MAX_BACKUP_BYTES
 import com.pressia.data.MAX_OPML_BYTES
 import com.pressia.data.Sections
-import com.pressia.data.StatsPeriod
 import com.pressia.data.backupSectionsIn
 import com.pressia.data.checkBackupFormat
 import com.pressia.data.exportJson
-import com.pressia.data.fmtDuration
 import com.pressia.data.importJson
 import com.pressia.data.markBackupPoint
-import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.Prefs
 import com.pressia.data.readCapped
-import com.pressia.data.sortFeeds
-import com.pressia.ui.theme.toHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -414,8 +379,8 @@ internal fun importSummary(root: org.json.JSONObject, ctx: android.content.Conte
 }
 
 /** Date et heure locales courtes (« 14/10/2026 à 14:32 »), même forme que le menu et l'accueil. */
-internal fun formatBackupAt(ts: Long, ctx: android.content.Context): String =
-    fmtDateTime(ts, ctx.resources.configuration.locales[0])
+internal fun formatBackupAt(ts: Long, @Suppress("UNUSED_PARAMETER") ctx: android.content.Context): String =
+    fmtDateTime(ts)
 
 /** Taille d'un fichier en clair : octets sous 1 Ko (un petit export ne s'arrondit pas à zéro). */
 internal fun byteSizeText(bytes: Long, ctx: android.content.Context): String =

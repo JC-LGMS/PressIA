@@ -1380,7 +1380,15 @@ class PressLogicTest {
         // Déplacer la WebView coupe le média : l'état de lecture est retenu et la reprise
         // redemandée après coup (voir `PlayerFullscreen`).
         assertTrue(js.contains("pressiaResume"))
+        // Le lecteur signale lecture/pause pour que le verrou écran éteint suive vraiment l'état.
+        assertTrue(js.contains("PressIAHost.playing"))
         assertTrue(com.pressia.ui.youtubeSiteCss().contains("pressia-full"))
+        // Le logo YouTube du lecteur mène à la page de lecture : elle sort dans l'application
+        // YouTube, alors que l'intégration et sa géométrie restent dans la WebView.
+        assertTrue(com.pressia.ui.youtubeWatchNavigation("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertTrue(com.pressia.ui.youtubeWatchNavigation("https://youtu.be/dQw4w9WgXcQ"))
+        assertFalse(com.pressia.ui.youtubeWatchNavigation("https://www.youtube.com/embed/dQw4w9WgXcQ"))
+        assertFalse(com.pressia.ui.youtubeWatchNavigation("https://consent.youtube.com/m?continue=1"))
     }
     @Test fun `blocs article texte nu conserve`() {
         // Flux qui livre le corps hors balise de bloc, relevé en vrai sur Les Numériques : nœuds

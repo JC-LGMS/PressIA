@@ -511,13 +511,13 @@ private fun MetaLine(
             if (starred) {
                 if (showSource) Spacer(Modifier.width(3.dp))
                 Icon(
-                    Icons.Filled.Star, "favori", tint = MaterialTheme.colorScheme.primary,
+                    Icons.Filled.Star, stringResource(R.string.rule_action_star), tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size((dateSp + 2).dp)
                 )
             }
         }
         Spacer(Modifier.width(6.dp))
-        Text(fmtTime(published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), fontSize = dateSp.sp, lineHeight = lh, color = color, maxLines = 1)
+        Text(fmtTime(published), fontSize = dateSp.sp, lineHeight = lh, color = color, maxLines = 1)
     }
 }
 
@@ -648,7 +648,7 @@ fun fmtDay(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()
 /**
  * Date et heure locales complètes (« 19/10/2026 à 11:53 ») : dernière synchronisation réussie
  * (menu) et dernière sauvegarde (écran Sauvegarde). [locale] est celle de l'application
- * (`resources.configuration.locales[0]`), pas forcément celle du système.
+ * (`AppLanguage.locale()`), pas forcément celle du système.
  */
 fun fmtDateTime(ts: Long, locale: java.util.Locale = com.pressia.AppLanguage.locale()): String = try {
     cachedFormat(fullDateTimeFormats, locale) {
@@ -672,7 +672,7 @@ fun FeedInfoDialog(
     onDismiss: () -> Unit
 ) {
     val sub = vm.subs.firstOrNull { it.id == feedId }
-    val appLocale = LocalContext.current.resources.configuration.locales[0]
+    val appLocale = com.pressia.AppLanguage.locale()
     var state by remember(feedId) { mutableStateOf<com.pressia.data.FeedSyncState?>(null) }
     LaunchedEffect(feedId) { state = vm.feedSyncState(feedId) }
     val title = prettyFeedTitle(sub?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle)
@@ -1336,7 +1336,7 @@ fun ArticleList(
         val now = remember(articles) { System.currentTimeMillis() }
         val todayLabel = stringResource(R.string.today)
         val yesterdayLabel = stringResource(R.string.yesterday)
-        val appLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+        val appLocale = com.pressia.AppLanguage.locale()
         val grouped = remember(articles, now, todayLabel, yesterdayLabel, appLocale) {
             groupByDay(articles, now, todayLabel, yesterdayLabel, appLocale)
         }

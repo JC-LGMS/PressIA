@@ -497,8 +497,8 @@
     <string name="settings_desc_13">The compact view shows only 2 title lines; enabled, it shows 3 like the other views. No effect on other views.</string>
     <string name="settings_desc_14">Favorites can also be managed by swiping the article left or right, according to the two settings above.</string>
     <string name="settings_desc_15">Touching the feed favicon or the article thumbnail marks it read or unread without opening it. Disabled, the state change goes through opening the article, or through the shortcut button on the right.</string>
-    <string name="settings_desc_16">Applies to feed and folder names in the side menu. 100% corresponds to the current size.</string>
-    <string name="settings_desc_17">Applies to feed and folder names on the Home screen. 100% corresponds to the current size.</string>
+    <string name="settings_desc_16" formatted="false">Applies to feed and folder names in the side menu. 100% corresponds to the current size.</string>
+    <string name="settings_desc_17" formatted="false">Applies to feed and folder names on the Home screen. 100% corresponds to the current size.</string>
     <string name="settings_desc_18">A single volume setting: the number of articles kept. Frequency sets the window during which launch does not resync; background sync runs with the app closed.</string>
     <string name="settings_desc_19">All syncs fetch the same thing: new articles from all your accounts and the “Read later” list. On launch, but not if a sync finished less than the “Sync frequency” below (10 minutes by default): the data is already there. Option off: nothing is fetched on launch. The refresh button always works.</string>
     <string name="settings_desc_20">With the app closed, Android starts it but decides the exact moment (sleep, battery saving): expect a delay, this is not a clock.</string>

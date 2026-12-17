@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia.data
 
-import com.pressia.appString
 
 import android.content.Context
 import com.pressia.data.local.PressDao

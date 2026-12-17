@@ -167,4 +167,47 @@ class BulkUndoTest : AppTest() {
             }
         }
     }
+
+    /** Un dossier mixte local + cloud garde le marquage de masse pour le compte, sans lignes locales. */
+    @Test
+    fun marquage_de_masse_de_dossier_mixte_local_et_cloud() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            val localFeed = "feed/https://local.invalid/rss"
+            prefs.set(
+                Prefs.ACCOUNTS,
+                TokenVault.seal(
+                    AccountStore.encode(listOf(CloudAccount("feedly#aa", "feedly", "t1", "Compte", "u1")))
+                )
+            )
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.upsertSubscriptions(
+                    listOf(
+                        SubscriptionEntity(id = feed, title = "Cloud", url = "https://bulk.invalid/rss", provider = "feedly#aa"),
+                        SubscriptionEntity(id = localFeed, title = "Local", url = "https://local.invalid/rss", provider = "local")
+                    )
+                )
+                val now = System.currentTimeMillis()
+                dao.upsertArticles(
+                    listOf(
+                        ArticleEntity(id = "c1", feedId = feed, title = "Cloud non lu", url = "https://bulk.invalid/c1", published = now),
+                        ArticleEntity(id = "l1", feedId = localFeed, title = "Local non lu", url = "https://local.invalid/l1", published = now)
+                    )
+                )
+                val repo = PressRepository(ctx, db, prefs, feedly = FakeFeedly())
+                val at = repo.markAllRead(listOf(feed, localFeed))
+                assertNotNull(at)
+                assertFalse("l'article cloud est lu", dao.article("c1")?.unread == true)
+                assertFalse("l'article local est lu", dao.article("l1")?.unread == true)
+                val queued = dao.pendingSyncExcept(emptyList(), 1)
+                assertEquals("une seule ligne de file, pour le flux cloud", 1, queued.size)
+                assertEquals("markAllRead", queued.single().kind)
+                assertEquals(feed, queued.single().feedId)
+            } finally {
+                db.close()
+            }
+        }
+    }
 }

@@ -53,16 +53,19 @@ internal object TokenVault {
         return key
     }
 
-    /** Chiffre une valeur. En cas d'échec du Keystore, rend la valeur en clair : une application
-     *  qui ne peut plus enregistrer de compte serait pire que la situation qu'on corrige. */
+    /** Chiffre une valeur. Un échec du Keystore remonte : écrire le jeton en clair dans DataStore
+     *  (sauvegardé par Google) serait pire que refuser l'enregistrement. */
     fun seal(plain: String): String {
         if (plain.isEmpty()) return plain
-        return runCatching {
+        return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             val body = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
             PREFIX + Base64.getEncoder().encodeToString(cipher.iv + body)
-        }.getOrDefault(plain)
+        } catch (e: Exception) {
+            android.util.Log.e("PressIA", "TokenVault : chiffrement Keystore impossible", e)
+            throw IllegalStateException("Keystore unavailable", e)
+        }
     }
 
     /** Déchiffre une valeur ; rend la valeur telle quelle si elle est encore en clair (ancienne

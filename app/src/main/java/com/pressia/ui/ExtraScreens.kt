@@ -7,7 +7,6 @@ import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,8 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import android.content.Context
 import com.pressia.data.FailedImage
 import com.pressia.data.local.ArticleEntity
 import kotlinx.coroutines.delay
@@ -430,7 +427,7 @@ fun DedupScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit) {
                                 )
                                 Text(
                                     "${prettyFeedTitle(feeds[a.feedId]?.title ?: a.feedTitle.takeIf { it.isNotBlank() } ?: feeds[a.feedId]?.id)} · " +
-                                        "${fmtDay(a.published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])} · ${fmtTime(a.published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])}" +
+                                        "${fmtDay(a.published)} · ${fmtTime(a.published)}" +
                                         if (newest) " · " + stringResource(R.string.search_latest) else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

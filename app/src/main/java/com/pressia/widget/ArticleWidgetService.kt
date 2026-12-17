@@ -14,7 +14,6 @@ import com.pressia.data.normalized
 import com.pressia.data.widgetColorArgb
 import com.pressia.data.widgetMaxArticles
 import com.pressia.di.Locator
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 /** Alimente la liste défilante du grand widget (articles non lus, du plus récent au plus ancien). */

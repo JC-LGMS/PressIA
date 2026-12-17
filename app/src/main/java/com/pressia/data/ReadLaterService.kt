@@ -110,8 +110,10 @@ class ReadLaterService(
             try {
                 val items = provider.readLater(account.token)
                 android.util.Log.d("PressIA", "read later ${account.id} : ${items.size} articles")
-                // Liste vide sans IDs : état inconnu (endpoint refusé), on ne touche à rien.
-                if (items.isEmpty() && idSets[account.id] == null) return 0
+                // Liste vide sans IDs, ou contredisant une liste d'IDs non vide : état inconnu
+                // (endpoint refusé), on ne touche à rien plutôt que de vider le tableau.
+                val idSet = idSets[account.id]
+                if (items.isEmpty() && (idSet == null || idSet.ids.isNotEmpty())) return 0
                 if (items.isNotEmpty()) accountService.clearExpired(account.id)
                 tables[account.id] = items
             } catch (e: CancellationException) {

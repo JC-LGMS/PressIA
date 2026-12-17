@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|23:17|Lecture vidéo écran éteint et corrections d'audit" to ChangelogTranslation(
+    "Videowiedergabe bei ausgeschaltetem Bildschirm und Auditkorrekturen",
+    "Video bei ausgeschaltetem Bildschirm: Der Ton läuft bei ausgeschaltetem Bildschirm weiter (Teil-Wake-Lock wird bei Pause oder Ende freigegeben), der Player pausiert beim Verlassen der App mit eingeschaltetem Bildschirm, und das YouTube-Logo öffnet die Wiedergabeseite außerhalb der WebView; Korrekturen der 15 weiteren Auditpunkte.\n\n" +
+        "- Feedly-Abgleich: Ein nicht erreichbares Profil macht die Aufzählung unmöglich und speichert weder einen Zeitmarker noch ein Datum der Vollprüfung.\n" +
+        "- Read later: Leere Inhalte, die nicht leeren IDs widersprechen, leeren die Liste nicht mehr, und beim Löschen eines Kontos werden sein Fingerabdruck und seine Abgleich-Caches vergessen.\n" +
+        "- Statistiken: Eine einzige Zeile pro Öffnung (Aktualisierung und Einfügen in einer Transaktion, einziges Speichern nach ON_STOP).\n" +
+        "- 'Alles als gelesen markieren': Ein gemischter Ordner aus lokalen und Cloud-Feeds markiert lokale Feeds direkt und behält eine Massenzeile pro Cloud-Feed.\n" +
+        "- Zusammengeführte Ordner: Eine abgelehnte Umbenennung stellt den alten Namen bei bereits umbenannten Konten wieder her.\n" +
+        "- Anzeige: Datumsangaben, Beschriftungen und Sortierung folgen der App-Sprache; 'Start' und 'Favorit' sind übersetzt; Regelhinweise sammeln sich an, statt sich zu ersetzen; ein abgelehnter Favicon-Durchlauf wird nicht mehr einen Monat lang gemerkt.\n" +
+        "- Robustheit: Ein Keystore-Fehler verweigert das Schreiben von Tokens im Klartext, Miniflux- und NewsBlur-Anmeldungen lesen begrenzt, die Widget-Konfiguration prüft ihren Anbieter, Release-Lint ist wieder aktiv (mit korrigierten Zeichenkettenformaten) und 231 ungenutzte Importe werden entfernt."
+    ),
     "2026-12-17|14:14|Flèche « descendre » : descente rapide et arrivée complète" to ChangelogTranslation(
     "„Nach unten“-Pfeil: schneller Abstieg und vollständiges Erreichen",
     "In einer Liste mit mehreren hundert Artikeln wartete der Pfeil nach unten drei Sekunden und lud unnötig Seiten, bevor er losfuhr: Die Prüfung auf einen älteren ungelesenen Artikel zählte den ältesten bereits geladenen Artikel selbst als „älter“. Jetzt fordert er nur noch eine Seite an, wenn wirklich eine fehlt, und der animierte Abstieg ist wie der Aufstieg zeitlich begrenzt, statt auf langen Listen `animateScrollToItem` zu verwenden."

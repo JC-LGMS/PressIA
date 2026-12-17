@@ -378,7 +378,8 @@ class PressRepository(
         // abonné. Son empreinte part donc, sinon la passe suivante le croirait inchangé et ne
         // réimporterait jamais son tableau.
         val twinIds = remaining.filter { it.service == providerBase(accountId) }.map { it.id }.toSet()
-        if (twinIds.isNotEmpty()) readLater.forget(accountId, twinIds)
+        readLater.forget(accountId, twinIds)
+        forgetReconcile(accountId)
         // Fichiers en dernier (lent, tuable sans casse) : ne restent au pire que des orphelins.
         // Miniatures devenues orphelines, puis images pleine taille des articles partis — les
         // URLs encore réclamées par un autre flux restent en cache.
@@ -653,7 +654,10 @@ class PressRepository(
         // Un bandeau déjà affiché n'est **pas** effacé par une passe sans nouveauté : les
         // synchronisations s'enchaînent (minuterie, retour au premier plan) et la seconde
         // l'aurait retiré avant qu'on le voie. Il part quand l'utilisateur le ferme.
-        if (notices.isNotEmpty()) ruleNotice.value = notices
+        if (notices.isNotEmpty()) {
+            ruleNotice.value = (ruleNotice.value.orEmpty() + notices)
+                .associateBy { it.rule.id }.values.toList()
+        }
         // Notification système : seulement les règles qui la demandent (`systemNotify`), pas celles
         // qui se contentent du bandeau.
         if (system.isNotEmpty()) runCatching { RuleNotifier.post(appCtx, system) }
@@ -854,8 +858,19 @@ class PressRepository(
                     // reconnexion, au lieu de voir le marquage global retiré après le seul
                     // compte joignable.
                     val accountIds = if (feedIds.isEmpty()) accountService.all().map { it.id } else emptyList()
-                    dao.enqueueAll(markAllReadRows(feedIds, accountIds))
-                    -1
+                    // Les flux locaux sont déjà marqués en SQL : inutile de les enfiler, et un
+                    // dossier mixte local + cloud garde ainsi le marquage de masse.
+                    val rows = when {
+                        feedIds.isEmpty() -> markAllReadRows(emptyList(), accountIds)
+                        else -> {
+                            val cloudFeeds = feedIds.filter { id ->
+                                dao.subscription(id)?.provider?.let { !isLocalProvider(it) } == true
+                            }
+                            if (cloudFeeds.isEmpty()) emptyList() else markAllReadRows(cloudFeeds, emptyList())
+                        }
+                    }
+                    if (rows.isNotEmpty()) dao.enqueueAll(rows)
+                    if (rows.isEmpty()) 0 else -1
                 } else {
                     // Aucun article local marqué : ne pas envoyer un marquage de masse au
                     // serveur, qui fermerait des articles jamais vus ou arrivés entre-temps.
@@ -899,10 +914,15 @@ class PressRepository(
      * façon de ne pas perdre le marquage sur un compte qui ignore les marqueurs de masse.
      */
     private suspend fun bulkMarkAllReadAvailable(feedIds: List<String>): Boolean {
-        if (accountService.all().isEmpty()) return false
-        val services = if (feedIds.isEmpty()) accountService.all().map { it.service }
-        else feedIds.mapNotNull { dao.subscription(it)?.provider }.map { providerBase(it) }
-        return services.isNotEmpty() && services.distinct().all { providerFor(it).bulkMarkAllRead }
+        val accounts = accountService.all()
+        if (feedIds.isEmpty()) {
+            return accounts.isNotEmpty() && accounts.map { it.service }.distinct()
+                .all { providerFor(it).bulkMarkAllRead }
+        }
+        val services = feedIds.mapNotNull { dao.subscription(it)?.provider }
+            .filterNot { isLocalProvider(it) }
+            .map { providerBase(it) }
+        return services.distinct().all { providerFor(it).bulkMarkAllRead }
     }
 
     /**
@@ -1052,18 +1072,7 @@ class PressRepository(
      * compterait deux lectures pour un seul article. Seul le temps au premier plan est compté.
      */
     suspend fun logReading(articleId: String, feedId: String, openedAt: Long, durationSec: Int) {
-        val done = dao.updateReading(articleId, openedAt, durationSec, durationSec > 15)
-        if (done == 0) {
-            dao.logReading(
-                ReadingEventEntity(
-                    articleId = articleId,
-                    feedId = feedId,
-                    openedAt = openedAt,
-                    durationSec = durationSec,
-                    completed = durationSec > 15
-                )
-            )
-        }
+        dao.recordReading(articleId, feedId, openedAt, durationSec)
     }
 
     // ----- Article complet (double-tap) -----
@@ -1259,6 +1268,15 @@ class PressRepository(
         prefs.set(Prefs.RECONCILE_TOTALS, "")
         prefs.set(Prefs.RECONCILE_MARKS, "")
         prefs.set(Prefs.RECONCILE_FULL_AT, "")
+    }
+
+    /** Oublie les caches de réconciliation d'un compte supprimé (reconnexion propre). */
+    private suspend fun forgetReconcile(accountId: String) = hashMutex.withLock {
+        fun jsonOf(values: Map<String, Any>): String =
+            org.json.JSONObject().apply { values.forEach { (k, v) -> put(k, v) } }.toString()
+        prefs.set(Prefs.RECONCILE_TOTALS, jsonOf(reconcileTotals() - accountId))
+        prefs.set(Prefs.RECONCILE_MARKS, jsonOf(reconcileMarks() - accountId))
+        prefs.set(Prefs.RECONCILE_FULL_AT, jsonOf(reconcileFullAt() - accountId))
     }
 
     /** Vide les empreintes « Read later » (voir `ReadLaterService.clearHashes`). */
@@ -3249,10 +3267,11 @@ class PressRepository(
                 prefs.set(Prefs.FAVICON_RESOLVED, "")
                 syncStep.value = ctx.appString(R.string.sync_favicons)
                 val n = favicons.syncFavicons()
-                // La passe vient d'être refaite de zéro : elle compte comme celle du mois, et
-                // couvre les abonnements présents maintenant.
-                prefs.set(Prefs.FAVICONS_AT, System.currentTimeMillis())
-                prefs.set(Prefs.FAVICONS_FEEDS, encodeFaviconFeedIds(dao.subscriptions().map { it.id }))
+                // Passe refusée par les réglages (-1) : ne pas la retenir un mois.
+                if (n >= 0) {
+                    prefs.set(Prefs.FAVICONS_AT, System.currentTimeMillis())
+                    prefs.set(Prefs.FAVICONS_FEEDS, encodeFaviconFeedIds(dao.subscriptions().map { it.id }))
+                }
                 n
             } finally {
                 syncStep.value = null

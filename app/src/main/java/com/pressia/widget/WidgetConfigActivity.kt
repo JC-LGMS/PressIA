@@ -48,8 +48,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,8 +114,15 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
         // Un widget de compteur a sa propre fenêtre : titre libre + portée à compter.
-        val countWidget = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)
-            ?.provider?.className == UnreadCountWidgetProvider::class.java.name
+        val providerClass = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)
+            ?.provider?.className
+        if (providerClass != PressWidgetProvider::class.java.name &&
+            providerClass != UnreadCountWidgetProvider::class.java.name
+        ) {
+            finish()
+            return
+        }
+        val countWidget = providerClass == UnreadCountWidgetProvider::class.java.name
         // Tant que la fenêtre n'a pas rendu RESULT_OK, le système retire le widget ajouté.
         setResult(RESULT_CANCELED)
         setContent {

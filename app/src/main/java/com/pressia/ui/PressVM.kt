@@ -2055,8 +2055,13 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         }
         when (res) {
             com.pressia.data.remote.Instapaper.AuthResult.Ok -> {
+                val sealed = runCatching { com.pressia.data.TokenVault.seal(pass) }.getOrNull()
+                if (sealed == null) {
+                    done(repo.appCtx.appString(R.string.connection_failed), false)
+                    return@launch
+                }
                 prefs.set(Prefs.INSTAPAPER_USER, u)
-                prefs.set(Prefs.INSTAPAPER_PASS, com.pressia.data.TokenVault.seal(pass))
+                prefs.set(Prefs.INSTAPAPER_PASS, sealed)
                 repo.accountService.clearExpired("instapaper")
                 done(repo.appCtx.appString(R.string.instapaper_connected), true)
                 // Session web en arrière-plan : silencieuse, le drapeau sert au mode « choose ».
@@ -2323,7 +2328,14 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             // Identité des comptes déjà connus, relevée AVANT l'enregistrement : une
             // reconnexion conserve l'identifiant du compte, un compte neuf en reçoit un autre.
             val known = repo.accountService.all().mapTo(HashSet()) { it.id }
-            val connected = repo.accountService.add(service, token, name, refreshToken)
+            val connected = try {
+                repo.accountService.add(service, token, name, refreshToken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                syncMsg = repo.appCtx.appString(R.string.connection_failed)
+                return@launch
+            }
             val reconnected = connected.id in known
             refreshNow()
             // La passe en cours a été lancée avec l'ancien jeton : elle est condamnée.

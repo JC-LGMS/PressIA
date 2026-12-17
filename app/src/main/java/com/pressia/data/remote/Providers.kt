@@ -346,11 +346,8 @@ class FeedlyProvider(private val api: FeedlyService = FeedlyService.create()) : 
      * ~20x moins de données), repli sur le contenu si l'endpoint est refusé.
      */
     override suspend fun unreadIds(token: String?, maxIds: Int): UnreadSet? {
-        // Profil inaccessible (401 transitoire…) : on ne sait RIEN des non-lus distants.
-        // `complete = false` impérativement : avec `true` et un ensemble vide, la
-        // réconciliation passerait tous les non-lus locaux en lus — perte visible des états
-        // de lecture sur une simple erreur réseau. `false` ne fait que rouvrir, sans danger.
-        val streamId = feedlyGlobalStream(cachedUserId(token)) ?: return UnreadSet(emptySet(), false)
+        // Null = énumération impossible : l'appelant ne pose ni repère ni contrôle complet.
+        val streamId = feedlyGlobalStream(cachedUserId(token)) ?: return null
         return unreadSetOfStream(token, streamId, maxIds)
     }
 

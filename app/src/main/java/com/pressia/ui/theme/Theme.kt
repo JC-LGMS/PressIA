@@ -16,7 +16,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 
 /** Couleurs dominantes proposées (rouge Press par défaut). Accepte aussi un hexadécimal "#RRGGBB". */
 fun accentSeed(accent: String): Color {

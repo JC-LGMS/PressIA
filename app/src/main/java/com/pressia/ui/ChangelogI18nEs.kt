@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|23:17|Lecture vidéo écran éteint et corrections d'audit" to ChangelogTranslation(
+    "Vídeo con pantalla apagada y correcciones de auditoría",
+    "Vídeo con pantalla apagada: el sonido continúa con la pantalla apagada (bloqueo parcial liberado al pausar o al terminar), el reproductor se pausa al salir de la aplicación con la pantalla encendida y el logo de YouTube abre la página de reproducción fuera de la WebView; correcciones de los otros 15 puntos de la auditoría.\n\n" +
+        "- Reconciliación de Feedly: un perfil inaccesible hace imposible la enumeración y ya no guarda un marcador ni una fecha de comprobación completa.\n" +
+        "- Read later: un contenido vacío que contradice identificadores no vacíos ya no vacía la lista, y eliminar una cuenta olvida su huella y sus cachés de reconciliación.\n" +
+        "- Estadísticas: una sola fila por apertura (actualización e inserción en una transacción, guardado único tras ON_STOP).\n" +
+        "- 'Marcar todo como leído': una carpeta mixta local + nube marca los canales locales directamente y conserva una fila masiva por canal en la nube.\n" +
+        "- Carpetas fusionadas: un cambio de nombre rechazado restaura el nombre antiguo en las cuentas ya renombradas.\n" +
+        "- Visualización: fechas, etiquetas y orden siguen el idioma de la aplicación; 'Inicio' y 'favorito' están traducidos; los avisos de reglas se acumulan en lugar de sustituirse; una pasada de favicons rechazada ya no se recuerda durante un mes.\n" +
+        "- Robustez: un fallo del Keystore rechaza escribir tokens en claro, las conexiones de Miniflux y NewsBlur leen con límite, la configuración de widgets verifica su proveedor, el lint de release vuelve a estar activo (con formatos de cadenas corregidos) y se eliminan 231 importaciones sin uso."
+    ),
     "2026-12-17|14:14|Flèche « descendre » : descente rapide et arrivée complète" to ChangelogTranslation(
     "Flecha «ir abajo»: bajada rápida y llegada completa",
     "En una lista de varios cientos de artículos, la flecha hacia abajo esperaba tres segundos y cargaba páginas innecesarias antes de empezar: la comprobación de un no leído más antiguo contaba el propio artículo más antiguo ya cargado como «más antiguo». Ahora solo pide una página cuando falta de verdad, y el descenso animado tiene una duración acotada como la subida en lugar de usar `animateScrollToItem` en listas largas."

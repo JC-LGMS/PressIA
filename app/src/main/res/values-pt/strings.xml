@@ -497,8 +497,8 @@
     <string name="settings_desc_13">A vista compacta só mostra 2 linhas de título; ativada, mostra 3 como as outras vistas. Sem efeito nas outras vistas.</string>
     <string name="settings_desc_14">Os favoritos também se gerem deslizando o artigo para a esquerda ou para a direita, segundo os dois ajustes acima.</string>
     <string name="settings_desc_15">Tocar no favicon do feed ou na miniatura do artigo marca-o como lido ou não lido sem o abrir. Desativado, a mudança de estado passa pela abertura do artigo, ou pelo botão de atalho acima se estiver definido como « Lido/não lido ».</string>
-    <string name="settings_desc_16">Diz respeito aos nomes dos feeds e das pastas do menu lateral. 100 % corresponde ao tamanho atual.</string>
-    <string name="settings_desc_17">Diz respeito aos nomes dos feeds e das pastas do ecrã Início. 100 % corresponde ao tamanho atual.</string>
+    <string name="settings_desc_16" formatted="false">Diz respeito aos nomes dos feeds e das pastas do menu lateral. 100 % corresponde ao tamanho atual.</string>
+    <string name="settings_desc_17" formatted="false">Diz respeito aos nomes dos feeds e das pastas do ecrã Início. 100 % corresponde ao tamanho atual.</string>
     <string name="settings_desc_18">Um único parâmetro de volume: o número de artigos guardados. A frequência define a janela durante a qual o arranque não ressincroniza; a sincronização em segundo plano, essa, corre com a aplicação fechada.</string>
     <string name="settings_desc_19">Todas as sincronizações vão buscar o mesmo: os artigos novos de todas as tuas contas e a tabela « Read later ». No arranque, mas não se uma sincronização terminou bem há menos tempo do que a « Frequência de sincronização » abaixo (10 minutos por omissão): os dados já lá estão. Opção desligada: nada é buscado no arranque. O botão de atualização, esse, funciona sempre.</string>
     <string name="settings_desc_20">Com a aplicação fechada, o Android lança-a mas decide o momento exato (suspensão, poupança de bateria): contar um atraso não é um relógio.</string>

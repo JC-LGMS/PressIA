@@ -497,8 +497,8 @@
     <string name="settings_desc_13">Die kompakte Ansicht zeigt nur 2 Titelzeilen; aktiviert zeigt sie 3 wie die anderen Ansichten. Ohne Wirkung auf die anderen Ansichten.</string>
     <string name="settings_desc_14">Favoriten lassen sich auch durch Wischen des Artikels nach links oder rechts verwalten, gemäß den beiden Einstellungen oben.</string>
     <string name="settings_desc_15">Das Berühren des Feed-Favicons oder des Artikel-Vorschaubilds markiert ihn als gelesen oder ungelesen, ohne ihn zu öffnen. Deaktiviert erfolgt die Zustandsänderung durch Öffnen des Artikels oder über die Schnellzugriffsschaltfläche rechts.</string>
-    <string name="settings_desc_16">Betrifft Feed- und Ordnernamen im Seitenmenü. 100 % entspricht der aktuellen Größe.</string>
-    <string name="settings_desc_17">Betrifft Feed- und Ordnernamen auf der Startseite. 100 % entspricht der aktuellen Größe.</string>
+    <string name="settings_desc_16" formatted="false">Betrifft Feed- und Ordnernamen im Seitenmenü. 100 % entspricht der aktuellen Größe.</string>
+    <string name="settings_desc_17" formatted="false">Betrifft Feed- und Ordnernamen auf der Startseite. 100 % entspricht der aktuellen Größe.</string>
     <string name="settings_desc_18">Eine einzige Mengeneinstellung: die Zahl der aufbewahrten Artikel. Die Häufigkeit legt das Fenster fest, in dem der Start nicht erneut synchronisiert; die Hintergrundsynchronisierung läuft bei geschlossener App.</string>
     <string name="settings_desc_19">Alle Synchronisierungen holen dasselbe: neue Artikel aller deiner Konten und die Liste „Später lesen“. Beim Start, aber nicht wenn eine Synchronisierung vor weniger als der unten eingestellten „Synchronisierungshäufigkeit“ (standardmäßig 10 Minuten) beendet wurde: Die Daten sind bereits da. Option aus: Beim Start wird nichts geholt. Die Aktualisieren-Schaltfläche funktioniert immer.</string>
     <string name="settings_desc_20">Bei geschlossener App startet Android sie, entscheidet aber den genauen Zeitpunkt (Ruhezustand, Akkuschonung): Rechne mit einer Verzögerung, das ist keine Uhr.</string>

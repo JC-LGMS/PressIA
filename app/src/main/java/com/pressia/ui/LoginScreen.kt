@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pressia.BuildConfig
 import com.pressia.data.CloudAccount
-import com.pressia.data.isLocalProvider
 import com.pressia.data.local.Prefs
 import com.pressia.data.local.SubscriptionEntity
 import com.pressia.data.remote.OAuth
@@ -714,7 +713,12 @@ fun LoginScreen(
                         // appel, y compris la validation qui suit.
                         vm.repo.refreshInoreaderAppAuth()
                     }
-                    writeAppAuth(rawId(appId), rawKey(appKey))
+                    try {
+                        writeAppAuth(rawId(appId), rawKey(appKey))
+                    } catch (_: Exception) {
+                        toast(ctx, ctx.getString(R.string.connection_failed))
+                        return@launch
+                    }
                     val acc = inoAccounts.firstOrNull { it.id == accountId }
                     val newToken = auth.trim().takeIf { it.isNotBlank() && acc != null && it != acc.token }
                     // Un identifiant d'application faux est **global** à tous les comptes
@@ -735,7 +739,7 @@ fun LoginScreen(
                         // Rien n'est conservé : ni le jeton (s'il était nouveau), ni les
                         // identifiants d'application. Un App ID/Key refusé cassait sinon tous
                         // les comptes Inoreader, avec un message qui accusait le jeton.
-                        writeAppAuth(prevId, prevKey)
+                        runCatching { writeAppAuth(prevId, prevKey) }
                         inoAppId = prevId.ifBlank { BuildConfig.INOREADER_APP_ID }
                         inoAppKey = prevKey.ifBlank { BuildConfig.INOREADER_APP_KEY }
                         toast(

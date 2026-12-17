@@ -499,8 +499,8 @@
     <string name="settings_desc_13">La vue compacte n\'affiche que 2 lignes de titre ; activée, elle en affiche 3 comme les autres vues. Sans effet sur les autres vues.</string>
     <string name="settings_desc_14">Les favoris se gèrent aussi en glissant l\'article vers la gauche ou vers la droite, selon les deux réglages ci-dessus.</string>
     <string name="settings_desc_15">Toucher le favicon du flux ou la vignette de l\'article le marque lu ou non lu sans l\'ouvrir. Désactivé, le changement d\'état passe par l\'ouverture de l\'article, ou par le bouton de raccourci ci-dessus s\'il est réglé sur « Lu/non-lu ».</string>
-    <string name="settings_desc_16">Concerne les noms de flux et de dossiers du menu latéral. 100 % correspond à la taille actuelle.</string>
-    <string name="settings_desc_17">Concerne les noms de flux et de dossiers de l\'écran Accueil. 100 % correspond à la taille actuelle.</string>
+    <string name="settings_desc_16" formatted="false">Concerne les noms de flux et de dossiers du menu latéral. 100 % correspond à la taille actuelle.</string>
+    <string name="settings_desc_17" formatted="false">Concerne les noms de flux et de dossiers de l\'écran Accueil. 100 % correspond à la taille actuelle.</string>
     <string name="settings_desc_18">Un seul réglage de volume : le nombre d\'articles conservés. La fréquence règle la fenêtre pendant laquelle le lancement ne resynchronise pas ; la synchronisation en arrière-plan, elle, tourne application fermée.</string>
     <string name="settings_desc_19">Toutes les synchronisations récupèrent la même chose : les nouveaux articles de tous vos comptes ainsi que le tableau « Read later ». Au démarrage, mais pas si une synchronisation s\'est bien finie il y a moins longtemps que la « Fréquence de synchronisation » ci-dessous (10 minutes par défaut) : les données sont déjà là. Option coupée : rien n\'est récupéré au démarrage. Le bouton d\'actualisation, lui, marche toujours.</string>
     <string name="settings_desc_20">Application fermée, Android la lance mais décide du moment exact (veille, économie de batterie) : compter un délai, ce n\'est pas une horloge.</string>

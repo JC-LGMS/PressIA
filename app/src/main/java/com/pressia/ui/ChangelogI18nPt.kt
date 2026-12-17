@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|23:17|Lecture vidéo écran éteint et corrections d'audit" to ChangelogTranslation(
+    "Vídeo com ecrã desligado e correções de auditoria",
+    "Vídeo com ecrã desligado: o som continua com o ecrã desligado (bloqueio parcial libertado ao pausar ou ao terminar), o leitor pausa ao sair da aplicação com o ecrã ligado e o logótipo do YouTube abre a página de reprodução fora da WebView; correções dos outros 15 pontos da auditoria.\n\n" +
+        "- Reconciliação do Feedly: um perfil inacessível torna a enumeração impossível e já não guarda um marcador nem uma data de verificação completa.\n" +
+        "- Read later: conteúdo vazio que contradiz identificadores não vazios já não esvazia a lista, e eliminar uma conta esquece a sua impressão digital e as suas caches de reconciliação.\n" +
+        "- Estatísticas: uma só linha por abertura (atualização e inserção numa transação, gravação única após ON_STOP).\n" +
+        "- 'Marcar tudo como lido': uma pasta mista local + nuvem marca os feeds locais diretamente e mantém uma linha em massa por feed na nuvem.\n" +
+        "- Pastas unidas: um novo nome recusado restaura o nome antigo nas contas já renomeadas.\n" +
+        "- Apresentação: datas, etiquetas e ordenação seguem a língua da aplicação; 'Início' e 'favorito' estão traduzidos; os avisos das regras acumulam-se em vez de se substituírem; uma passagem de favicons recusada já não é memorizada durante um mês.\n" +
+        "- Robustez: uma falha do Keystore recusa escrever tokens em claro, os inícios de sessão Miniflux e NewsBlur leem com limite, a configuração dos widgets verifica o seu fornecedor, o lint de release está novamente ativo (com formatos de cadeias corrigidos) e 231 importações não utilizadas são removidas."
+    ),
     "2026-12-17|14:14|Flèche « descendre » : descente rapide et arrivée complète" to ChangelogTranslation(
     "Seta «para baixo»: descida rápida e chegada completa",
     "Numa lista com várias centenas de artigos, a seta para baixo esperava três segundos e carregava páginas desnecessárias antes de começar: a verificação de um não lido mais antigo contava o próprio artigo mais antigo já carregado como «mais antigo». Agora só pede uma página quando falta realmente uma, e a descida animada tem duração limitada como a subida em vez de usar `animateScrollToItem` em listas longas."

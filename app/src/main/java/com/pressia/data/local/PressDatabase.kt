@@ -749,10 +749,27 @@ interface PressDao {
      * Rend 0 quand la ligne n'existe pas encore (premier enregistrement de la visite).
      *
      * `MAX` : après une rotation, le temps restauré peut repartir d'un total plus ancien que
-     * celui déjà écrit — sans ce garde-fou, la seconde écriture raccourcissait la visite.
+     * celui déjà écrit - sans ce garde-fou, la seconde écriture raccourcissait la visite.
      */
     @Query("UPDATE reading_events SET durationSec = MAX(durationSec, :secs), completed = MAX(completed, :completed) WHERE articleId = :articleId AND openedAt = :openedAt")
     suspend fun updateReading(articleId: String, openedAt: Long, secs: Int, completed: Boolean): Int
+    /** Mise à jour ou insertion dans une seule transaction : deux sauvegardes concurrentes
+     *  de la même visite ne peuvent plus insérer deux lignes. */
+    @Transaction
+    suspend fun recordReading(articleId: String, feedId: String, openedAt: Long, secs: Int) {
+        val completed = secs > 15
+        if (updateReading(articleId, openedAt, secs, completed) == 0) {
+            logReading(
+                ReadingEventEntity(
+                    articleId = articleId,
+                    feedId = feedId,
+                    openedAt = openedAt,
+                    durationSec = secs,
+                    completed = completed
+                )
+            )
+        }
+    }
     /** Bornes des lectures enregistrées : [0] = plus ancien, [1] = plus récent. */
     @Query("SELECT IFNULL(MIN(openedAt), 0) FROM reading_events")
     suspend fun firstReadingAt(): Long

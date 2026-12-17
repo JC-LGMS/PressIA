@@ -5,10 +5,8 @@ import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -40,15 +38,12 @@ import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProv
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -59,13 +54,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -394,10 +383,11 @@ fun ArticleScreen(
     var elapsedMs by rememberSaveable(articleId) { mutableLongStateOf(0L) }
     var since by remember(articleId) { mutableStateOf<Long?>(null) }
     fun resume(now: Long) { if (since == null) since = now }
-    fun pause(now: Long) {
-        val started = since ?: return
+    fun pause(now: Long): Boolean {
+        val started = since ?: return false
         elapsedMs += (now - started).coerceAtLeast(0L)
         since = null
+        return true
     }
     LaunchedEffect(articleId) { resume(System.currentTimeMillis()) }
     DisposableEffect(articleId) {
@@ -406,7 +396,8 @@ fun ArticleScreen(
             // sinon le temps du voisin qui charge encore était crédité à l'article précédent.
             val cur = article ?: return
             if (cur.id != articleId) return
-            pause(System.currentTimeMillis())
+            // Déjà sauvegardé (ON_STOP puis onDispose) : sans temps nouveau, pas de 2e écriture.
+            if (!pause(System.currentTimeMillis())) return
             val secs = (elapsedMs / 1000).toInt()
             if (secs <= 0) return
             vm.logReading(cur.id, cur.feedId, openedAt, secs)
@@ -738,7 +729,7 @@ fun ArticleScreen(
                     }
                 } else Spacer(Modifier.weight(1f))
                 Text(
-                    article?.let { fmtDate(it.published, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]) } ?: "",
+                    article?.let { fmtDate(it.published) } ?: "",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(start = 8.dp)
                 )
@@ -911,11 +902,11 @@ fun ArticleScreen(
                             }
                         }
                         Box {
-                            TextButton({ speedMenu = true }) { Text(speedLabel(speech.speed, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) }
+                            TextButton({ speedMenu = true }) { Text(speedLabel(speech.speed)) }
                             DropdownMenu(speedMenu, { speedMenu = false }) {
                                 SPEECH_SPEEDS.forEach { s ->
                                     DropdownMenuItem(
-                                        text = { Text(speedLabel(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) },
+                                        text = { Text(speedLabel(s)) },
                                         onClick = {
                                             speech.chooseSpeed(s)
                                             vm.setSpeechSpeed((s * 100).roundToInt())

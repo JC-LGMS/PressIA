@@ -27,6 +27,7 @@ internal fun ensureNotificationChannel(
 }
 
 /** Poste une notification simple (titre + texte, style BigText), si l'utilisateur les autorise. */
+@android.annotation.SuppressLint("MissingPermission")
 internal fun postNotification(
     ctx: Context,
     channel: String,

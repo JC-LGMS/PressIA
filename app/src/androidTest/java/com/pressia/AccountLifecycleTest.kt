@@ -15,6 +15,7 @@ import com.pressia.data.local.SyncActionEntity
 import com.pressia.data.remote.FeedProvider
 import com.pressia.data.remote.IdSet
 import com.pressia.data.remote.StreamPage
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -264,6 +265,70 @@ class AccountLifecycleTest : AppTest() {
                     "le retrait encore en file est rejoué après l'import",
                     dao.article("a1")?.laterSaved == true
                 )
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /** Une liste de contenus vide qui contredit des IDs non vides ne doit pas vider le tableau. */
+    @Test
+    fun read_later_contenu_vide_contredisant_les_ids_ne_vide_pas_le_tableau() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(feedAccount))))
+            prefs.set(Prefs.READLATER_HASHES, "")
+            val db = buildDatabase(ctx)
+            try {
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(ids = setOf("a1"), items = emptyList())
+                )
+                val dao = db.dao()
+                dao.upsertSubscriptions(
+                    listOf(SubscriptionEntity(id = feedId, title = "Partagé", provider = feedAccount.id))
+                )
+                dao.upsertArticles(
+                    listOf(
+                        ArticleEntity(
+                            id = "a1", feedId = feedId, title = "Un", url = "https://shared.invalid/1",
+                            published = 1_000L, laterSaved = true, laterProvider = "feedly"
+                        )
+                    )
+                )
+
+                assertEquals(0, repo.syncReadLater())
+                assertTrue("la marque Read later est conservée", dao.article("a1")?.laterSaved == true)
+                assertEquals("feedly", dao.article("a1")?.laterProvider)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /** Supprimer le seul compte d'un service oublie son empreinte Read later et sa réconciliation. */
+    @Test
+    fun suppression_du_seul_compte_d_un_service_oublie_ses_caches() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prepare(prefs)
+            prefs.set(Prefs.READLATER_HASHES, """{"${feedAccount.id}":"hash|feedly"}""")
+            prefs.set(Prefs.RECONCILE_TOTALS, """{"${feedAccount.id}":5}""")
+            prefs.set(Prefs.RECONCILE_MARKS, """{"${feedAccount.id}":123}""")
+            prefs.set(Prefs.RECONCILE_FULL_AT, """{"${feedAccount.id}":456}""")
+            val db = buildDatabase(ctx)
+            try {
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(),
+                    inoreader = FakeInoreader(followed = false)
+                )
+                repo.withSyncLock { repo.deleteAccount(feedAccount.id) }
+                val data = prefs.data.first()
+                assertFalse(data[Prefs.READLATER_HASHES].orEmpty().contains(feedAccount.id))
+                assertFalse(data[Prefs.RECONCILE_TOTALS].orEmpty().contains(feedAccount.id))
+                assertFalse(data[Prefs.RECONCILE_MARKS].orEmpty().contains(feedAccount.id))
+                assertFalse(data[Prefs.RECONCILE_FULL_AT].orEmpty().contains(feedAccount.id))
             } finally {
                 db.close()
             }

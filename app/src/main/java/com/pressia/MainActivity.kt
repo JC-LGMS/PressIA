@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jean-Cyril Poiraud <jclgms@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
+// Accès volontaire à dispatchKeyEvent et nav.currentBackStack (voir AGENTS.md).
+@file:android.annotation.SuppressLint("RestrictedApi")
 package com.pressia
 import androidx.compose.ui.res.stringResource
 

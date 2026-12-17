@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|23:17|Lecture vidéo écran éteint et corrections d'audit" to ChangelogTranslation(
+    "Screen-off video playback and audit fixes",
+    "Screen-off video: sound continues with the screen off (partial wake lock released on pause or end), the player pauses when leaving the app with the screen on, and the YouTube logo opens the watch page outside the WebView; fixes for the 15 other audit points.\n\n" +
+        "- Feedly reconciliation: an unreachable profile makes enumeration impossible and no longer stores a watermark or a full-check date.\n" +
+        "- Read later: empty contents contradicting non-empty IDs no longer wipe the list, and deleting an account forgets its hash and reconciliation caches.\n" +
+        "- Statistics: one row per opening (update and insert in one transaction, single save after ON_STOP).\n" +
+        "- 'Mark all as read': a mixed local + cloud folder marks local feeds directly and keeps one bulk row per cloud feed.\n" +
+        "- Merged folders: a refused rename restores the old name on accounts already renamed.\n" +
+        "- Display: dates, labels and sorting follow the app language; 'Home' and 'favorite' are translated; rule banners accumulate instead of replacing each other; a refused favicon pass is no longer remembered for a month.\n" +
+        "- Robustness: a Keystore failure refuses plaintext tokens, Miniflux and NewsBlur logins read under a cap, widget configuration checks its provider, release lint is enabled again (with string format fixes) and 231 unused imports are removed."
+    ),
     "2026-12-17|14:14|Flèche « descendre » : descente rapide et arrivée complète" to ChangelogTranslation(
     "“Go to bottom” arrow: fast descent and full arrival",
     "On a list of several hundred articles, the bottom arrow waited three seconds and loaded pages for nothing before starting: the check for an older unread article counted the oldest already-loaded article itself as “older”. It now requests a page only when one is really missing, and the animated descent is time-bounded like the scroll to top instead of using `animateScrollToItem` over long lists."

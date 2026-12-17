@@ -15,8 +15,9 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -146,6 +147,7 @@ class ArticleSpeech(private val ctx: Context) {
      * (une notification `MediaStyle` est ce qui fait apparaître les commandes dans le volet ;
      * sans elle, la session n'est visible nulle part sur Android 11+).
      */
+    @android.annotation.SuppressLint("MissingPermission")
     private fun publish(forceStop: Boolean = false) {
         val state = when {
             forceStop -> android.support.v4.media.session.PlaybackStateCompat.STATE_STOPPED
@@ -220,19 +222,21 @@ class ArticleSpeech(private val ctx: Context) {
                 android.R.drawable.ic_media_previous, ctx.appString(R.string.desc_prev_article),
                 key(ACTION_PREV, 1)
             )
+            compact += compact.size
         }
         builder.addAction(
             if (speaking) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
             ctx.appString(if (speaking) R.string.ui_pause else R.string.ui_lecture),
             key(ACTION_PLAY_PAUSE, 2)
         )
+        compact += compact.size
         if (hasNext) {
             builder.addAction(
                 android.R.drawable.ic_media_next, ctx.appString(R.string.desc_next_article),
                 key(ACTION_NEXT, 3)
             )
+            compact += compact.size
         }
-        for (i in 0 until builder.mActions.size) compact += i
         builder.setStyle(
             androidx.media.app.NotificationCompat.MediaStyle()
                 .setMediaSession(mediaSession.sessionToken)

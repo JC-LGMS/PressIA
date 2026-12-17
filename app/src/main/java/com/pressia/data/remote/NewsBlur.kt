@@ -237,7 +237,9 @@ object NewsBlur {
             val session = try {
                 client.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) return@withContext null
-                    val code = JSONObject(res.body?.string().orEmpty()).optInt("code", -1)
+                    val body = res.body?.byteStream()?.let { com.pressia.data.readCapped(it, 64 * 1024) }
+                        ?.toString(Charsets.UTF_8) ?: return@withContext null
+                    val code = JSONObject(body).optInt("code", -1)
                     if (code != 1) return@withContext null
                     newsBlurSessionCookie(res.headers("Set-Cookie")) ?: return@withContext null
                 }

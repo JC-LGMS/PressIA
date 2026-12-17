@@ -25,12 +25,12 @@ class NoHardcodedFrenchTest {
         .toList()
 
     @Test fun `aucun texte francais en dur`() {
-        val uiCall = Regex("""\bText\(|\bIcon\(|\bAsyncImage\(|\bTextButton\(|\btoast\(|\bonToast\(|\bMenuRow\(|\bSectionTitle\(|\bFavChoiceRow\(|\bStatCard\(|contentDescription\s*=|label\s*=\s*"|title\s*=\s*"|text\s*=\s*"|message\s*=\s*"|placeholder\s*=|supportingText|syncMsg\s*=|mutableStateOf\s*\(\s*"|remember\s*\{\s*"""")
+        val uiCall = Regex("""\bText\(|\bIcon\(|\bAsyncImage\(|\bTextButton\(|\btoast\(|\bonToast\(|\bMenuRow\(|\bSectionTitle\(|\bFavChoiceRow\(|\bStatCard\(|contentDescription\s*=|label\s*=\s*"|title\s*=\s*"|text\s*=\s*"|message\s*=\s*"|placeholder\s*=|supportingText|syncMsg\s*=|value\s*=|description\s*=|hint\s*=|mutableStateOf\s*\(\s*"|remember\s*\{\s*"""")
         val dataCall = Regex("""\b(error|message|msg)\s*=|\bonStep\b|IllegalStateException\(|IOException\(|LocalFeedFetch\(|\brequire\(|\bthrow\b|return@\w+\s+""")
         val literal = Regex("""\"((?:[^"\\]|\\.)*)\"""")
         val interpolation = Regex("""\$[A-Za-z_][A-Za-z0-9_]*|\$\{[^}]*\}""")
         val technical = Regex("""[a-z0-9_./:#{}@-]+""")
-        val french = Regex("""[àâäçéèêëîïôöùûüÿœ]|\b(le|la|les|un|une|des|du|de|pour|avec|sans|dans|sur|est|sont|pas|plus|tout|tous|toute|article|flux|dossier|compte|règle|recherche|lecture|ajouter|supprimer|fermer|annuler|enregistrer|actualiser|aucun|aucune|rien|voir|ouvrir|partager|copier|déplacer|connecter|déconnecter|synchronisation|erreur|échec|image|miniature|langue|voix|thème|réglage|calcul)\b""", RegexOption.IGNORE_CASE)
+        val french = Regex("""[àâäçéèêëîïôöùûüÿœ]|\b(le|la|les|un|une|des|du|de|pour|avec|sans|dans|sur|est|sont|pas|plus|tout|tous|toute|article|flux|dossier|compte|règle|recherche|lecture|ajouter|supprimer|fermer|annuler|enregistrer|actualiser|aucun|aucune|rien|voir|ouvrir|partager|copier|déplacer|connecter|déconnecter|synchronisation|erreur|échec|image|miniature|langue|voix|thème|réglage|calcul|accueil|favoris?)\b""", RegexOption.IGNORE_CASE)
         val allowed = setOf("PressIA", "AMOLED", "Instapaper", "Readability", "Tags", "App ID", "App Key", "Français", "Español", "Deutsch", "Local", "Stats", "Journal")
         val hits = ArrayList<String>()
         for (file in files()) {

@@ -4,79 +4,36 @@ package com.pressia.ui
 import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.lifecycle.LifecycleEventObserver
-import com.pressia.data.PressRepository
 import com.pressia.data.readCapped
-import com.pressia.data.local.ArticleEntity
-import com.pressia.data.local.ThumbStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
 
 /**
  * URL de la page **d'intégration** YouTube : celle du mode « interface YouTube ».
@@ -136,9 +93,23 @@ fun youtubeBrowserUserAgent(): String =
 internal fun youtubeSiteScript(): String = """
 (function () {
   var tries = 0;
+  function reportPlaying(v) {
+    if (window.PressIAHost && window.PressIAHost.playing) {
+      try { window.PressIAHost.playing(!!(v && !v.paused && !v.ended)); } catch (e) {}
+    }
+  }
+  if (!window.pressiaPlayingHooked) {
+    window.pressiaPlayingHooked = true;
+    ['play', 'playing', 'pause', 'ended'].forEach(function (name) {
+      document.addEventListener(name, function (e) {
+        if (e.target && e.target.tagName === 'VIDEO') reportPlaying(e.target);
+      }, true);
+    });
+  }
   function start() {
     var pl = document.getElementById('movie_player');
     var v = document.querySelector('video');
+    reportPlaying(v);
     if (!v && !pl) { if (tries++ < 60) setTimeout(start, 500); return; }
     try { if (pl && pl.unMute) pl.unMute(); } catch (e) {}
     try { if (pl && pl.playVideo) pl.playVideo(); } catch (e) {}
@@ -328,6 +299,11 @@ fun VideoPlayer(
                     android.widget.VideoView(ctx).apply {
                         setOnPreparedListener { mp ->
                             mp.isLooping = false
+                            // Écran éteint : le verrou partiel garde le son qui continue.
+                            mp.setWakeMode(
+                                ctx.applicationContext,
+                                android.os.PowerManager.PARTIAL_WAKE_LOCK
+                            )
                             start()
                         }
                         setVideoURI(android.net.Uri.parse(url))
@@ -343,7 +319,11 @@ fun VideoPlayer(
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
-                        androidx.lifecycle.Lifecycle.Event.ON_STOP,
+                        androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                            val pm = context.getSystemService(android.os.PowerManager::class.java)
+                            // Écran éteint : on laisse jouer le son au lieu de mettre en pause.
+                            if (pm?.isInteractive != false) videoView?.pause()
+                        }
                         androidx.lifecycle.Lifecycle.Event.ON_DESTROY -> videoView?.pause()
                         else -> Unit
                     }
@@ -566,9 +546,15 @@ internal fun android.content.Context.activityOrNull(): android.app.Activity? {
  * `onShowCustomView` en place). Le plein écran est donc l'affaire de l'application — voir
  * [PlayerFullscreen].
  */
-class PlayerJsBridge(private val onFullscreen: () -> Unit) {
+class PlayerJsBridge(
+    private val onFullscreen: () -> Unit,
+    private val onPlaying: (Boolean) -> Unit = {}
+) {
     @android.webkit.JavascriptInterface
     fun fullscreen() = onFullscreen()
+
+    @android.webkit.JavascriptInterface
+    fun playing(playing: Boolean) = onPlaying(playing)
 }
 
 /**
@@ -617,6 +603,29 @@ internal class PlayerWebView(context: android.content.Context) : android.webkit.
         }
         return super.dispatchKeyEvent(event)
     }
+
+    // Écran éteint : la fenêtre passe invisible et Chromium annonce `visibilityState = hidden`
+    // à la page, ce qui fait mettre YouTube en pause. Le lecteur doit continuer à jouer ; c'est
+    // l'application qui le met en pause quand on la quitte (écran allumé, voir [YoutubePlayer]).
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        super.onWindowVisibilityChanged(
+            if (pm?.isInteractive == false) android.view.View.VISIBLE else visibility
+        )
+    }
+}
+
+/**
+ * Une navigation du lecteur intégré qui doit sortir de l'application : le bouton YouTube du
+ * lecteur (logo en bas à droite) et le titre mènent à la page de lecture. Elle s'ouvre avec
+ * `ACTION_VIEW` — donc dans l'application YouTube quand elle est installée.
+ */
+internal fun youtubeWatchNavigation(url: String): Boolean {
+    val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+    val host = (u.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+    if (host != "youtube.com" && host != "youtu.be" && host != "youtube-nocookie.com") return false
+    val path = u.path.orEmpty()
+    return !path.startsWith("/embed/") && !path.startsWith("/v/")
 }
 
 /**
@@ -898,6 +907,30 @@ fun YoutubePlayer(
     val playerUrl = remember(videoId) { youtubeEmbedUrl(videoId) }
     val watchUrl = remember(videoId) { "https://www.youtube.com/watch?v=$videoId" }
     val screen = remember { PlayerFullscreen() }
+    val pm = remember(context) { context.getSystemService(android.os.PowerManager::class.java) }
+    val playingNow = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val wakeLock = remember {
+        java.util.concurrent.atomic.AtomicReference<android.os.PowerManager.WakeLock?>(null)
+    }
+    fun releaseWake() {
+        wakeLock.getAndSet(null)?.takeIf { it.isHeld }?.release()
+    }
+    fun syncWake() {
+        synchronized(wakeLock) {
+            val hold = !disposed.get() && pm != null && !pm.isInteractive && playingNow.get()
+            if (!hold) {
+                releaseWake()
+            } else if (wakeLock.get() == null) {
+                val lock = pm.newWakeLock(
+                    android.os.PowerManager.PARTIAL_WAKE_LOCK, "pressia:video"
+                )
+                lock.setReferenceCounted(false)
+                lock.acquire(3 * 60 * 60 * 1000L)
+                wakeLock.set(lock)
+            }
+        }
+    }
 
     // Filet de sécurité : si la page n'a pas fini de charger (réseau coupé, WebView muette), on
     // propose l'ouverture dans le navigateur au lieu d'un écran noir.
@@ -925,7 +958,8 @@ fun YoutubePlayer(
             } else {
                 wv.evaluateJavascript(
                     "document.documentElement.classList.add('pressia-full');" +
-                        "window.pressiaFull=true;",
+                        "window.pressiaFull=true;" +
+                        "window.dispatchEvent(new Event('resize'));",
                     null
                 )
             }
@@ -1019,7 +1053,7 @@ fun YoutubePlayer(
                 )
                 else -> AndroidView(
                     factory = { ctx ->
-                        PlayerWebView(ctx).apply {
+                        val wv = PlayerWebView(ctx).apply {
                             // Chromium consomme la touche Retour dès qu'un média joue (voir
                             // [PlayerWebView]) : elle est rendue au gestionnaire de l'application.
                             onBack = { backDispatcher?.onBackPressed() }
@@ -1047,10 +1081,26 @@ fun YoutubePlayer(
                             // Bouton ⤢ du lecteur du site : c'est l'application qui réalise le
                             // plein écran (voir [PlayerJsBridge]).
                             addJavascriptInterface(
-                                PlayerJsBridge { scope.launch { fullscreen = !fullscreen } },
+                                PlayerJsBridge(
+                                    onFullscreen = { scope.launch { fullscreen = !fullscreen } },
+                                    onPlaying = { playing ->
+                                        playingNow.set(playing)
+                                        syncWake()
+                                    }
+                                ),
                                 "PressIAHost"
                             )
                             webViewClient = object : android.webkit.WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: android.webkit.WebView,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    if (!request.isForMainFrame) return false
+                                    val url = request.url?.toString() ?: return false
+                                    if (!youtubeWatchNavigation(url)) return false
+                                    openUrl(view.context, url)
+                                    return true
+                                }
                                 override fun onPageFinished(view: android.webkit.WebView, url: String) {
                                     view.post {
                                         loaded = true
@@ -1064,29 +1114,48 @@ fun YoutubePlayer(
                                         if (fullscreen) {
                                             view.evaluateJavascript(
                                                 "document.documentElement.classList.add('pressia-full');" +
-                                                    "window.pressiaFull=true;",
+                                                    "window.pressiaFull=true;" +
+                                                    "window.dispatchEvent(new Event('resize'));",
                                                 null
                                             )
                                         }
                                     }
                                 }
                             }
-                            webView = this
                             // En-tête Referer explicite : un chargement de premier niveau n'en envoie aucun.
                             loadUrl(playerUrl, mapOf("Referer" to youtubeReferer()))
                         }
+                        webView = wv
+                        // La WebView est confiée à un hôte que Compose mesure et pose : le
+                        // `AndroidViewHolder` de Compose replace directement la vue d'une
+                        // `AndroidView` à chaque passe de mise en page, même déplacée en plein
+                        // écran (elle reprenait la taille du bloc 16/9, le reste de l'écran
+                        // restant noir). En déplaçant la WebView **dans** cet hôte, Compose ne
+                        // touche plus qu'à l'hôte, vide pendant le plein écran.
+                        android.widget.FrameLayout(ctx).apply {
+                            addView(
+                                wv,
+                                android.widget.FrameLayout.LayoutParams(
+                                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
-                    onRelease = { wv ->
+                    onRelease = {
                         // La vue plein écran ne doit pas survivre à la WebView qui la fournit.
                         screen.release()
-                        // `about:blank` d'abord : la WebView est dans une colonne défilable, la
-                        // stopper avant sa destruction évite qu'elle continue de charger en
-                        // arrière-plan.
-                        wv.stopLoading()
-                        wv.loadUrl("about:blank")
-                        wv.destroy()
+                        val wv = webView
                         webView = null
+                        wv?.let {
+                            // `about:blank` d'abord : la WebView est dans une colonne défilable, la
+                            // stopper avant sa destruction évite qu'elle continue de charger en
+                            // arrière-plan.
+                            it.stopLoading()
+                            it.loadUrl("about:blank")
+                            it.destroy()
+                        }
                     }
                 )
             }
@@ -1110,19 +1179,34 @@ fun YoutubePlayer(
         }
     }
 
-    // Cycle de vie : la lecture YouTube se met en pause quand l'écran est quitté, et reprend
-    // au retour — sans cela, le son continuait après avoir changé d'article.
+    // Cycle de vie : la lecture YouTube se met en pause quand on quitte l'application (écran
+    // allumé), et reprend au retour. Écran éteint, elle continue : le verrou partiel garde le
+    // processeur éveillé pour le son.
     DisposableEffect(lifecycleOwner, webView) {
+        disposed.set(false)
         val wv = webView
         val observer = LifecycleEventObserver { _, event ->
             if (wv == null) return@LifecycleEventObserver
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> wv.onPause()
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> wv.onResume()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    if (pm?.isInteractive != false) wv.onPause()
+                    syncWake()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START,
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) wv.onResume()
+                    syncWake()
+                }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            synchronized(wakeLock) {
+                disposed.set(true)
+                releaseWake()
+            }
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 }

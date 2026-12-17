@@ -93,7 +93,7 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
                         Text(stringResource(R.string.ui_dossier), style = MaterialTheme.typography.titleSmall)
                         ExposedDropdownMenuBox(expanded = folderMenu, onExpandedChange = { folderMenu = it }) {
                             OutlinedTextField(
-                                value = folders.firstOrNull { it.id == folderId }?.title ?: "Accueil",
+                                value = folders.firstOrNull { it.id == folderId }?.title ?: stringResource(R.string.ui_accueil),
                                 onValueChange = {},
                                 readOnly = true,
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(folderMenu) },

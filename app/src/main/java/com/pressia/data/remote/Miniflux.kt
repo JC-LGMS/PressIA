@@ -132,7 +132,8 @@ object Miniflux {
         return try {
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return null
-                val body = res.body?.string().orEmpty()
+                val body = res.body?.byteStream()?.let { com.pressia.data.readCapped(it, 64 * 1024) }
+                    ?.toString(Charsets.UTF_8) ?: return null
                 val o = JSONObject(body)
                 val id = o.optLong("id", 0L)
                 if (id <= 0L) return null
@@ -156,7 +157,9 @@ object Miniflux {
         return try {
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return null
-                val o = JSONObject(res.body?.string().orEmpty())
+                val body = res.body?.byteStream()?.let { com.pressia.data.readCapped(it, 64 * 1024) }
+                    ?.toString(Charsets.UTF_8) ?: return null
+                val o = JSONObject(body)
                 o.optString("token").trim().takeIf { it.isNotEmpty() }
             }
         } catch (_: Exception) {

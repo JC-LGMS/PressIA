@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Notifications des règles : Android 13+ la demande à l'exécution (page Règles). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lecture vidéo écran éteint : verrou partiel pour garder le son. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Visible depuis l'API 30 seulement, et sans cette déclaration le menu de sélection ne voit
          aucune action de texte des autres applications : `queryIntentActivities` (le nôtre comme

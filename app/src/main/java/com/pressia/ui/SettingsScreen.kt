@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 
 import com.pressia.AppLanguage
 import com.pressia.R
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,8 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -32,19 +29,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -56,7 +44,6 @@ import kotlin.math.roundToInt
 import java.util.Locale
 import com.pressia.data.local.Prefs
 import com.pressia.ui.theme.toHex
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -562,7 +549,7 @@ fun SettingsScreen(vm: PressVM) {
                         if (speechVoice.isNotBlank()) speechVoice
                         else stringResource(
                             R.string.settings_voice_auto_name,
-                            ctx.resources.configuration.locales[0].let { it.getDisplayName(it) }
+                            com.pressia.AppLanguage.locale().let { it.getDisplayName(it) }
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -574,7 +561,7 @@ fun SettingsScreen(vm: PressVM) {
                 if (speechVoice.isBlank())
                     stringResource(
                         R.string.settings_voice_auto_for,
-                        ctx.resources.configuration.locales[0].let { it.getDisplayName(it) }
+                        com.pressia.AppLanguage.locale().let { it.getDisplayName(it) }
                     )
                 else stringResource(R.string.settings_voice_list_help),
                 style = MaterialTheme.typography.bodySmall,
@@ -582,7 +569,7 @@ fun SettingsScreen(vm: PressVM) {
             )
         }
         SettingBox {
-            Text(stringResource(R.string.settings_pitch, pitchLabel(speechPitch / 100f, ctx.resources.configuration.locales[0])))
+            Text(stringResource(R.string.settings_pitch, pitchLabel(speechPitch / 100f)))
             Slider(
                 value = speechPitch / 100f,
                 onValueChange = { v ->
@@ -1196,7 +1183,7 @@ private fun VoicePickerDialog(
     val ctx = LocalContext.current
     // Locale de la configuration, lue par composition : `Locale.getDefault()` ne se recomposerait
     // pas au changement de langue (lint : NonObservableLocale).
-    val uiLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val uiLocale = com.pressia.AppLanguage.locale()
     var voices by remember { mutableStateOf<List<Voice>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var engineLabel by remember { mutableStateOf("") }
@@ -1261,7 +1248,7 @@ private fun VoicePickerDialog(
     val langs = remember(voices) {
         voices.map { it.locale.language }.distinct().sortedWith(
             compareBy<String> { it != uiLocale.language }
-                .thenBy { langLabel(it, ctx.resources.configuration.locales[0]) }
+                .thenBy { langLabel(it, uiLocale) }
         )
     }
     val shown = voices.filter { it.locale.language == lang }
@@ -1286,7 +1273,7 @@ private fun VoicePickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         langs.forEach { l ->
-                            FilterChip(l == lang, { lang = l }, { Text(langLabel(l, ctx.resources.configuration.locales[0])) })
+                            FilterChip(l == lang, { lang = l }, { Text(langLabel(l, uiLocale)) })
                         }
                     }
                 }

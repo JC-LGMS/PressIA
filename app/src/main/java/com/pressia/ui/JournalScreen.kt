@@ -155,7 +155,7 @@ private fun DayHeader(day: LocalDate) {
             LocalDate.now().minusDays(1) -> stringResource(R.string.yesterday)
             else -> day.format(
                 java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-                    .withLocale(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
+                    .withLocale(com.pressia.AppLanguage.locale())
             )
         },
         style = MaterialTheme.typography.labelSmall,
@@ -177,7 +177,7 @@ private fun JournalRow(e: SyncLogEvent, query: String, ctx: android.content.Cont
     }
     val time = java.text.DateFormat.getTimeInstance(
         java.text.DateFormat.SHORT,
-        ctx.resources.configuration.locales[0]
+        com.pressia.AppLanguage.locale()
     ).format(java.util.Date(e.at))
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Icon(icon, null, Modifier.size(18.dp).padding(top = 2.dp), tint = tint)

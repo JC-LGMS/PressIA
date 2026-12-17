@@ -172,7 +172,9 @@ android {
         }
     }
     lint {
-        checkReleaseBuilds = false
+        // Règle Compose récente qui signale chaque ctx.getString des composables : la langue
+        // passe par AppLanguage et un changement recrée l'activité, pas par stringResource seul.
+        disable += "LocalContextGetResourceValueCall"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
