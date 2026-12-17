@@ -992,7 +992,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * Flux qu'une adresse peut donner : l'adresse elle-même si c'est déjà un flux, sinon ceux
      * que la page du site annonce (voir [LocalRssFetcher.discover]).
      */
-    suspend fun discoverFeeds(url: String): List<DiscoveredFeed> = LocalRssFetcher.discover(url)
+    suspend fun discoverFeeds(url: String, resolveOnly: Boolean = false): List<DiscoveredFeed> =
+        LocalRssFetcher.discover(url, resolveOnly)
 
     /** Ajoute un flux (voir [addFeeds]). */
     fun addFeed(

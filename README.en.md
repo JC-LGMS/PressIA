@@ -24,7 +24,8 @@ images kept on the device.
   the chosen account: the subscription goes to the account before being written
   on the device, and a refusal leaves nothing. "Unsubscribe" also removes it from
   the account, deletes its articles and images, and reports in the bottom banner,
-  step by step.
+  step by step. A YouTube video or Short URL adds its channel's feed, and a tweet
+  URL adds its X account's feed.
 - **Reading**: four views (list, card, magazine, compact - the compact title can
   span three lines), four font sizes, light/dark/AMOLED theme and automatic
   appearance based on ambient light. The status bar takes the background color or

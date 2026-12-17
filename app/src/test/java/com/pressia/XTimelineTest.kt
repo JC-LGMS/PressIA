@@ -2,9 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pressia
 
+import com.pressia.data.remote.LocalRssFetcher
+import com.pressia.data.remote.feedUrlKey
 import com.pressia.data.remote.xHandle
+import com.pressia.data.remote.xStatusAuthor
+import com.pressia.data.remote.xStatusId
 import com.pressia.data.remote.xTimeline
 import com.pressia.data.remote.xTimelineUrl
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -29,6 +34,39 @@ class XTimelineTest {
         assertNull(xHandle("https://example.fr/jack"))
         assertNull(xHandle("https://x.com/jack.smith"))
         assertEquals("https://api.fxtwitter.com/2/profile/jack/statuses", xTimelineUrl("jack"))
+    }
+
+    @Test fun `un tweet designe son compte, avec ou sans pseudo dans l'adresse`() {
+        assertEquals("2128944633841434890", xStatusId("https://x.com/Android/status/2128944633841434890?s=20"))
+        assertEquals("123", xStatusId("https://x.com/i/status/123"))
+        assertEquals("456", xStatusId("https://twitter.com/i/web/status/456/photo/1"))
+        assertNull(xStatusId("https://x.com/Android"))
+        assertNull(xStatusId("https://example.fr/Android/status/123"))
+
+        assertEquals(
+            "Android",
+            xStatusAuthor("""{"status":{"author":{"screen_name":"Android","name":"Android"}}}""")
+        )
+        assertNull(xStatusAuthor("""{"status":{"author":{"screen_name":"bad name"}}}"""))
+        assertNull(xStatusAuthor("pas du json"))
+    }
+
+    @Test fun `le meme compte X garde une seule cle de flux`() {
+        val ref = feedUrlKey("https://x.com/Android")
+        assertEquals(ref, feedUrlKey("https://twitter.com/android/status/123"))
+        assertEquals(ref, feedUrlKey("feed/https://x.com/Android/status/456"))
+        assertEquals(ref, feedUrlKey("https://x.com/@android/with_replies"))
+    }
+
+    @Test fun `la decouverte rend le compte X et laisse une adresse ordinaire telle quelle`() = runBlocking {
+        assertEquals(
+            listOf("https://x.com/Android"),
+            LocalRssFetcher.discover("https://x.com/Android/status/123", resolveOnly = true).map { it.url }
+        )
+        assertEquals(
+            listOf("https://exemple.fr/flux"),
+            LocalRssFetcher.discover("https://exemple.fr/flux", resolveOnly = true).map { it.url }
+        )
     }
 
     @Test fun `les publications deviennent des articles`() {

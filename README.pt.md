@@ -23,7 +23,8 @@ imagens guardados no dispositivo.
   local, ou na conta escolhida: a subscrição vai para a conta antes de ser escrita
   no dispositivo, e uma recusa não deixa nada. "Anular subscrição" também o retira
   da conta, apaga os seus artigos e imagens, e informa no banner inferior, passo a
-  passo.
+  passo. O URL de um vídeo ou Short do YouTube adiciona o feed do seu canal, e o de
+  um tweet o da sua conta X.
 - **Leitura**: quatro vistas (lista, cartão, revista, compacta - o título compacto
   pode ocupar três linhas), quatro tamanhos de letra, tema claro/escuro/AMOLED e
   aparência automática conforme a luz ambiente. A barra de estado assume a cor do

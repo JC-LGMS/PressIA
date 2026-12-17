@@ -24,7 +24,8 @@ images conservés sur l'appareil.
   flux — local, ou chez le compte choisi : l'abonnement part au compte avant
   d'être écrit sur l'appareil, et un refus ne laisse rien. « Se désabonner » le
   retire aussi du compte, efface ses articles et ses images, et s'annonce dans le
-  bandeau du bas, étape par étape.
+  bandeau du bas, étape par étape. L'URL d'une vidéo ou d'un Short YouTube ajoute
+  le flux de sa chaîne, celle d'un tweet celui de son compte X.
 - **Lecture** : quatre vues (liste, carte, magazine, compacte - le titre de la
   compacte peut passer sur trois lignes), quatre tailles de
   police, thème clair/sombre/AMOLED et apparence automatique selon la lumière

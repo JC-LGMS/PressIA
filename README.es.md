@@ -24,7 +24,8 @@ completo e imágenes conservados en el dispositivo.
   local o en la cuenta elegida: la suscripción se envía a la cuenta antes de
   escribirse en el dispositivo, y un rechazo no deja nada. «Cancelar suscripción»
   también lo retira de la cuenta, borra sus artículos e imágenes, y se anuncia en
-  el aviso inferior, paso a paso.
+  el aviso inferior, paso a paso. La URL de un vídeo o Short de YouTube añade el
+  feed de su canal, y la de un tuit el de su cuenta de X.
 - **Lectura**: cuatro vistas (lista, tarjeta, revista, compacta - el título de la
   compacta puede ocupar tres líneas), cuatro tamaños de fuente, tema
   claro/oscuro/AMOLED y apariencia automática según la luz ambiental. La barra de

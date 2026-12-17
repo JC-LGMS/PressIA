@@ -113,7 +113,7 @@
     <string name="ui_mot_de_passe">Contraseña</string>
     <string name="ui_vos_comptes">Tus cuentas</string>
     <string name="ui_flux_rss_locaux">Canales RSS locales</string>
-    <string name="ui_url_du_site_ou_du_flux_rss_atom">URL del sitio o del canal RSS/Atom</string>
+    <string name="ui_url_du_site_ou_du_flux_rss_atom">URL del sitio, del canal RSS/Atom, de un vídeo de YouTube o de un tuit</string>
     <string name="ui_aucun_flux_rss_atom_trouve_a_cette_adresse">No se ha encontrado ningún canal RSS/Atom en esta dirección.</string>
     <string name="ui_ajouter_ce_flux">Añadir este canal</string>
     <string name="ui_desabonner">cancelar suscripción</string>
@@ -211,7 +211,7 @@
     <string name="ui_monter_2">Subir</string>
     <string name="ui_descendre_2">Bajar</string>
     <string name="ui_supprimer_le_dossier">Eliminar carpeta</string>
-    <string name="ui_url_du_site_du_flux_rss_atom_ou_d_un_compte_x">URL del sitio, del canal RSS/Atom o de una cuenta de X</string>
+    <string name="ui_url_du_site_du_flux_rss_atom_ou_d_un_compte_x">URL del sitio, del canal RSS/Atom, de un vídeo o Short de YouTube o de una cuenta de X</string>
     <string name="ui_ajouter">Añadir</string>
     <string name="ui_flux_trouves">Canales encontrados</string>
     <string name="ui_actions_du_flux">acciones del canal</string>

@@ -113,7 +113,7 @@
     <string name="ui_mot_de_passe">Mot de passe</string>
     <string name="ui_vos_comptes">Vos comptes</string>
     <string name="ui_flux_rss_locaux">Flux RSS locaux</string>
-    <string name="ui_url_du_site_ou_du_flux_rss_atom">URL du site ou du flux RSS/Atom</string>
+    <string name="ui_url_du_site_ou_du_flux_rss_atom">URL du site, du flux RSS/Atom, d\'une vidéo YouTube ou d\'un tweet</string>
     <string name="ui_aucun_flux_rss_atom_trouve_a_cette_adresse">Aucun flux RSS/Atom trouvé à cette adresse.</string>
     <string name="ui_ajouter_ce_flux">Ajouter ce flux</string>
     <string name="ui_desabonner">désabonner</string>
@@ -211,7 +211,7 @@
     <string name="ui_monter_2">Monter</string>
     <string name="ui_descendre_2">Descendre</string>
     <string name="ui_supprimer_le_dossier">Supprimer le dossier</string>
-    <string name="ui_url_du_site_du_flux_rss_atom_ou_d_un_compte_x">URL du site, du flux RSS/Atom ou d\'un compte X</string>
+    <string name="ui_url_du_site_du_flux_rss_atom_ou_d_un_compte_x">URL du site, du flux RSS/Atom, d\'une vidéo ou Short YouTube ou d\'un compte X</string>
     <string name="ui_ajouter">Ajouter</string>
     <string name="ui_flux_trouves">Flux trouvés</string>
     <string name="ui_actions_du_flux">actions du flux</string>

@@ -687,7 +687,7 @@ internal fun embedLink(el: org.jsoup.nodes.Element, url: String): ABlock.L {
  */
 fun youtubeVideoId(url: String): String? {
     val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
-    val host = (u.host ?: "").removePrefix("www.").removePrefix("m.").removePrefix("music.")
+    val host = (u.host ?: "").lowercase().removePrefix("www.").removePrefix("m.").removePrefix("music.")
     val path = u.path.orEmpty()
     val id = when {
         host == "youtu.be" -> path.trimStart('/').substringBefore('/')

@@ -9,6 +9,7 @@ import com.pressia.appString
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.exceedsCap
 import com.pressia.data.readCapped
+import com.pressia.ui.youtubeVideoId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -75,6 +76,9 @@ fun isSupportedFeedUrl(url: String): Boolean =
  * paramètres restent comparés, en minuscules eux aussi.
  */
 fun feedUrlKey(url: String): String {
+    // Un compte X/Twitter est le même flux qu'on colle son adresse, celle de twitter.com ou
+    // celle d'un de ses tweets : la clé ramène tout à `x.com/<compte>`.
+    xHandle(url)?.let { return "x.com/${it.lowercase()}" }
     val t = url.trim()
     val rest = if (t.contains("://")) t.substringAfter("://") else t
     val host = rest.substringBefore('/')
@@ -85,6 +89,15 @@ fun feedUrlKey(url: String): String {
 
 /** Un flux proposé par la découverte d'une page : son adresse et le nom qu'elle lui donne. */
 data class DiscoveredFeed(val url: String, val title: String)
+
+/** Identifiant de la chaîne propriétaire d'une vidéo, lu dans la page mobile YouTube. */
+private val YT_CHANNEL_ID = Regex(""""channelId"\s*:\s*"(UC[A-Za-z0-9_-]{22})"""")
+
+fun youtubeChannelIdFromVideoPage(html: String): String? =
+    YT_CHANNEL_ID.find(html)?.groupValues?.get(1)
+
+fun youtubeChannelFeedUrl(channelId: String): String =
+    "https://www.youtube.com/feeds/videos.xml?channel_id=$channelId"
 
 private val DESC_URL = Regex("https?://[^\\s<>]+")
 private val DESC_HASHTAG = Regex("(?<![\\p{L}\\p{N}_#])#[\\p{L}\\p{N}_]{2,}")
@@ -316,11 +329,25 @@ object LocalRssFetcher {
      * article. Pas de chemins conventionnels essayés (`/feed`, `/rss.xml`…) : chaque essai est
      * une requête de plus sur un site qui n'a peut-être pas de flux du tout.
      */
-    suspend fun discover(pageUrl: String): List<DiscoveredFeed> = withContext(Dispatchers.IO) {
+    suspend fun discover(pageUrl: String, resolveOnly: Boolean = false): List<DiscoveredFeed> = withContext(Dispatchers.IO) {
         val url = sanitizeFeedUrl(pageUrl)
         if (url.isEmpty() || !isSupportedFeedUrl(url)) return@withContext emptyList()
-        // Un compte X n'a pas de page de site à explorer : c'est déjà un flux pour PressIA.
-        if (xHandle(url) != null) return@withContext listOf(DiscoveredFeed(url, url))
+        // Vidéo ou Short YouTube : le flux est celui de la chaîne qui le publie.
+        youtubeVideoId(url)?.let { videoId ->
+            return@withContext resolveYouTubeChannel(videoId)?.let { listOf(it) } ?: emptyList()
+        }
+        // Compte X (ou tweet dont le chemin porte le compte) : la timeline du compte est le flux.
+        xHandle(url)?.let { handle ->
+            val account = "https://x.com/$handle"
+            return@withContext listOf(DiscoveredFeed(account, "@$handle"))
+        }
+        // Tweet sans compte dans l'URL (x.com/i/status/...) : le relais donne son auteur.
+        xStatusId(url)?.let { id ->
+            val handle = resolveXStatusAuthor(id) ?: return@withContext emptyList()
+            return@withContext listOf(DiscoveredFeed("https://x.com/$handle", "@$handle"))
+        }
+        // Pour un agrégateur, une adresse ordinaire lui est rendue telle quelle (il la résout).
+        if (resolveOnly) return@withContext listOf(DiscoveredFeed(url, url))
         val req = try {
             Request.Builder().url(url).header("User-Agent", UA).build()
         } catch (_: IllegalArgumentException) {
@@ -347,6 +374,38 @@ object LocalRssFetcher {
             emptyList()
         }
     }
+
+    /** Texte d'une URL sous plafond, ou `null` (échec, refus, corps trop gros) — hors annulation. */
+    private suspend fun getText(url: String, userAgent: String): String? {
+        val req = try {
+            Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/json").build()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return try {
+            client.newCall(req).awaitResponse().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body ?: return@use null
+                if (exceedsCap(body.contentLength(), MAX_FEED_BYTES)) return@use null
+                readCapped(body.byteStream(), MAX_FEED_BYTES)?.let { String(it, Charsets.UTF_8) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Chaîne d'une vidéo YouTube : le flux RSS/Atom de la chaîne, avec son identifiant. */
+    private suspend fun resolveYouTubeChannel(videoId: String): DiscoveredFeed? {
+        val page = getText("https://www.youtube.com/watch?v=$videoId", X_UA) ?: return null
+        val channelId = youtubeChannelIdFromVideoPage(page) ?: return null
+        return DiscoveredFeed(youtubeChannelFeedUrl(channelId), "YouTube")
+    }
+
+    /** Compte d'un tweet sans pseudo dans l'URL, lu par le relais fxtwitter. */
+    private suspend fun resolveXStatusAuthor(statusId: String): String? =
+        getText("https://api.fxtwitter.com/2/status/$statusId", X_UA)?.let(::xStatusAuthor)
 
     /** Timeline publique d'un compte X : le relais rend du JSON, pas du RSS (voir [xTimeline]). */
     private suspend fun fetchX(handle: String, feedId: String, max: Int, retryX404: Boolean, ctx: Context?): LocalFeedFetch {

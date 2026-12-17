@@ -1321,6 +1321,18 @@ class PressLogicTest {
             ).count { it is com.pressia.ui.ABlock.V }
         )
     }
+    @Test fun `l'identifiant de chaine est lu dans la page d'une video youtube`() {
+        val html = """<html><script>var p = {"videoId":"dQw4w9WgXcQ","channelId":"UCuAXFkgsw1L7xaCfnd5JJOw"};</script></html>"""
+        assertEquals(
+            "UCuAXFkgsw1L7xaCfnd5JJOw",
+            com.pressia.data.remote.youtubeChannelIdFromVideoPage(html)
+        )
+        assertNull(com.pressia.data.remote.youtubeChannelIdFromVideoPage("<html></html>"))
+        assertEquals(
+            "https://www.youtube.com/feeds/videos.xml?channel_id=UCuAXFkgsw1L7xaCfnd5JJOw",
+            com.pressia.data.remote.youtubeChannelFeedUrl("UCuAXFkgsw1L7xaCfnd5JJOw")
+        )
+    }
     @Test fun `identifiant youtube - toutes les formes d'url`() {
         // Les flux emploient toutes les écritures : il faut en extraire l'identifiant pour
         // rejouer la vidéo DANS l'application (WebView d'intégration) et pour son affiche.
@@ -1329,6 +1341,7 @@ class PressLogicTest {
         assertEquals("dQw4w9WgXcQ", com.pressia.ui.youtubeVideoId("https://youtu.be/dQw4w9WgXcQ"))
         assertEquals("dQw4w9WgXcQ", com.pressia.ui.youtubeVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
         assertEquals("dQw4w9WgXcQ", com.pressia.ui.youtubeVideoId("https://m.youtube.com/embed/dQw4w9WgXcQ?autoplay=1"))
+        assertEquals("dQw4w9WgXcQ", com.pressia.ui.youtubeVideoId("https://WWW.YOUTUBE.COM/watch?v=dQw4w9WgXcQ"))
         // Ce n'est pas une vidéo YouTube : pas d'identifiant.
         assertNull(com.pressia.ui.youtubeVideoId("https://vimeo.com/123456"))
         assertNull(com.pressia.ui.youtubeVideoId("https://ex.com/embed/abc"))

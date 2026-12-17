@@ -24,7 +24,8 @@ completo e immagini conservati sul dispositivo.
   locale, o sull'account scelto: l'iscrizione va all'account prima di essere
   scritta sul dispositivo, e un rifiuto non lascia nulla. «Annulla l'iscrizione» lo
   rimuove anche dall'account, elimina i suoi articoli e le sue immagini, e lo
-  riferisce nel banner in basso, passo dopo passo.
+  riferisce nel banner in basso, passo dopo passo. L'URL di un video o Short di
+  YouTube aggiunge il feed del suo canale, quella di un tweet quello del suo account X.
 - **Lettura**: quattro viste (elenco, scheda, rivista, compatta — il titolo
   compatto può occupare tre righe), quattro dimensioni del testo, tema
   chiaro/scuro/AMOLED e aspetto automatico in base alla luce ambientale. La barra

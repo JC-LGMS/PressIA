@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|02:20|Ajout d'un flux depuis une vidéo ou un Short YouTube ou un tweet" to ChangelogTranslation(
+    "Añadir un feed desde un vídeo o Short de YouTube o un tuit",
+    "Al pegar la URL de un vídeo o Short de YouTube en el campo de añadir feed se añade el feed RSS del canal que lo publicó; al pegar la URL de un tuit se añade la línea de tiempo de su cuenta de X, normalizada en `x.com/<cuenta>`. Cuando la URL del tuit no incluye el usuario (`x.com/i/status/…`), el relé fxtwitter encuentra a su autor. La resolución se aplica sea cual sea la cuenta de PressIA elegida (Local o agregador): un agregador recibe la dirección del feed resuelto, y la elección de la cuenta sigue ofreciéndose cuando hay varias cuentas configuradas."
+    ),
     "2026-12-17|01:39|Miniflux et NewsBlur : deux agrégateurs cloud de plus" to ChangelogTranslation(
     "Miniflux y NewsBlur: dos agregadores en la nube más",
     "Dos nuevos servicios se conectan en Cuentas, con carpetas, suscripciones, leído/no leído, favoritos y marcado masivo deshacible.\n\n" +

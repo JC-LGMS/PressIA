@@ -49,6 +49,30 @@ fun xHandle(url: String): String? {
     return handle
 }
 
+/**
+ * Identifiant d'un tweet dans une URL X/Twitter (`/<compte>/status/<id>`, `/i/status/<id>`,
+ * `/i/web/status/<id>`), ou `null`. Sert à retrouver le compte d'un tweet sans nom de compte.
+ */
+fun xStatusId(url: String): String? {
+    val t = url.trim()
+    val rest = if (t.contains("://")) t.substringAfter("://") else t
+    val host = rest.substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
+    if (host !in X_HOSTS) return null
+    val path = rest.substringAfter('/', "").substringBefore('?').substringBefore('#')
+    val parts = path.split('/').filter { it.isNotEmpty() }
+    val at = parts.indexOf("status")
+    if (at < 0) return null
+    return parts.getOrNull(at + 1)?.takeIf { id -> id.all { it.isDigit() } }
+}
+
+/** Compte (pseudo) qui a publié un tweet, lu dans la réponse `/2/status/<id>` du relais. */
+fun xStatusAuthor(json: String): String? {
+    val resp = runCatching { fxJson.decodeFromString<FxStatusEnvelope>(json) }.getOrNull()
+    val handle = resp?.status?.author?.screenName?.trim() ?: return null
+    if (handle.lowercase() in X_RESERVED || !X_HANDLE.matches(handle)) return null
+    return handle
+}
+
 fun xTimelineUrl(handle: String): String = "https://api.fxtwitter.com/2/profile/$handle/statuses"
 
 /** Réponse du relais, réduite à ce qui sert ici (les autres clés sont ignorées). */
@@ -58,6 +82,9 @@ private data class FxResponse(
     val message: String? = null,
     val results: List<FxStatus> = emptyList()
 )
+
+@Serializable
+private data class FxStatusEnvelope(val status: FxStatus? = null)
 
 @Serializable
 private data class FxStatus(

@@ -74,6 +74,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.68",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Ajout d'un flux depuis une vidéo ou un Short YouTube ou un tweet",
+                "Coller l'URL d'une vidéo ou d'un Short YouTube dans l'ajout d'un flux ajoute le flux RSS de la chaîne qui la publie ; coller l'URL d'un tweet ajoute la timeline de son compte X, normalisée sur `x.com/<compte>`. Quand l'URL d'un tweet ne porte pas le pseudo (`x.com/i/status/…`), le relais fxtwitter retrouve son auteur. La résolution s'applique quel que soit le compte PressIA choisi (Local ou agrégateur) : un agrégateur reçoit l'adresse du flux résolu, et le choix du compte reste proposé quand plusieurs comptes sont configurés.",
+                time = "02:20"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.67",
         listOf(
             ChangelogItem(

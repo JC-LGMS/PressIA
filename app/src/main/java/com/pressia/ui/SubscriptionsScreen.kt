@@ -691,15 +691,15 @@ private fun MoveTargetRow(
  * cible n'est affiché que s'il y a plusieurs cibles.
  *
  * [onDiscover] cherche les flux qu'une adresse peut donner (voir [LocalRssFetcher.discover]) :
- * elle n'est proposée que pour un ajout **local**, les agrégateurs résolvant eux-mêmes l'URL
- * d'un site. Quand la page en annonce plusieurs, ils sont cochés (tous par défaut) et ajoutés
- * ensemble.
+ * pour un ajout chez un agrégateur, seule la résolution des URLs spéciales (vidéo/Short
+ * YouTube, tweet X) est appliquée, le reste lui étant passé tel quel. Quand la page en annonce
+ * plusieurs, ils sont cochés (tous par défaut) et ajoutés ensemble.
  */
 @Composable
 internal fun AddFeedDialog(
     title: String,
     choices: List<Pair<String, String>> = emptyList(),
-    onDiscover: (suspend (String) -> List<DiscoveredFeed>)? = null,
+    onDiscover: (suspend (String, Boolean) -> List<DiscoveredFeed>)? = null,
     onDismiss: () -> Unit,
     onConfirm: (List<String>, String) -> Unit
 ) {
@@ -715,14 +715,14 @@ internal fun AddFeedDialog(
     fun submit() {
         val text = url.trim()
         if (text.isEmpty()) return
-        if (onDiscover == null || !com.pressia.data.isLocalProvider(owner)) {
+        if (onDiscover == null) {
             onConfirm(listOf(text), owner)
             return
         }
         searching = true
         message = null
         scope.launch {
-            val feeds = onDiscover(text)
+            val feeds = onDiscover(text, !com.pressia.data.isLocalProvider(owner))
             searching = false
             when {
                 feeds.isEmpty() -> message =

@@ -24,7 +24,8 @@ vollständigen Artikeln und Bildern auf dem Gerät.
   — lokal oder im gewählten Konto: Das Abonnement geht an das Konto, bevor es auf
   dem Gerät gespeichert wird, und eine Ablehnung hinterlässt nichts. „Abbestellen“
   entfernt ihn auch aus dem Konto, löscht seine Artikel und Bilder und meldet es
-  Schritt für Schritt im unteren Banner.
+  Schritt für Schritt im unteren Banner. Die URL eines YouTube-Videos oder -Shorts
+  fügt den Feed seines Kanals hinzu, die eines Tweets den seines X-Kontos.
 - **Lesen**: vier Ansichten (Liste, Karte, Magazin, kompakt — der kompakte Titel
   kann drei Zeilen umfassen), vier Schriftgrößen, helles/dunkles/AMOLED-Thema und
   automatische Darstellung nach Umgebungslicht. Die Statusleiste nimmt die
