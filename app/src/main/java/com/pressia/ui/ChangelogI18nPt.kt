@@ -4,6 +4,13 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|01:39|Miniflux et NewsBlur : deux agrégateurs cloud de plus" to ChangelogTranslation(
+    "Miniflux e NewsBlur: mais dois agregadores na nuvem",
+    "Dois novos serviços ligam-se em Contas, com pastas, subscrições, lido/não lido, favoritos e marcação em massa anulável.\n\n" +
+        "- Miniflux: servidor auto-alojado (API REST nativa), ligação com nome de utilizador e palavra-passe (é criada uma chave de API com descrição única e só essa é guardada) ou com uma chave de API; pastas criadas, renomeadas e eliminadas na conta (os feeds são movidos antes para outra pasta, pois eliminar uma pasta também elimina os seus feeds; recusado se for a última), feeds adicionados ou retirados na conta; uma mudança para «Feeds sem pasta» é recusada (o Miniflux arquiva sempre numa pasta).\n" +
+        "- NewsBlur: ligação com nome de utilizador e palavra-passe (só o cookie de sessão é guardado), pastas, feeds, marcação lido/não lido e favoritos («Saved stories») sincronizados; as pastas aninhadas são mostradas no primeiro nível e a sua eliminação é recusada.\n" +
+        "- Ambos os serviços alimentam o seu próprio conjunto de favoritos («Favoritos - Miniflux», «Favoritos - NewsBlur»), partilham a identidade do feed por URL com as outras contas (um mesmo feed seguido por várias contas fica numa só linha) e passam pelas mesmas regras e pela mesma sincronização."
+    ),
     "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
     "Auditoria de controlo: feeds partilhados, adição de feeds, diário e migração Room",
     "Correções dos pontos restantes da auditoria.\n\nUm feed partilhado entre duas contas mantém agora a pasta do seu primeiro proprietário mesmo quando este não o arquivou em lado nenhum (a pasta já não salta a cada sincronização). Adicionar um feed aplica de imediato as regras ativas e atualiza os widgets. Uma recusa definitiva na fila é registada com o rótulo completo da conta, que o estado do feed encontra. Os widgets esperam pelo fim da sua atualização antes de devolver o controlo (sem perda se o processo morrer logo após uma leitura). As estatísticas por pasta distinguem as pastas homónimas por serviço, e um teste instrumentado verifica toda a cadeia de migrações Room v1 → v12."

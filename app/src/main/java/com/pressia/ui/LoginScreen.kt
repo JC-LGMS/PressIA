@@ -69,6 +69,18 @@ fun LoginScreen(
     var frMsg by remember { mutableStateOf("") }
     /** Connexion à un serveur FreshRSS **en clair** : confirmation demandée (mot de passe en clair). */
     var frInsecure by remember { mutableStateOf(false) }
+    // Miniflux : serveur, identifiant (facultatif si clé d'API), mot de passe ou clé d'API.
+    var mfServer by remember { mutableStateOf("") }
+    var mfUser by remember { mutableStateOf("") }
+    var mfPass by remember { mutableStateOf("") }
+    var mfBusy by remember { mutableStateOf(false) }
+    var mfMsg by remember { mutableStateOf("") }
+    var mfInsecure by remember { mutableStateOf(false) }
+    // NewsBlur : identifiant et mot de passe (le cookie de session est conservé).
+    var nbUser by remember { mutableStateOf("") }
+    var nbPass by remember { mutableStateOf("") }
+    var nbBusy by remember { mutableStateOf(false) }
+    var nbMsg by remember { mutableStateOf("") }
     var instaUser by remember { mutableStateOf("") }
     var instaPass by remember { mutableStateOf("") }
     var instaBusy by remember { mutableStateOf(false) }
@@ -106,6 +118,34 @@ fun LoginScreen(
                 toast(ctx, ctx.getString(R.string.ui_compte_freshrss_connecte))
             } else {
                 frMsg = err
+            }
+        }
+    }
+
+    fun mfConnect() {
+        mfBusy = true; mfMsg = ""
+        vm.connectMiniflux(mfServer, mfUser, mfPass) { err ->
+            mfBusy = false
+            if (err == null) {
+                mfPass = ""
+                service = null
+                toast(ctx, ctx.getString(R.string.ui_compte_miniflux_connecte))
+            } else {
+                mfMsg = err
+            }
+        }
+    }
+
+    fun nbConnect() {
+        nbBusy = true; nbMsg = ""
+        vm.connectNewsBlur(nbUser, nbPass) { err ->
+            nbBusy = false
+            if (err == null) {
+                nbPass = ""
+                service = null
+                toast(ctx, ctx.getString(R.string.ui_compte_newsblur_connecte))
+            } else {
+                nbMsg = err
             }
         }
     }
@@ -285,6 +325,99 @@ fun LoginScreen(
             }
             Text(
                 stringResource(R.string.login_freshrss_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // ---- Miniflux (serveur personnel) ---------------------------------------------------
+        OutlinedButton(
+            { service = if (service == "miniflux") null else "miniflux"; mfMsg = "" },
+            Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (service == "miniflux") stringResource(R.string.login_miniflux_cancel)
+                else stringResource(R.string.login_miniflux_connect)
+            )
+        }
+        if (service == "miniflux") {
+            OutlinedTextField(
+                mfServer, { mfServer = it }, label = { Text(stringResource(R.string.ui_adresse_du_serveur)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("https://miniflux.exemple.org") },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                    autoCorrectEnabled = false
+                )
+            )
+            OutlinedTextField(
+                mfUser, { mfUser = it }, label = { Text(stringResource(R.string.ui_identifiant)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true
+            )
+            OutlinedTextField(
+                mfPass, { mfPass = it }, label = { Text(stringResource(R.string.ui_mot_de_passe)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+                )
+            )
+            Button(
+                {
+                    mfMsg = ""
+                    if (com.pressia.data.remote.minifluxIsCleartext(mfServer)) mfInsecure = true
+                    else mfConnect()
+                },
+                Modifier.fillMaxWidth(),
+                enabled = mfServer.isNotBlank() && mfPass.isNotEmpty() && !mfBusy
+            ) { Text(stringResource(if (mfBusy) R.string.login_connecting else R.string.ui_valider_et_connecter)) }
+            if (mfMsg.isNotBlank()) {
+                Text(mfMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Text(
+                stringResource(R.string.login_miniflux_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // ---- NewsBlur ------------------------------------------------------------------------
+        OutlinedButton(
+            { service = if (service == "newsblur") null else "newsblur"; nbMsg = "" },
+            Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Filled.RssFeed, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (service == "newsblur") stringResource(R.string.login_newsblur_cancel)
+                else stringResource(R.string.login_newsblur_connect)
+            )
+        }
+        if (service == "newsblur") {
+            OutlinedTextField(
+                nbUser, { nbUser = it }, label = { Text(stringResource(R.string.ui_identifiant)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true
+            )
+            OutlinedTextField(
+                nbPass, { nbPass = it }, label = { Text(stringResource(R.string.ui_mot_de_passe)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+                )
+            )
+            Button(
+                { nbMsg = ""; nbConnect() },
+                Modifier.fillMaxWidth(),
+                enabled = nbUser.isNotBlank() && nbPass.isNotEmpty() && !nbBusy
+            ) { Text(stringResource(if (nbBusy) R.string.login_connecting else R.string.ui_valider_et_connecter)) }
+            if (nbMsg.isNotBlank()) {
+                Text(nbMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Text(
+                stringResource(R.string.login_newsblur_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -490,6 +623,20 @@ fun LoginScreen(
                 }) { Text(stringResource(R.string.ui_se_connecter_quand_meme)) }
             },
             dismissButton = { TextButton({ frInsecure = false }) { Text(stringResource(R.string.ui_annuler)) } }
+        )
+    }
+    if (mfInsecure) {
+        AlertDialog(
+            onDismissRequest = { mfInsecure = false },
+            title = { Text(stringResource(R.string.ui_connexion_non_chiffree)) },
+            text = { Text(stringResource(R.string.login_http_warning)) },
+            confirmButton = {
+                TextButton({
+                    mfInsecure = false
+                    mfConnect()
+                }) { Text(stringResource(R.string.ui_se_connecter_quand_meme)) }
+            },
+            dismissButton = { TextButton({ mfInsecure = false }) { Text(stringResource(R.string.ui_annuler)) } }
         )
     }
     removingFeed?.let { f ->

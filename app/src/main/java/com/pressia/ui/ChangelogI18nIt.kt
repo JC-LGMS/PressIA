@@ -4,6 +4,13 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|01:39|Miniflux et NewsBlur : deux agrégateurs cloud de plus" to ChangelogTranslation(
+    "Miniflux e NewsBlur: altri due aggregatori cloud",
+    "Due nuovi servizi si connettono in Account, con cartelle, abbonamenti, letto/non letto, preferiti e marcatura multipla annullabile.\n\n" +
+        "- Miniflux: server auto-ospitato (API REST nativa), accesso con nome utente e password (viene creata una chiave API con descrizione unica e si conserva solo quella) o con una chiave API; cartelle create, rinominate ed eliminate sull'account (i feed vengono spostati prima in un'altra cartella, perché eliminare una cartella elimina anche i suoi feed; rifiutato se è l'ultima), feed aggiunti o rimossi sull'account; uno spostamento verso «Feed senza cartella» viene rifiutato (Miniflux archivia sempre in una cartella).\n" +
+        "- NewsBlur: accesso con nome utente e password (si conserva solo il cookie di sessione), cartelle, feed, marcatura letto/non letto e preferiti («Saved stories») sincronizzati; le cartelle annidate vengono mostrate al primo livello e la loro eliminazione è rifiutata.\n" +
+        "- Entrambi i servizi alimentano il proprio insieme di preferiti («Preferiti - Miniflux», «Preferiti - NewsBlur»), condividono l'identità del feed per URL con gli altri account (un feed seguito da più account occupa una sola riga) e passano per le stesse regole e la stessa sincronizzazione."
+    ),
     "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
     "Audit di controllo: feed condivisi, aggiunta feed, diario e migrazione Room",
     "Correzioni dei punti rimasti dell'audit.\n\nUn feed condiviso tra due account mantiene ora la cartella del suo primo proprietario anche quando questi non lo ha archiviato da nessuna parte (la cartella non salta più a ogni sincronizzazione). L'aggiunta di un feed applica subito le regole attive e aggiorna i widget. Un rifiuto definitivo in coda viene registrato con l'etichetta completa dell'account, che lo stato del feed ritrova. I widget attendono la fine del proprio aggiornamento prima di restituire il controllo (nessuna perdita se il processo muore subito dopo una lettura). Le statistiche per cartella distinguono le cartelle omonime per servizio, e un test strumentato verifica l'intera catena di migrazioni Room v1 → v12."

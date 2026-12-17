@@ -17,7 +17,7 @@ import com.pressia.data.remote.publishedMs
  * Favoris affichait tous les articles au lieu des seuls étoilés.
  */
 fun favScopeArg(set: String): String = when (set) {
-    "later", "later_ino", "later_fr" -> set
+    "later", "later_ino", "later_fr", "later_mf", "later_nb" -> set
     "all" -> "all"
     // L'UI et la préférence historique parlent de « app » ; la base ne connaît que « starred ».
     "app", "starred" -> "starred"

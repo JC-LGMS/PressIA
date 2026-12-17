@@ -4,6 +4,13 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|01:39|Miniflux et NewsBlur : deux agrégateurs cloud de plus" to ChangelogTranslation(
+    "Miniflux und NewsBlur: zwei weitere Cloud-Aggregatoren",
+    "Zwei neue Dienste lassen sich in Konten verbinden, mit Ordnern, Abonnements, Gelesen/Ungelesen, Favoriten und widerrufbarer Massenmarkierung.\n\n" +
+        "- Miniflux: selbst gehosteter Server (native REST-API), Anmeldung mit Benutzername und Passwort (es wird ein API-Schlüssel mit eindeutiger Beschreibung angelegt und nur dieser aufbewahrt) oder mit einem API-Schlüssel; Ordner werden im Konto erstellt, umbenannt und gelöscht (Feeds werden vorher in einen anderen Ordner verschoben, da das Löschen eines Ordners auch seine Feeds löscht; abgelehnt, wenn es der letzte Ordner ist), Feeds im Konto hinzugefügt oder entfernt; ein Verschieben zu „Feeds ohne Ordner“ wird abgelehnt (Miniflux ordnet immer einem Ordner zu).\n" +
+        "- NewsBlur: Anmeldung mit Benutzername und Passwort (nur das Sitzungs-Cookie wird aufbewahrt), Ordner, Feeds, Gelesen/Ungelesen-Markierung und Favoriten („Saved stories“) synchronisiert; verschachtelte Ordner werden auf der ersten Ebene angezeigt und ihr Löschen wird abgelehnt.\n" +
+        "- Beide Dienste speisen ihre eigene Favoritenliste („Favoriten - Miniflux“, „Favoriten - NewsBlur“), teilen die Feed-URL-Identität mit den anderen Konten (ein von mehreren Konten abonnierter Feed bleibt eine einzige Zeile) und durchlaufen dieselben Regeln und dieselbe Synchronisierung."
+    ),
     "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
     "Kontroll-Audit: geteilte Feeds, Feed hinzufügen, Journal und Room-Migration",
     "Korrekturen der verbliebenen Audit-Punkte.\n\nEin zwischen zwei Konten geteilter Feed behält jetzt den Ordner seines ersten Besitzers, auch wenn dieser ihn nirgends einsortiert hat (der Ordner springt nicht mehr bei jeder Synchronisierung). Das Hinzufügen eines Feeds wendet sofort die aktiven Regeln an und aktualisiert die Widgets. Eine endgültige Ablehnung in der Warteschlange wird mit dem vollständigen Kontolabel protokolliert, das der Feed-Status findet. Widgets warten auf das Ende ihrer Aktualisierung, bevor sie zurückkehren (kein Verlust, wenn der Prozess direkt nach dem Lesen stirbt). Die Statistik pro Ordner unterscheidet gleichnamige Ordner nach Dienst, und ein instrumentierter Test prüft die gesamte Room-Migrationskette v1 → v12."

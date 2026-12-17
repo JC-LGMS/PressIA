@@ -4,6 +4,13 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|01:39|Miniflux et NewsBlur : deux agrégateurs cloud de plus" to ChangelogTranslation(
+    "Miniflux and NewsBlur: two more cloud aggregators",
+    "Two new services connect in Accounts, with folders, subscriptions, read/unread, favorites and undoable bulk marking.\n\n" +
+        "- Miniflux: self-hosted server (native REST API), sign-in with username and password (an API key with a unique description is created and only that is kept) or with an API key; folders created, renamed and deleted on the account (feeds are moved to another folder first, since deleting a folder also deletes its feeds; refused if it is the last folder), feeds added or removed on the account; a move to “Feeds without folder” is refused (Miniflux always files feeds in a folder).\n" +
+        "- NewsBlur: sign-in with username and password (only the session cookie is kept), folders, feeds, read/unread marking and favorites (“Saved stories”) synced; nested folders are shown at the first level and their deletion is refused.\n" +
+        "- Both services feed their own favorites set (“Favorites - Miniflux”, “Favorites - NewsBlur”), share the feed URL identity with the other accounts (a feed followed by several accounts stays on a single row) and go through the same rules and sync."
+    ),
     "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
     "Follow-up audit: shared feeds, feed adding, journal and Room migration",
     "Fixes for the remaining audit points.\n\nA feed shared between two accounts now keeps its first owner's folder even when that owner has not filed it anywhere (the folder no longer jumps on every sync). Adding a feed immediately applies active rules and refreshes widgets. A permanent queue refusal is logged with the account's full label, so the feed's status can find it. Widgets wait for their refresh to finish before returning (no loss if the process dies right after a read). Per-folder statistics distinguish same-named folders by service, and an instrumented test checks the full Room migration chain v1 → v12."

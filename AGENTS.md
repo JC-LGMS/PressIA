@@ -602,6 +602,19 @@ L'APK release est passé de 3,09 à 2,92 Mo en 1.27.
   - **Le jeton CSRF (`api.token`) vaut pour la session** : `InoreaderProvider.tag` le demande une
     fois par lot (`markRead` / `markUnread`), pas par article — sinon chaque article coûtait deux
     requêtes (GET token + POST edit-tag).
+- **Miniflux et NewsBlur** (`Miniflux.kt`, `NewsBlur.kt`, fournisseurs dans `Providers.kt`) :
+  serveurs hors API Google Reader, jetons `miniflux|<serveur>|<uid>|<clé>` et
+  `newsblur|<uid>|<session>`. L'identifiant **local** d'un abonnement est `feed/<url>` (comme
+  Feedly/Google Reader) pour que les flux partagés entre comptes se rejoignent ; articles et
+  dossiers restent préfixés par compte (`mf:<empreinte>:`, `nb:<uid>:`). Miniflux : la clé d'API
+  est créée à la connexion avec une description unique (Miniflux refuse deux clés homonymes :
+  une description fixe bloquait toute reconnexion) ; un flux a toujours un dossier (déplacement
+  sans dossier refusé ; suppression d'un dossier : ses flux partent vers un autre dossier,
+  refusée si c'est le dernier). NewsBlur : `/reader/feeds` est mis en cache par utilisateur
+  (2 s de fraîcheur, un seul appel à la fois) avec `update_counts=true` pour des compteurs
+  justes ; les réponses d'écriture HTTP 200 `code:-1` sont vérifiées (`newsBlurCheckResponse`)
+  et un échec de déplacement arrête la suppression du dossier ; les dossiers imbriqués sont
+  aplatis au premier niveau et leur suppression est refusée.
 - **Tables JSON de DataStore** (sessions expirées, empreintes « read later », totaux de
   réconciliation) : lecture-modification-écriture, donc **jamais sans verrou** (`expiredMutex`,
   `hashMutex`). Les comptes se synchronisent en parallèle : sans lui, deux écritures qui se

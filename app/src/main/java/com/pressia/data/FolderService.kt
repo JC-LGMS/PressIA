@@ -155,12 +155,21 @@ class FolderService(
      */
     private suspend fun materializeFolder(provider: String, name: String): String? {
         val account = accounts().firstOrNull { it.id == provider } ?: return null
-        if (providerBase(account.provider) != "feedly") return null
         // Le compte a déjà un dossier de ce nom : le réutiliser, sinon chaque création en
         // ajouterait un homonyme.
         dao.categories()
             .firstOrNull { it.provider == provider && it.label.trim().equals(name, ignoreCase = true) }
             ?.let { return it.id }
+        // Miniflux et NewsBlur créent un dossier vide directement (identifiant attribué par
+        // le serveur) ; Feedly et Google Reader passent par un flux déplacé.
+        if (providerBase(account.provider) != "feedly") {
+            val created = createRemoteCategory(account, name)
+            if (created != null) {
+                dao.insertCategory(created.copy(provider = provider))
+                return created.id
+            }
+            return null
+        }
         val id = newFolderId(account.provider, account.userId, name) ?: return null
         val feed = dao.subscriptions().firstOrNull { it.provider == provider } ?: return null
         val target = CategoryEntity(id = id, label = name, provider = provider)
@@ -396,9 +405,21 @@ class FolderService(
         dao.categories()
             .firstOrNull { it.provider == sub.provider && it.label.trim().equals(name, ignoreCase = true) }
             ?.let { return it }
-        val id = newFolderId(account.provider, account.userId, name) ?: return null
-        return CategoryEntity(id = id, label = name, provider = sub.provider)
+        val id = newFolderId(account.provider, account.userId, name)
+        if (id != null) return CategoryEntity(id = id, label = name, provider = sub.provider)
+        return createRemoteCategory(account, name)?.copy(provider = sub.provider)
     }
+
+    /** Crée un dossier chez le compte (Miniflux, NewsBlur) ; null quand le service refuse. */
+    private suspend fun createRemoteCategory(account: CloudAccount, name: String): CategoryEntity? =
+        try {
+            provider(account.provider).createCategory(account.token, name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PressIA", "création de dossier refusée par ${account.provider} : ${e.message}")
+            null
+        }
 
     /**
      * Pousse le déplacement d'un flux sur son compte (voir [FeedProvider.moveSubscription]).

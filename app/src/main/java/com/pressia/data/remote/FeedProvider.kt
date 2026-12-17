@@ -129,6 +129,12 @@ interface FeedProvider {
      */
     suspend fun renameCategory(token: String?, feeds: List<String>, from: CategoryEntity, to: String) {}
     /**
+     * Crée un dossier côté serveur (Miniflux, NewsBlur : identifiant attribué par le service) et
+     * rend le dossier créé, ou null quand le service ne sait pas le créer directement (Feedly,
+     * Inoreader et FreshRSS le créent en y rangeant un flux, voir [newFolderId]).
+     */
+    suspend fun createCategory(token: String?, label: String): CategoryEntity? = null
+    /**
      * Supprime un dossier côté serveur ; les flux restent abonnés, sans dossier.
      *
      * Sans cet appel, la synchronisation suivante recréerait le dossier depuis le compte. Chez
@@ -349,7 +355,7 @@ fun autoReadAgeMs(providerId: String): Long? = when (providerId) {
  * directement.
  */
 fun providerUsesSaved(provider: String?): Boolean =
-    providerBase(provider) in setOf("feedly", "inoreader", "freshrss")
+    providerBase(provider) in setOf("feedly", "inoreader", "freshrss", "miniflux", "newsblur")
 
 /**
  * L'étoile d'un article doit-elle agir sur un tableau « Read later » de compte ?
@@ -428,7 +434,15 @@ fun newFolderId(service: String, userId: String?, label: String): String? {
  * testée.
  */
 fun renamedFolderId(service: String, id: String, oldLabel: String, label: String): String {
-    if (providerBase(service) == "feedly") return id
+    // Feedly et Miniflux gardent l'identifiant du dossier ; NewsBlur nomme ses dossiers et
+    // l'identifiant local (`nb:<uid>:<nom>`) suit donc le nouveau nom.
+    when (providerBase(service)) {
+        "feedly", "miniflux" -> return id
+        "newsblur" -> {
+            val parts = id.split(":", limit = 3)
+            return if (parts.size == 3) "${parts[0]}:${parts[1]}:$label" else id
+        }
+    }
     // L'identifiant porte le libellé **entier** : un nom contenant « / » (« TV / Films »)
     // cassait `substringBeforeLast('/')`, qui ne retirait que le dernier morceau.
     val prefix = if (oldLabel.isNotEmpty() && id.endsWith(oldLabel)) {
@@ -437,6 +451,24 @@ fun renamedFolderId(service: String, id: String, oldLabel: String, label: String
         id.substringBeforeLast('/') + "/"
     }
     return prefix + label
+}
+
+/**
+ * Identifiant local d'un abonnement de service : l'URL du flux sous la forme `feed/<url>`
+ * (convention Feedly/Google Reader), pour que le même flux suivi par plusieurs comptes ou
+ * services tienne en une ligne et que les contrôles de flux partagé le retrouvent ; repli sur
+ * [fallback] quand l'API n'annonce pas d'URL.
+ */
+fun sharedFeedId(url: String?, fallback: String): String {
+    val u = url?.trim().orEmpty()
+    return if (u.isNotEmpty()) "feed/$u" else fallback
+}
+
+/** URL portée par un identifiant `feed/<url>`, ou null (article, dossier, identifiant opaque). */
+fun feedIdUrl(feedId: String?): String? {
+    val id = feedId?.trim().orEmpty()
+    if (!id.startsWith("feed/")) return null
+    return id.removePrefix("feed/").trim().takeIf { it.isNotEmpty() }
 }
 
 /** Date limite de la fenêtre d'auto-lecture d'un service, ou null s'il n'en a pas. */

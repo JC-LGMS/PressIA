@@ -3,15 +3,17 @@
 **Français** · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md)
 
 Lecteur RSS/Atom 100 % Jetpack Compose, hors-ligne d'abord : Feedly, Inoreader,
-FreshRSS ou flux locaux, avec dossiers, lu/non-lu, favoris, article complet et
+FreshRSS, Miniflux, NewsBlur ou flux locaux, avec dossiers, lu/non-lu, favoris, article complet et
 images conservés sur l'appareil.
 
 ## Ce que fait l'application
 
 - **Comptes** : Feedly et Inoreader par leur page officielle intégrée (jeton de
   session ou cookie repris automatiquement), FreshRSS par l'adresse du serveur
-  avec identifiant et mot de passe, et des flux RSS/Atom saisis à la main, sans
-  compte. Plusieurs comptes coexistent sans se confondre.
+  avec identifiant et mot de passe, Miniflux par l'adresse du serveur avec
+  identifiant et mot de passe (ou une clé d'API), NewsBlur par identifiant et mot
+  de passe, et des flux RSS/Atom saisis à la main, sans compte. Plusieurs comptes
+  coexistent sans se confondre.
 - **Dossiers** : fusionnés (même nom chez tous les comptes) ou séparés (un
   dossier par compte). Créer, renommer ou supprimer un dossier part chez le
   compte qui le porte ; l'application le crée chez lui au premier flux rangé
@@ -79,9 +81,9 @@ images conservés sur l'appareil.
 - `data/local` : Room (`categories`, `subscriptions`, `articles`, `sync_queue`,
   `reading_events`, `extract_events`) + DataStore `Prefs`.
 - `data/remote` : contrat `FeedProvider` et ses implémentations
-  (`FeedlyProvider`, `InoreaderProvider` — FreshRSS en hérite —, `LocalProvider`),
-  services Retrofit (`CloudApis.kt`), analyseur RSS/Atom (`LocalRssFetcher.kt`),
-  OAuth (`OAuth.kt`).
+  (`FeedlyProvider`, `InoreaderProvider` — FreshRSS en hérite —, `MinifluxProvider`,
+  `NewsBlurProvider`, `LocalProvider`), services Retrofit (`CloudApis.kt`), analyseur
+  RSS/Atom (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
 - `data` : `PressRepository` (synchro descendante et montante, file montante, rétention,
   application des règles), comptes (`AccountService.kt`, `Accounts.kt`), « Read later »
   (`ReadLaterService.kt`), dossiers (`FolderService.kt`), recherche (`SearchService.kt`),
@@ -114,6 +116,20 @@ par défaut avec celles de l'extension officielle et remplaçables dans Comptes.
 
 **FreshRSS** : adresse du serveur (API Google Reader active), identifiant et mot
 de passe. Un serveur en HTTP simple se saisit avec `http://`.
+
+**Miniflux** : adresse du serveur (API native active), identifiant et mot de passe —
+une clé d'API est créée dans le compte et seule celle-ci est conservée —, ou une clé
+d'API collée dans le champ du mot de passe avec l'identifiant laissé vide. Un serveur
+en HTTP simple se saisit avec `http://`.
+
+**NewsBlur** : identifiant et mot de passe ; seul le cookie de session rendu par le
+service est conservé.
+
+**Limites de ces deux services** : chez Miniflux, un flux reste toujours dans un
+dossier (« Flux sans dossier » est refusé ; supprimer un dossier déplace d'abord ses
+flux vers un autre dossier, et est refusé si c'est le dernier) ; chez NewsBlur, les
+sous-dossiers sont affichés au premier niveau et la suppression d'un dossier qui en
+contient est refusée. Un même flux suivi par plusieurs comptes reste une seule ligne.
 
 ## Langue
 

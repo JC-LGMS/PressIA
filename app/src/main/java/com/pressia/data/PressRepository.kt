@@ -100,6 +100,8 @@ class PressRepository(
     private val feedly: FeedProvider = FeedlyProvider(),
     private val inoreader: InoreaderProvider = InoreaderProvider(),
     private val freshrss: FreshRssProvider = FreshRssProvider(),
+    private val miniflux: MinifluxProvider = MinifluxProvider(),
+    private val newsblur: NewsBlurProvider = NewsBlurProvider(),
     private val local: LocalProvider = LocalProvider(ctx)
 ) {
     /**
@@ -355,11 +357,13 @@ class PressRepository(
     }
 
 
-    /** Provider d'un service donné (« feedly », « inoreader », « freshrss », « local »). */
+    /** Provider d'un service donné (« feedly », « inoreader », « freshrss », « miniflux », « newsblur », « local »). */
     private fun providerFor(service: String?): FeedProvider = when (service) {
         "feedly" -> feedly
         "inoreader" -> inoreader
         "freshrss" -> freshrss
+        "miniflux" -> miniflux
+        "newsblur" -> newsblur
         else -> local
     }
 
@@ -3316,7 +3320,7 @@ class PressRepository(
         // le compte qui le suit déjà** : ajouté en local, il créerait une seconde ligne et
         // afficherait chaque article deux fois. Ne rien toucher, ni dossier ni articles reçus.
         val key = feedUrlKey(link)
-        if (dao.subscriptions().any { feedUrlKey(it.id) == key }) {
+        if (dao.subscriptions().any { feedUrlKey(it.url.ifBlank { it.id }) == key || feedUrlKey(it.id) == key }) {
             return@withContext FeedAdd.AlreadyExists
         }
         dao.upsertSubscriptions(
@@ -3343,7 +3347,8 @@ class PressRepository(
             val link = sanitizeFeedUrl(url)
             if (link.isEmpty() || !isSupportedFeedUrl(link)) return@withContext FeedAdd.InvalidUrl
             // Déjà abonné ailleurs (autre compte, flux local) : même règle que l'import OPML.
-            if (dao.subscriptions().any { feedUrlKey(it.id) == feedUrlKey(link) }) {
+            val key = feedUrlKey(link)
+            if (dao.subscriptions().any { feedUrlKey(it.url.ifBlank { it.id }) == key || feedUrlKey(it.id) == key }) {
                 return@withContext FeedAdd.AlreadyExists
             }
             val account = accountService.all().firstOrNull { it.id == accountId }
@@ -3376,8 +3381,8 @@ class PressRepository(
     suspend fun importOpml(xml: String): OpmlImport = withContext(Dispatchers.IO) {
         val feeds = parseOpml(xml)
         require(feeds.isNotEmpty()) { AppLanguage.stringOr(R.string.opml_empty, "aucun flux dans ce fichier") }
-        val known = dao.subscriptions().filter { it.id.contains("://") }
-            .map { feedUrlKey(it.id) }.toMutableSet()
+        val known = dao.subscriptions()
+            .map { feedUrlKey(it.url.ifBlank { it.id }) }.toMutableSet()
         val rows = ArrayList<SubscriptionEntity>()
         // Dossier visé par flux, résolu une fois par nom (voir plus bas) : `localMirror` relit
         // toute la table des dossiers.

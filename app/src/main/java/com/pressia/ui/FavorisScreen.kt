@@ -170,7 +170,7 @@ fun FavorisScreen(vm: PressVM, onOpen: (ArticleEntity) -> Unit, onMenu: () -> Un
                 articles.isEmpty() && vm.loaded && !vm.syncing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         when (set) {
-                            "later", "later_ino", "later_fr" ->
+                            "later", "later_ino", "later_fr", "later_mf", "later_nb" ->
                                 stringResource(R.string.fav_set_empty_later, stringResource(favSetRes(set)))
                             "all" -> stringResource(R.string.fav_set_empty_all)
                             else -> stringResource(R.string.fav_set_empty_app)
@@ -243,6 +243,12 @@ private fun FavScopeChooser(
                 }
                 if (vm.hasAccount("freshrss")) {
                     FavChoiceRow(stringResource(R.string.fav_set_freshrss), set == "later_fr") { onPickSet("later_fr") }
+                }
+                if (vm.hasAccount("miniflux")) {
+                    FavChoiceRow(stringResource(R.string.fav_set_miniflux), set == "later_mf") { onPickSet("later_mf") }
+                }
+                if (vm.hasAccount("newsblur")) {
+                    FavChoiceRow(stringResource(R.string.fav_set_newsblur), set == "later_nb") { onPickSet("later_nb") }
                 }
             }
         } else {

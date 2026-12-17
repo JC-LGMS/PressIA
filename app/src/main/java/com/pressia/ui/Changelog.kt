@@ -74,6 +74,20 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.67",
+        listOf(
+            ChangelogItem(
+                "2026-12-17",
+                "Miniflux et NewsBlur : deux agrégateurs cloud de plus",
+                "Deux nouveaux services se connectent dans Comptes, avec dossiers, abonnements, lu/non-lu, favoris et marquage groupé annulable.\n\n" +
+                    "- Miniflux : serveur auto-hébergé (API REST native), connexion par identifiant et mot de passe (une clé d'API à description unique est créée et seule celle-ci est conservée) ou par clé d'API ; dossiers créés, renommés et supprimés chez le compte (les flux sont déplacés vers un autre dossier avant, car supprimer un dossier efface aussi ses flux ; refusé si c'est le dernier dossier), flux ajoutés ou retirés chez le compte ; un déplacement vers « Flux sans dossier » est refusé (Miniflux range toujours dans un dossier).\n" +
+                    "- NewsBlur : connexion par identifiant et mot de passe (seul le cookie de session est conservé), dossiers, flux, marquage lu/non-lu et favoris (« Saved stories ») synchronisés ; les dossiers imbriqués sont affichés au premier niveau et leur suppression est refusée.\n" +
+                    "- Les deux services alimentent leur propre jeu de favoris (« Favoris - Miniflux », « Favoris - NewsBlur »), partagent l'identifiant de flux par URL avec les autres comptes (un même flux suivi par plusieurs comptes reste une seule ligne) et passent par les mêmes règles et la même synchronisation.",
+                time = "01:39"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.66",
         listOf(
             ChangelogItem(

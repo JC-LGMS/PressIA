@@ -12,6 +12,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType.Companion.toMediaType
 import java.util.concurrent.TimeUnit
 
@@ -368,3 +369,334 @@ object InoreaderAppAuth {
 @Serializable data class InoreaderIdList(val itemRefs: List<InoreaderIdRef> = emptyList(), val continuation: String? = null)
 @Serializable data class InoreaderUnreadItem(val id: String = "", val count: Int = 0)
 @Serializable data class InoreaderUnreadCounts(val unreadcounts: List<InoreaderUnreadItem> = emptyList())
+
+// ---------- Miniflux REST API (/v1/) ----------
+@Serializable data class MinifluxUser(val id: Long = 0, val username: String = "")
+@Serializable data class MinifluxCategory(val id: Long = 0, val title: String = "")
+@Serializable data class MinifluxCategoryUpdate(
+    val title: String? = null,
+    @SerialName("hide_globally") val hideGlobally: Boolean? = null
+)
+@Serializable data class MinifluxFeed(
+    val id: Long = 0,
+    val title: String? = null,
+    @SerialName("feed_url") val feedUrl: String? = null,
+    @SerialName("site_url") val siteUrl: String? = null,
+    val category: MinifluxCategory? = null
+)
+@Serializable data class MinifluxFeedUpdate(
+    val title: String? = null,
+    @SerialName("category_id") val categoryId: Long? = null
+)
+@Serializable data class MinifluxFeedCreate(
+    @SerialName("feed_url") val feedUrl: String,
+    @SerialName("category_id") val categoryId: Long? = null
+)
+@Serializable data class MinifluxFeedCreated(@SerialName("feed_id") val feedId: Long = 0)
+@Serializable data class MinifluxCounters(
+    val reads: Map<String, Int> = emptyMap(),
+    val unreads: Map<String, Int> = emptyMap()
+)
+@Serializable data class MinifluxEnclosure(
+    val url: String = "",
+    @SerialName("mime_type") val mimeType: String = ""
+)
+@Serializable data class MinifluxEntryFeed(
+    val id: Long = 0,
+    val title: String? = null,
+    @SerialName("feed_url") val feedUrl: String? = null
+)
+@Serializable data class MinifluxEntry(
+    val id: Long = 0,
+    @SerialName("feed_id") val feedId: Long = 0,
+    val status: String = "unread",
+    val title: String? = null,
+    val url: String? = null,
+    val content: String? = null,
+    val author: String? = null,
+    @SerialName("published_at") val publishedAt: String? = null,
+    val starred: Boolean = false,
+    val enclosures: List<MinifluxEnclosure> = emptyList(),
+    val feed: MinifluxEntryFeed? = null
+)
+@Serializable data class MinifluxEntries(
+    val total: Int = 0,
+    val entries: List<MinifluxEntry> = emptyList()
+)
+@Serializable data class MinifluxEntryIds(
+    val total: Int = 0,
+    @SerialName("entry_ids") val entryIds: List<Long> = emptyList()
+)
+@Serializable data class MinifluxEntriesUpdate(
+    @SerialName("entry_ids") val entryIds: List<Long>,
+    val status: String? = null,
+    val starred: Boolean? = null
+)
+
+interface MinifluxService {
+    @GET("me")
+    suspend fun me(@Header("X-Auth-Token") token: String): MinifluxUser
+    @GET("categories")
+    suspend fun categories(@Header("X-Auth-Token") token: String): List<MinifluxCategory>
+    @POST("categories")
+    suspend fun createCategory(
+        @Header("X-Auth-Token") token: String,
+        @Body body: MinifluxCategoryUpdate
+    ): MinifluxCategory
+    @PUT("categories/{id}")
+    suspend fun updateCategory(
+        @Header("X-Auth-Token") token: String,
+        @Path("id") id: Long,
+        @Body body: MinifluxCategoryUpdate
+    ): MinifluxCategory
+    @DELETE("categories/{id}")
+    suspend fun deleteCategory(@Header("X-Auth-Token") token: String, @Path("id") id: Long)
+    @GET("feeds")
+    suspend fun feeds(@Header("X-Auth-Token") token: String): List<MinifluxFeed>
+    @POST("feeds")
+    suspend fun createFeed(
+        @Header("X-Auth-Token") token: String,
+        @Body body: MinifluxFeedCreate
+    ): MinifluxFeedCreated
+    @PUT("feeds/{id}")
+    suspend fun updateFeed(
+        @Header("X-Auth-Token") token: String,
+        @Path("id") id: Long,
+        @Body body: MinifluxFeedUpdate
+    ): MinifluxFeed
+    @DELETE("feeds/{id}")
+    suspend fun deleteFeed(@Header("X-Auth-Token") token: String, @Path("id") id: Long)
+    @GET("feeds/counters")
+    suspend fun counters(@Header("X-Auth-Token") token: String): MinifluxCounters
+    @GET("entries")
+    suspend fun entries(
+        @Header("X-Auth-Token") token: String,
+        @Query("status") status: String? = null,
+        @Query("limit") limit: Int = 100,
+        @Query("offset") offset: Int? = null,
+        @Query("order") order: String? = "published_at",
+        @Query("direction") direction: String? = "desc",
+        @Query("feed_id") feedId: Long? = null,
+        @Query("category_id") categoryId: Long? = null,
+        @Query("starred") starred: Boolean? = null,
+        @Query("after") after: Long? = null
+    ): MinifluxEntries
+    @GET("entries/ids")
+    suspend fun entryIds(
+        @Header("X-Auth-Token") token: String,
+        @Query("status") status: String? = null,
+        @Query("limit") limit: Int = 100,
+        @Query("offset") offset: Int? = null,
+        @Query("feed_id") feedId: Long? = null,
+        @Query("category_id") categoryId: Long? = null,
+        @Query("starred") starred: Boolean? = null
+    ): MinifluxEntryIds
+    @PUT("entries")
+    suspend fun updateEntries(
+        @Header("X-Auth-Token") token: String,
+        @Body body: MinifluxEntriesUpdate
+    )
+
+    companion object {
+        fun create(baseUrl: String): MinifluxService {
+            val json = Json {
+                ignoreUnknownKeys = true
+                coerceInputValues = true
+                explicitNulls = false
+            }
+            val client = OkHttpClient.Builder()
+                .callTimeout(60, TimeUnit.SECONDS)
+                .build()
+            return Retrofit.Builder().baseUrl(baseUrl)
+                .client(client)
+                .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+                .build().create(MinifluxService::class.java)
+        }
+    }
+}
+
+// ---------- NewsBlur API (/reader/, /api/) ----------
+@Serializable data class NewsBlurFeed(
+    val id: Long = 0,
+    @SerialName("feed_title") val feedTitle: String? = null,
+    @SerialName("feed_address") val feedAddress: String? = null,
+    @SerialName("feed_link") val feedLink: String? = null,
+    @SerialName("favicon_url") val faviconUrl: String? = null,
+    val ps: Int = 0,
+    val nt: Int = 0,
+    val ng: Int = 0,
+    val active: Boolean = true
+)
+@Serializable data class NewsBlurFeeds(
+    val feeds: Map<String, NewsBlurFeed> = emptyMap(),
+    val folders: JsonElement? = null,
+    @SerialName("user_id") val userId: Long? = null
+)
+@Serializable data class NewsBlurStory(
+    val story_hash: String = "",
+    @SerialName("story_feed_id") val feedId: Long? = null,
+    @SerialName("story_title") val title: String? = null,
+    @SerialName("story_content") val content: String? = null,
+    @SerialName("story_original_content") val originalContent: String? = null,
+    @SerialName("story_author") val author: String? = null,
+    @SerialName("story_permalink") val permalink: String? = null,
+    @SerialName("story_url") val storyUrl: String? = null,
+    @SerialName("story_date") val date: String? = null,
+    @SerialName("story_timestamp") val timestamp: Long? = null,
+    val id: String? = null,
+    @SerialName("read_status") val readStatus: Int? = null,
+    @SerialName("feed_title") val feedTitle: String? = null,
+    val starred: Boolean? = null
+)
+@Serializable data class NewsBlurStories(
+    val stories: List<NewsBlurStory> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false
+)
+@Serializable data class NewsBlurStarred(
+    val stories: List<NewsBlurStory> = emptyList(),
+    val feeds: Map<String, NewsBlurFeed> = emptyMap()
+)
+@Serializable data class NewsBlurHashResponse(
+    @SerialName("unread_feed_story_hashes") val unread: JsonElement? = null
+)
+@Serializable data class NewsBlurStarredHashes(
+    @SerialName("starred_story_hashes") val hashes: JsonElement? = null
+)
+@Serializable data class NewsBlurAddedFeed(val id: Long? = null)
+@Serializable data class NewsBlurAddResult(
+    val code: Int = 0,
+    val message: String? = null,
+    val feed: NewsBlurAddedFeed? = null
+)
+@Serializable data class NewsBlurFolderResult(val code: Int = 0, val message: String? = null)
+
+interface NewsBlurService {
+    @GET("reader/feeds")
+    suspend fun feeds(
+        @Header("Cookie") cookie: String,
+        @Query("include_favicons") includeFavicons: Boolean = false,
+        @Query("update_counts") updateCounts: Boolean = true
+    ): NewsBlurFeeds
+    @GET("reader/feed/{id}")
+    suspend fun feedStories(
+        @Header("Cookie") cookie: String,
+        @Path("id") feedId: Long,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 100,
+        @Query("order") order: String = "newest",
+        @Query("read_filter") readFilter: String = "all",
+        @Query("include_hidden") includeHidden: Boolean = true,
+        @Query("include_story_content") includeContent: Boolean = true
+    ): NewsBlurStories
+    @FormUrlEncoded @POST("reader/river_stories")
+    suspend fun riverStories(
+        @Header("Cookie") cookie: String,
+        @Field("feeds") feeds: List<Long>,
+        @Field("page") page: Int = 1,
+        @Field("limit") limit: Int = 100,
+        @Field("order") order: String = "newest",
+        @Field("read_filter") readFilter: String = "all",
+        @Field("include_hidden") includeHidden: Boolean = true,
+        @Field("include_story_content") includeContent: Boolean = true
+    ): NewsBlurStories
+    @GET("reader/starred_stories")
+    suspend fun starredStories(
+        @Header("Cookie") cookie: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 100,
+        @Query("order") order: String = "newest",
+        @Query("read_filter") readFilter: String = "all"
+    ): NewsBlurStarred
+    @GET("reader/starred_story_hashes")
+    suspend fun starredHashes(@Header("Cookie") cookie: String): NewsBlurStarredHashes
+    @GET("reader/unread_story_hashes")
+    suspend fun unreadHashes(@Header("Cookie") cookie: String): NewsBlurHashResponse
+    @FormUrlEncoded @POST("reader/mark_story_hashes_as_read")
+    suspend fun markHashesRead(
+        @Header("Cookie") cookie: String,
+        @Field("story_hash") hashes: List<String>
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/mark_story_hash_as_unread")
+    suspend fun markHashUnread(
+        @Header("Cookie") cookie: String,
+        @Field("story_hash") hashes: List<String>
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/mark_story_hash_as_starred")
+    suspend fun markStarred(
+        @Header("Cookie") cookie: String,
+        @Field("story_hash") hashes: List<String>
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/mark_story_hash_as_unstarred")
+    suspend fun markUnstarred(
+        @Header("Cookie") cookie: String,
+        @Field("story_hash") hashes: List<String>
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/mark_feed_as_read")
+    suspend fun markFeedsRead(
+        @Header("Cookie") cookie: String,
+        @Field("feed_id") feedIds: List<Long>,
+        @Field("direction") direction: String = "older"
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/mark_all_as_read")
+    suspend fun markAllRead(
+        @Header("Cookie") cookie: String,
+        @Field("days") days: Int = 0
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/move_feed_to_folder")
+    suspend fun moveFeed(
+        @Header("Cookie") cookie: String,
+        @Field("feed_id") feedId: Long,
+        @Field("in_folder") inFolder: String,
+        @Field("to_folder") toFolder: String
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/rename_folder")
+    suspend fun renameFolder(
+        @Header("Cookie") cookie: String,
+        @Field("folder_name") oldName: String,
+        @Field("new_folder_name") newName: String,
+        @Field("in_folder") inFolder: String = ""
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/delete_folder")
+    suspend fun deleteFolder(
+        @Header("Cookie") cookie: String,
+        @Field("folder_name") folderName: String,
+        @Field("in_folder") inFolder: String = ""
+    ): ResponseBody
+    @FormUrlEncoded @POST("reader/add_folder")
+    suspend fun addFolder(
+        @Header("Cookie") cookie: String,
+        @Field("folder") folder: String
+    ): NewsBlurFolderResult
+    @FormUrlEncoded @POST("reader/add_url")
+    suspend fun addUrl(
+        @Header("Cookie") cookie: String,
+        @Field("url") url: String
+    ): NewsBlurAddResult
+    @FormUrlEncoded @POST("reader/delete_feed")
+    suspend fun deleteFeed(
+        @Header("Cookie") cookie: String,
+        @Field("feed_id") feedId: Long,
+        @Field("in_folder") inFolder: String = ""
+    ): ResponseBody
+
+    companion object {
+        fun create(): NewsBlurService {
+            val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+            val builder = OkHttpClient.Builder()
+                .callTimeout(60, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val req = chain.request().newBuilder()
+                        .header("User-Agent", NEWSBLUR_USER_AGENT)
+                        .build()
+                    chain.proceed(req)
+                }
+            if (BuildConfig.DEBUG) {
+                builder.addInterceptor(HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.BASIC))
+            }
+            return Retrofit.Builder().baseUrl("https://www.newsblur.com/")
+                .client(builder.build())
+                .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+                .build().create(NewsBlurService::class.java)
+        }
+    }
+}

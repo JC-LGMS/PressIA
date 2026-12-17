@@ -1,7 +1,7 @@
 # PressIA - lector RSS moderno para Android, sucesor de Press
 
 Lector RSS/Atom 100 % Jetpack Compose, primero sin conexión: Feedly, Inoreader,
-FreshRSS o canales locales, con carpetas, leído/no leído, favoritos, artículo
+FreshRSS, Miniflux, NewsBlur o canales locales, con carpetas, leído/no leído, favoritos, artículo
 completo e imágenes conservados en el dispositivo.
 
 [Français](README.md) · [English](README.en.md) · **Español** · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md)
@@ -10,8 +10,10 @@ completo e imágenes conservados en el dispositivo.
 
 - **Cuentas**: Feedly e Inoreader mediante su página oficial integrada (token o
   cookie de sesión recogidos automáticamente), FreshRSS mediante la dirección del
-  servidor con usuario y contraseña, y canales RSS/Atom introducidos a mano, sin
-  cuenta. Varias cuentas conviven sin confundirse.
+  servidor con usuario y contraseña, Miniflux mediante la dirección del servidor
+  con usuario y contraseña (o una clave de API), NewsBlur con usuario y
+  contraseña, y canales RSS/Atom introducidos a mano, sin cuenta. Varias cuentas
+  conviven sin confundirse.
 - **Carpetas**: fusionadas (mismo nombre en todas las cuentas) o separadas (una
   carpeta por cuenta). Crear, renombrar o eliminar una carpeta se envía a la cuenta
   que la posee; la aplicación la crea allí con el primer canal que se coloque
@@ -80,9 +82,9 @@ completo e imágenes conservados en el dispositivo.
 - `data/local`: Room (`categories`, `subscriptions`, `articles`, `sync_queue`,
   `reading_events`, `extract_events`) + DataStore `Prefs`.
 - `data/remote`: contrato `FeedProvider` y sus implementaciones (`FeedlyProvider`,
-  `InoreaderProvider` - FreshRSS hereda de él -, `LocalProvider`), servicios
-  Retrofit (`CloudApis.kt`), analizador RSS/Atom (`LocalRssFetcher.kt`), OAuth
-  (`OAuth.kt`).
+  `InoreaderProvider` - FreshRSS hereda de él -, `MinifluxProvider`,
+  `NewsBlurProvider`, `LocalProvider`), servicios Retrofit (`CloudApis.kt`),
+  analizador RSS/Atom (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
 - `data`: `PressRepository` (sincronización descendente y ascendente, cola de
   salida, retención, aplicación de reglas), cuentas (`AccountService.kt`,
   `Accounts.kt`), «Read later» (`ReadLaterService.kt`), carpetas
@@ -119,6 +121,20 @@ defecto con las de la extensión oficial y sustituible en Cuentas.
 
 **FreshRSS**: dirección del servidor (API Google Reader activa), usuario y
 contraseña. Un servidor en HTTP simple se introduce con `http://`.
+
+**Miniflux**: dirección del servidor (API nativa activa), usuario y contraseña — se
+crea una clave de API en la cuenta y solo se conserva esa —, o una clave de API
+pegada en el campo de la contraseña con el usuario vacío. Un servidor en HTTP simple
+se introduce con `http://`.
+
+**NewsBlur**: usuario y contraseña; solo se conserva la cookie de sesión devuelta
+por el servicio.
+
+**Límites de estos dos servicios**: en Miniflux, un canal permanece siempre en una
+carpeta («Canales sin carpeta» se rechaza; eliminar una carpeta mueve primero sus
+canales a otra carpeta, y se rechaza si es la última); en NewsBlur, las subcarpetas
+se muestran en el primer nivel y se rechaza eliminar una carpeta que las contenga.
+Un mismo canal seguido por varias cuentas ocupa una sola fila.
 
 ## Idioma
 

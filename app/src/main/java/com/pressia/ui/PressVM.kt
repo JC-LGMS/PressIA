@@ -75,6 +75,8 @@ fun favSetRes(set: String): Int = when (set) {
     "later_ino" -> R.string.fav_set_later_ino
     // FreshRSS nomme « favoris » son étiquette `starred` : la ligne porte son vocabulaire.
     "later_fr" -> R.string.fav_set_freshrss
+    "later_mf" -> R.string.fav_set_miniflux
+    "later_nb" -> R.string.fav_set_newsblur
     "all" -> R.string.fav_set_all
     else -> R.string.fav_set_app
 }
@@ -481,6 +483,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         "later" -> hasAccount("feedly")
         "later_ino" -> hasAccount("inoreader")
         "later_fr" -> hasAccount("freshrss")
+        "later_mf" -> hasAccount("miniflux")
+        "later_nb" -> hasAccount("newsblur")
         else -> true
     }
     /** Faux = un dossier par compte même si les noms se ressemblent. */
@@ -2347,6 +2351,30 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                 return@launch
             }
             connectAccount("freshrss", res.token, res.label)
+            onDone(null)
+        }
+
+    /** Connexion à un serveur Miniflux (identifiant + mot de passe, ou clé d'API en mot de passe). */
+    fun connectMiniflux(server: String, user: String, password: String, onDone: (String?) -> Unit) =
+        viewModelScope.launch {
+            val res = com.pressia.data.remote.Miniflux.login(server, user, password)
+            if (res == null) {
+                onDone(repo.appCtx.appString(R.string.miniflux_connection_error))
+                return@launch
+            }
+            connectAccount("miniflux", res.token, res.label)
+            onDone(null)
+        }
+
+    /** Connexion à NewsBlur (identifiant et mot de passe, session par cookie). */
+    fun connectNewsBlur(user: String, password: String, onDone: (String?) -> Unit) =
+        viewModelScope.launch {
+            val res = com.pressia.data.remote.NewsBlur.login(user, password)
+            if (res == null) {
+                onDone(repo.appCtx.appString(R.string.newsblur_connection_error))
+                return@launch
+            }
+            connectAccount("newsblur", res.token, res.label)
             onDone(null)
         }
 

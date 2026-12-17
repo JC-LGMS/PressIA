@@ -1,7 +1,7 @@
 # PressIA - lettore RSS Android moderno, successore di Press
 
 Lettore RSS/Atom al 100 % Jetpack Compose, offline-first: Feedly, Inoreader,
-FreshRSS o feed locali, con cartelle, letto/non letto, preferiti, articolo
+FreshRSS, Miniflux, NewsBlur o feed locali, con cartelle, letto/non letto, preferiti, articolo
 completo e immagini conservati sul dispositivo.
 
 [Français](README.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · **Italiano** · [Português](README.pt.md)
@@ -10,8 +10,10 @@ completo e immagini conservati sul dispositivo.
 
 - **Account**: Feedly e Inoreader attraverso la loro pagina ufficiale incorporata
   (token di sessione o cookie recuperati automaticamente), FreshRSS attraverso
-  l'indirizzo del server con nome utente e password, e feed RSS/Atom inseriti a
-  mano, senza account. Più account convivono senza confondersi.
+  l'indirizzo del server con nome utente e password, Miniflux attraverso
+  l'indirizzo del server con nome utente e password (o una chiave API), NewsBlur
+  con nome utente e password, e feed RSS/Atom inseriti a mano, senza account. Più
+  account convivono senza confondersi.
 - **Cartelle**: unite (stesso nome su tutti gli account) o separate (una cartella
   per account). Creare, rinominare o eliminare una cartella va all'account che la
   possiede; l'app la crea lì con il primo feed inserito dentro, e mostra l'account
@@ -79,8 +81,8 @@ completo e immagini conservati sul dispositivo.
   `reading_events`, `extract_events`) + DataStore `Prefs`.
 - `data/remote`: contratto `FeedProvider` e le sue implementazioni
   (`FeedlyProvider`, `InoreaderProvider` — FreshRSS eredita da essa —,
-  `LocalProvider`), servizi Retrofit (`CloudApis.kt`), parser RSS/Atom
-  (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  `MinifluxProvider`, `NewsBlurProvider`, `LocalProvider`), servizi Retrofit
+  (`CloudApis.kt`), parser RSS/Atom (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
 - `data`: `PressRepository` (sincronizzazione in discesa e in salita, coda di
   invio, conservazione, applicazione delle regole), account (`AccountService.kt`,
   `Accounts.kt`), «Leggi più tardi» (`ReadLaterService.kt`), cartelle
@@ -117,6 +119,20 @@ predefinita con quelle dell'estensione ufficiale e sostituibile in Account.
 
 **FreshRSS**: indirizzo del server (API Google Reader abilitata), nome utente e
 password. Un server in HTTP semplice si inserisce con `http://`.
+
+**Miniflux**: indirizzo del server (API nativa attiva), nome utente e password —
+nell'account viene creata una chiave API e si conserva solo quella —, oppure una
+chiave API incollata nel campo password con il nome utente vuoto. Un server in HTTP
+semplice si inserisce con `http://`.
+
+**NewsBlur**: nome utente e password; si conserva solo il cookie di sessione
+restituito dal servizio.
+
+**Limiti di questi due servizi**: su Miniflux un feed resta sempre in una cartella
+(«Feed senza cartella» viene rifiutato; eliminare una cartella sposta prima i suoi
+feed in un'altra cartella, ed è rifiutato se è l'ultima); su NewsBlur le sottocartelle
+sono mostrate al primo livello e l'eliminazione di una cartella che ne contiene viene
+rifiutata. Un feed seguito da più account occupa una sola riga.
 
 ## Lingua
 

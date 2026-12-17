@@ -1,7 +1,7 @@
 # PressIA - moderner RSS-Reader für Android, Nachfolger von Press
 
 RSS/Atom-Reader zu 100 % mit Jetpack Compose, offline zuerst: Feedly, Inoreader,
-FreshRSS oder lokale Feeds, mit Ordnern, gelesen/ungelesen, Favoriten,
+FreshRSS, Miniflux, NewsBlur oder lokale Feeds, mit Ordnern, gelesen/ungelesen, Favoriten,
 vollständigen Artikeln und Bildern auf dem Gerät.
 
 [Français](README.md) · [English](README.en.md) · [Español](README.es.md) · **Deutsch** · [Italiano](README.it.md) · [Português](README.pt.md)
@@ -10,8 +10,10 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 
 - **Konten**: Feedly und Inoreader über ihre offizielle eingebettete Seite
   (Sitzungstoken oder Cookie werden automatisch übernommen), FreshRSS über die
-  Serveradresse mit Benutzername und Passwort, und manuell eingegebene RSS/Atom-
-  Feeds ohne Konto. Mehrere Konten bestehen nebeneinander, ohne sich zu vermischen.
+  Serveradresse mit Benutzername und Passwort, Miniflux über die Serveradresse mit
+  Benutzername und Passwort (oder einen API-Schlüssel), NewsBlur mit Benutzername
+  und Passwort, und manuell eingegebene RSS/Atom-Feeds ohne Konto. Mehrere Konten
+  bestehen nebeneinander, ohne sich zu vermischen.
 - **Ordner**: zusammengeführt (gleicher Name in allen Konten) oder getrennt (ein
   Ordner pro Konto). Erstellen, Umbenennen oder Löschen eines Ordners geht an das
   Konto, dem er gehört; die App legt ihn dort mit dem ersten darin abgelegten Feed
@@ -82,8 +84,8 @@ vollständigen Artikeln und Bildern auf dem Gerät.
   `reading_events`, `extract_events`) + DataStore `Prefs`.
 - `data/remote`: Vertrag `FeedProvider` und seine Implementierungen
   (`FeedlyProvider`, `InoreaderProvider` — FreshRSS erbt davon —,
-  `LocalProvider`), Retrofit-Dienste (`CloudApis.kt`), RSS/Atom-Parser
-  (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  `MinifluxProvider`, `NewsBlurProvider`, `LocalProvider`), Retrofit-Dienste
+  (`CloudApis.kt`), RSS/Atom-Parser (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
 - `data`: `PressRepository` (Abwärts- und Aufwärtssynchronisierung,
   Warteschlange, Aufbewahrung, Regelanwendung), Konten (`AccountService.kt`,
   `Accounts.kt`), „Später lesen“ (`ReadLaterService.kt`), Ordner
@@ -123,6 +125,21 @@ Erweiterung übernommen und in Konten ersetzbar.
 
 **FreshRSS**: Serveradresse (Google-Reader-API aktiv), Benutzername und Passwort.
 Ein reiner HTTP-Server wird mit `http://` eingegeben.
+
+**Miniflux**: Serveradresse (native API aktiv), Benutzername und Passwort — im Konto
+wird ein API-Schlüssel angelegt und nur dieser aufbewahrt —, oder ein API-Schlüssel
+im Passwortfeld bei leerem Benutzernamen. Ein reiner HTTP-Server wird mit `http://`
+eingegeben.
+
+**NewsBlur**: Benutzername und Passwort; nur das vom Dienst gelieferte
+Sitzungs-Cookie wird aufbewahrt.
+
+**Grenzen dieser beiden Dienste**: Bei Miniflux bleibt ein Feed immer in einem
+Ordner („Feeds ohne Ordner“ wird abgelehnt; das Löschen eines Ordners verschiebt
+seine Feeds zuerst in einen anderen Ordner und wird abgelehnt, wenn es der letzte
+ist); bei NewsBlur werden Unterordner auf der ersten Ebene angezeigt und das Löschen
+eines Ordners mit Unterordnern wird abgelehnt. Ein Feed, der von mehreren Konten
+abonniert wird, bleibt eine einzige Zeile.
 
 ## Sprache
 

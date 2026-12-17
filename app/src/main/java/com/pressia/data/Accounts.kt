@@ -57,6 +57,8 @@ fun serviceLabel(service: String): String = when (service) {
     "feedly" -> "Feedly"
     "inoreader" -> "Inoreader"
     "freshrss" -> "FreshRSS"
+    "miniflux" -> "Miniflux"
+    "newsblur" -> "NewsBlur"
     else -> AppLanguage.stringOr(R.string.service_compte, "Compte")
 }
 

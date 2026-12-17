@@ -12,7 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
 /**
@@ -931,6 +933,681 @@ open class InoreaderProvider(private val api: InoreaderService = InoreaderServic
             feedTitle = origin?.title.orEmpty())
     }
 }
+
+/**
+ * Provider Miniflux : API REST native `/v1/` d'un serveur **auto-hébergé** (voir `Miniflux.kt`
+ * pour le jeton et la connexion). Chaque flux appartient obligatoirement à un dossier : Miniflux
+ * n'a pas de « sans dossier ».
+ */
+class MinifluxProvider(
+    private val serviceFactory: (String) -> MinifluxService = { MinifluxService.create(it) }
+) : FeedProvider {
+    override val id = "miniflux"
+
+    /** Un service par serveur : l'adresse d'un Miniflux est propre à chaque compte. */
+    private val services = java.util.concurrent.ConcurrentHashMap<String, MinifluxService>()
+
+    /** Liste des flux par compte (URL ↔ id numérique), gardée quelques minutes. */
+    private val feedsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<MinifluxFeed>>>()
+    private val feedsMutex = Mutex()
+
+    private fun auth(token: String?): MinifluxAuth =
+        minifluxAuth(token) ?: throw IllegalArgumentException("Miniflux: invalid account token")
+
+    private fun api(a: MinifluxAuth): MinifluxService =
+        services.getOrPut(a.baseUrl) { serviceFactory("${a.baseUrl}/v1/") }
+
+    private fun prefix(a: MinifluxAuth): String = minifluxPrefix(a.baseUrl, a.userId)
+
+    private fun feedsKey(a: MinifluxAuth): String = a.baseUrl + "|" + a.userId
+
+    private fun localFeedId(a: MinifluxAuth, f: MinifluxFeed): String =
+        sharedFeedId(f.feedUrl, minifluxLocalId(a.baseUrl, a.userId, f.id.toString()))
+
+    /**
+     * Flux du compte, en cache court et en appel unique : la synchro demande abonnements,
+     * compteurs et articles en parallèle, et chaque appel `/v1/feeds` coûte une requête.
+     */
+    private suspend fun feeds(a: MinifluxAuth, fresh: Boolean): List<MinifluxFeed> {
+        val key = feedsKey(a)
+        val now = System.currentTimeMillis()
+        val hit = feedsCache[key]
+        if (!fresh && hit != null && now - hit.first < PROVIDER_FEEDS_TTL_MS) return hit.second
+        return feedsMutex.withLock {
+            val t = System.currentTimeMillis()
+            val cur = feedsCache[key]
+            if (cur != null && (t - cur.first < PROVIDER_FEEDS_REFRESH_MS || (!fresh && t - cur.first < PROVIDER_FEEDS_TTL_MS))) {
+                return@withLock cur.second
+            }
+            val list = api(a).feeds(a.apiKey)
+            feedsCache[key] = t to list
+            list
+        }
+    }
+
+    private suspend fun resolveFeedId(a: MinifluxAuth, localId: String, fresh: Boolean): Long? {
+        val p = prefix(a)
+        if (localId.startsWith(p)) return minifluxRemoteId(p, localId).toLongOrNull()
+        val url = feedIdUrl(localId) ?: return null
+        val key = feedUrlKey(url)
+        return feeds(a, fresh).firstOrNull { feedUrlKey(it.feedUrl.orEmpty()) == key }?.id
+    }
+
+    override suspend fun categories(token: String?): List<CategoryEntity> {
+        val a = auth(token); val p = prefix(a)
+        return api(a).categories(a.apiKey).map {
+            CategoryEntity(id = p + it.id, label = it.title, provider = id)
+        }
+    }
+
+    override suspend fun subscriptions(token: String?): List<SubscriptionEntity> {
+        val a = auth(token); val p = prefix(a)
+        return feeds(a, fresh = true).map { f ->
+            val url = f.feedUrl.orEmpty()
+            SubscriptionEntity(
+                id = localFeedId(a, f),
+                title = f.title?.takeIf { it.isNotBlank() } ?: url,
+                url = url,
+                siteUrl = f.siteUrl.orEmpty(),
+                categoryId = f.category?.let { p + it.id },
+                iconUrl = null,
+                provider = id
+            )
+        }
+    }
+
+    override suspend fun createCategory(token: String?, label: String): CategoryEntity? {
+        val a = auth(token)
+        val name = label.trim().replace(Regex("\\s+"), " ")
+        if (name.isEmpty()) return null
+        val c = api(a).createCategory(a.apiKey, MinifluxCategoryUpdate(title = name))
+        return CategoryEntity(id = prefix(a) + c.id, label = c.title.ifBlank { name }, provider = id)
+    }
+
+    override suspend fun renameCategory(token: String?, feeds: List<String>, from: CategoryEntity, to: String) {
+        val a = auth(token)
+        val cid = minifluxRemoteId(prefix(a), from.id).toLongOrNull() ?: return
+        api(a).updateCategory(a.apiKey, cid, MinifluxCategoryUpdate(title = to.trim()))
+    }
+
+    override suspend fun deleteCategory(token: String?, category: CategoryEntity, feeds: List<String>) {
+        val a = auth(token)
+        val p = prefix(a)
+        val cid = minifluxRemoteId(p, category.id).toLongOrNull() ?: return
+        val s = api(a)
+        // Miniflux supprime aussi les flux et leurs articles avec le dossier : on déplace
+        // d'abord les flux vers un autre dossier. Sans autre dossier, on refuse.
+        val target = s.categories(a.apiKey).firstOrNull { it.id != cid }
+            ?: throw IllegalStateException("Miniflux: cannot delete the last category without deleting its feeds")
+        val list = feeds(a, fresh = true)
+        val localRemote = feeds.mapNotNull { local -> list.firstOrNull { localFeedId(a, it) == local }?.id }
+        val moving = (list.filter { it.category?.id == cid }.map { it.id } + localRemote).distinct()
+        moving.forEach { s.updateFeed(a.apiKey, it, MinifluxFeedUpdate(categoryId = target.id)) }
+        s.deleteCategory(a.apiKey, cid)
+    }
+
+    override suspend fun moveSubscription(token: String?, feedId: String, title: String?, fromCategoryId: String?, to: CategoryEntity?) {
+        val a = auth(token)
+        // Miniflux n'a pas de flux sans dossier : refuser (l'appelant annonce un refus) plutôt
+        // que d'écrire un état local que la synchro suivante déferait.
+        if (to == null) throw UnsupportedOperationException("Miniflux: feed without category not supported")
+        val fid = resolveFeedId(a, feedId, fresh = true)
+            ?: throw IllegalStateException("Miniflux: feed not found")
+        val target = to.id.let { minifluxRemoteId(prefix(a), it).toLongOrNull() }
+            ?: throw IllegalStateException("Miniflux: invalid category")
+        api(a).updateFeed(a.apiKey, fid, MinifluxFeedUpdate(categoryId = target))
+    }
+
+    override suspend fun addSubscription(token: String?, url: String): String {
+        val a = auth(token)
+        val created = api(a).createFeed(a.apiKey, MinifluxFeedCreate(feedUrl = url))
+        if (created.feedId <= 0L) throw IllegalStateException("Miniflux: feed not created")
+        feedsCache.remove(feedsKey(a))
+        val f = feeds(a, fresh = true).firstOrNull { it.id == created.feedId }
+        return f?.let { localFeedId(a, it) }
+            ?: sharedFeedId(url, minifluxLocalId(a.baseUrl, a.userId, created.feedId.toString()))
+    }
+
+    override suspend fun removeSubscription(token: String?, feedId: String) {
+        val a = auth(token)
+        val fid = resolveFeedId(a, feedId, fresh = true) ?: return
+        api(a).deleteFeed(a.apiKey, fid)
+        feedsCache.remove(feedsKey(a))
+    }
+
+    override suspend fun stream(
+        token: String?, feedId: String?, categoryId: String?, max: Int,
+        continuation: String?, newerThanMs: Long?
+    ): StreamPage {
+        val a = auth(token); val p = prefix(a)
+        val remoteFeed = feedId?.let { resolveFeedId(a, it, fresh = false) ?: return StreamPage(emptyList()) }
+        val remoteCategory = categoryId?.let { minifluxRemoteId(p, it).toLongOrNull() ?: return StreamPage(emptyList()) }
+        val limit = max.coerceIn(1, 1000)
+        val offset = continuation?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val list = feeds(a, fresh = false)
+        val localIds = list.associate { it.id to localFeedId(a, it) }
+        val page = api(a).entries(
+            a.apiKey,
+            limit = limit,
+            offset = offset.takeIf { it > 0 },
+            feedId = remoteFeed,
+            categoryId = remoteCategory,
+            after = newerThanMs?.takeIf { it > 0L }?.let { it / 1000 }
+        )
+        val next = if (page.entries.isNotEmpty() && offset + page.entries.size < page.total) {
+            (offset + page.entries.size).toString()
+        } else null
+        return StreamPage(page.entries.map { it.toEntity(p, localIds) }, next)
+    }
+
+    private suspend fun setStatus(token: String?, ids: List<String>, status: String) {
+        if (ids.isEmpty()) return
+        val a = auth(token); val p = prefix(a)
+        ids.mapNotNull { minifluxRemoteId(p, it).toLongOrNull() }.distinct()
+            .chunked(MINIFLUX_BATCH)
+            .forEach { api(a).updateEntries(a.apiKey, MinifluxEntriesUpdate(entryIds = it, status = status)) }
+    }
+
+    override suspend fun markRead(token: String?, articleIds: List<String>) = setStatus(token, articleIds, "read")
+    override suspend fun markUnread(token: String?, articleIds: List<String>) = setStatus(token, articleIds, "unread")
+
+    /** Non-lus distants (IDs seuls), paginés par la limite d'`entries/ids` (10 000 max). */
+    private suspend fun unreadRemoteIds(
+        token: String?, feedScope: Long?, categoryScope: Long?, maxIds: Int
+    ): Pair<List<Long>, Boolean> {
+        val a = auth(token); val s = api(a)
+        val ids = ArrayList<Long>()
+        var offset = 0
+        var pages = 0
+        var complete = false
+        while (ids.size < maxIds && pages++ < LATER_MAX_PAGES) {
+            val limit = minOf(MINIFLUX_IDS_MAX, maxIds - ids.size)
+            val page = s.entryIds(
+                a.apiKey,
+                status = "unread",
+                limit = limit,
+                offset = offset.takeIf { it > 0 },
+                feedId = feedScope,
+                categoryId = categoryScope
+            )
+            if (page.entryIds.isEmpty()) { complete = true; break }
+            ids += page.entryIds
+            offset += page.entryIds.size
+            if (offset >= page.total || page.entryIds.size < limit) { complete = true; break }
+        }
+        return ids to complete
+    }
+
+    override suspend fun unreadIds(token: String?, maxIds: Int): UnreadSet? {
+        val a = auth(token); val p = prefix(a)
+        val (ids, complete) = unreadRemoteIds(token, null, null, maxIds)
+        android.util.Log.d("PressIA", "miniflux unreadIds (${ids.size})")
+        return UnreadSet(ids.mapTo(HashSet()) { p + it }, complete)
+    }
+
+    /**
+     * Marquage de masse **réversible** : on énumère les non-lus puis on les passe en lus par
+     * `PUT /v1/entries` par lots. `mark-all-as-read` existe mais ne dit pas ce qu'il a marqué ;
+     * l'énumération permet à « Annuler » de rouvrir exactement les mêmes articles.
+     */
+    override val bulkMarkAllRead = true
+
+    override suspend fun markAllRead(token: String?, feedIds: List<String>) {
+        if (feedIds.isEmpty()) return
+        val a = auth(token); val p = prefix(a)
+        val marked = ArrayList<String>()
+        feedIds.distinct().forEach { fid ->
+            val remote = resolveFeedId(a, fid, fresh = false) ?: return@forEach
+            val (ids, _) = unreadRemoteIds(token, feedScope = remote, categoryScope = null, maxIds = MINIFLUX_MARK_ALL_MAX)
+            ids.mapTo(marked) { p + it }
+        }
+        android.util.Log.d("PressIA", "miniflux tout lu : ${marked.size} non-lus")
+        setStatus(token, marked, "read")
+    }
+
+    override suspend fun markAllReadGlobal(token: String?) {
+        val a = auth(token); val p = prefix(a)
+        val (ids, _) = unreadRemoteIds(token, null, null, MINIFLUX_MARK_ALL_MAX)
+        android.util.Log.d("PressIA", "miniflux tout lu (global) : ${ids.size} non-lus")
+        setStatus(token, ids.map { p + it }, "read")
+    }
+
+    override suspend fun markSaved(token: String?, articleIds: List<String>) = setStarred(token, articleIds, true)
+    override suspend fun markUnsaved(token: String?, articleIds: List<String>) = setStarred(token, articleIds, false)
+
+    private suspend fun setStarred(token: String?, ids: List<String>, starred: Boolean) {
+        if (ids.isEmpty()) return
+        val a = auth(token); val p = prefix(a)
+        ids.mapNotNull { minifluxRemoteId(p, it).toLongOrNull() }.distinct()
+            .chunked(MINIFLUX_BATCH)
+            .forEach { api(a).updateEntries(a.apiKey, MinifluxEntriesUpdate(entryIds = it, starred = starred)) }
+    }
+
+    /** Étoiles du compte (signets Miniflux), paginées. */
+    override suspend fun readLater(token: String?, max: Int): List<ArticleEntity> {
+        val a = auth(token); val p = prefix(a)
+        val limit = max.coerceIn(1, 1000)
+        val localIds = feeds(a, fresh = false).associate { it.id to localFeedId(a, it) }
+        val out = ArrayList<ArticleEntity>()
+        var offset = 0
+        var pages = 0
+        while (pages++ < LATER_MAX_PAGES) {
+            val page = api(a).entries(
+                a.apiKey, limit = limit, offset = offset.takeIf { it > 0 }, starred = true
+            )
+            if (page.entries.isEmpty()) break
+            out += page.entries.map { it.toEntity(p, localIds).copy(laterSaved = true) }
+            offset += page.entries.size
+            if (page.entries.size < limit || offset >= page.total) break
+        }
+        return out
+    }
+
+    override suspend fun readLaterIds(token: String?, max: Int): IdSet? = runCatching {
+        val a = auth(token); val p = prefix(a); val s = api(a)
+        val limit = max.coerceIn(1, MINIFLUX_IDS_MAX)
+        val ids = HashSet<String>()
+        var offset = 0
+        var pages = 0
+        var complete = false
+        while (pages++ < LATER_MAX_PAGES) {
+            val page = s.entryIds(a.apiKey, limit = limit, offset = offset.takeIf { it > 0 }, starred = true)
+            if (page.entryIds.isEmpty()) { complete = true; break }
+            page.entryIds.mapTo(ids) { p + it }
+            offset += page.entryIds.size
+            if (offset >= page.total || page.entryIds.size < limit) { complete = true; break }
+        }
+        IdSet(ids, complete)
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+    override suspend fun unreadTotal(token: String?): Int? = runCatching {
+        val a = auth(token)
+        api(a).entryIds(a.apiKey, status = "unread", limit = 1).total
+    }.getOrNull()
+
+    override suspend fun unreadCountsByFeed(token: String?): Map<String, Int>? = runCatching {
+        val a = auth(token); val p = prefix(a)
+        val byId = feeds(a, fresh = false).associate { it.id.toString() to localFeedId(a, it) }
+        api(a).counters(a.apiKey).unreads.mapNotNull { (k, v) ->
+            ((byId[k] ?: (p + k)) to v)
+        }.toMap()
+    }.getOrNull()
+
+    override suspend fun profile(token: String?): String? = runCatching {
+        val a = auth(token)
+        api(a).me(a.apiKey).username.trim().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    override suspend fun userId(token: String?): String =
+        minifluxAuth(token)?.let { "${it.baseUrl}#${it.userId}" }.orEmpty()
+
+    private fun MinifluxEntry.toEntity(p: String, feedLocalIds: Map<Long, String>): ArticleEntity {
+        val html = content.orEmpty()
+        val img = enclosures.firstOrNull { it.mimeType.startsWith("image/") }?.url?.takeIf { it.isNotBlank() }
+            ?: ENTRY_IMG_SRC.find(html)?.groupValues?.getOrNull(1)
+        val t = cleanTitle(title)
+        val link = url.orEmpty()
+        val fid = feed?.id?.takeIf { it > 0 } ?: feedId
+        val localFeed = feedLocalIds[fid]
+            ?: feed?.feedUrl?.takeIf { it.isNotBlank() }?.let { sharedFeedId(it, p + fid) }
+            ?: (p + fid)
+        return ArticleEntity(
+            id = p + id,
+            feedId = localFeed,
+            title = t,
+            author = author,
+            url = link,
+            summary = null,
+            content = content,
+            imageUrl = img,
+            published = parseRfc3339Ms(publishedAt),
+            unread = status != "read",
+            starred = false,
+            titleHash = dedupHash(t, link),
+            feedTitle = feed?.title.orEmpty()
+        )
+    }
+}
+
+/**
+ * Provider NewsBlur : API web (`/reader/`) d'un service unique. Voir `NewsBlur.kt` pour le
+ * jeton, le cookie de session et la connexion. Le `folders` de NewsBlur est un arbre imbriqué :
+ * il est ramené au premier niveau (limite assumée) car PressIA n'a qu'un niveau de dossiers.
+ */
+class NewsBlurProvider(private val api: NewsBlurService = NewsBlurService.create()) : FeedProvider {
+    override val id = "newsblur"
+
+    /**
+     * Réponse `/reader/feeds` (flux + dossiers + compteurs), gardée quelques minutes. Clé =
+     * identifiant utilisateur, pas le jeton : une reconnexion change de session mais pas de
+     * compte, et un cache par jeton accumulait les anciennes entrées.
+     */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, NewsBlurFeeds>>()
+    private val feedsMutex = Mutex()
+
+    private fun auth(token: String?): NewsBlurAuth =
+        newsBlurAuth(token) ?: throw IllegalArgumentException("NewsBlur: invalid account token")
+
+    private fun cookie(a: NewsBlurAuth) = "newsblur_sessionid=${a.sessionId}"
+    private fun prefix(a: NewsBlurAuth) = newsBlurPrefix(a.userId)
+
+    private fun invalidate(token: String?) {
+        newsBlurAuth(token)?.let { cache.remove(it.userId) }
+    }
+
+    /**
+     * Appel unique et compteurs frais : `updateCounts=true` recalcule les non-lus du compte
+     * (sans lui NewsBlur garde les anciens `ps/nt/ng`), et le verrou fait attendre les appels
+     * parallèles de la synchro au lieu de refaire chacun la même requête lourde.
+     */
+    private suspend fun feeds(token: String?, fresh: Boolean): NewsBlurFeeds {
+        val a = auth(token)
+        val key = a.userId
+        val now = System.currentTimeMillis()
+        val hit = cache[key]
+        if (hit != null && (now - hit.first < PROVIDER_FEEDS_REFRESH_MS || (!fresh && now - hit.first < PROVIDER_FEEDS_TTL_MS))) {
+            return hit.second
+        }
+        return feedsMutex.withLock {
+            val t = System.currentTimeMillis()
+            val cur = cache[key]
+            if (cur != null && (t - cur.first < PROVIDER_FEEDS_REFRESH_MS || (!fresh && t - cur.first < PROVIDER_FEEDS_TTL_MS))) {
+                return@withLock cur.second
+            }
+            val res = api.feeds(cookie(a), includeFavicons = false, updateCounts = true)
+            // Cookie mort : NewsBlur sert le compte public de la page d'accueil (pas de 403 sur
+            // les lectures) ; l'identifiant rendu ne correspond plus à celui du compte.
+            if (res.userId != null && res.userId.toString() != a.userId) newsBlurAuthError()
+            cache[key] = t to res
+            res
+        }
+    }
+
+    private fun feedIdOf(key: String, feed: NewsBlurFeed): Long? =
+        feed.id.takeIf { it > 0 } ?: key.toLongOrNull()
+
+    private fun localFeedId(a: NewsBlurAuth, fid: Long, url: String?): String =
+        sharedFeedId(url, newsBlurLocalId(a.userId, fid.toString()))
+
+    private suspend fun resolveFeedId(token: String?, a: NewsBlurAuth, localId: String, fresh: Boolean): Long? {
+        newsBlurRemoteId(a.userId, localId).toLongOrNull()?.let { return it }
+        val url = feedIdUrl(localId) ?: return null
+        val key = feedUrlKey(url)
+        return feeds(token, fresh).feeds.entries.firstOrNull { (_, f) ->
+            val u = f.feedAddress.orEmpty()
+            u.isNotBlank() && feedUrlKey(u) == key
+        }?.let { (k, f) -> feedIdOf(k, f) }
+    }
+
+    private suspend fun feedIndex(token: String?, extra: Map<String, NewsBlurFeed> = emptyMap()): Map<Long, NewsBlurFeed> {
+        val out = HashMap<Long, NewsBlurFeed>()
+        extra.forEach { (k, f) -> feedIdOf(k, f)?.let { out[it] = f } }
+        feeds(token, fresh = false).feeds.forEach { (k, f) -> feedIdOf(k, f)?.let { out[it] = f } }
+        return out
+    }
+
+    override suspend fun categories(token: String?): List<CategoryEntity> {
+        val a = auth(token); val p = prefix(a)
+        return newsBlurFolders(feeds(token, fresh = true).folders).map { (name, _) ->
+            CategoryEntity(id = p + name, label = name, provider = id)
+        }
+    }
+
+    override suspend fun subscriptions(token: String?): List<SubscriptionEntity> {
+        val a = auth(token); val p = prefix(a)
+        val res = feeds(token, fresh = true)
+        val folders = newsBlurFeedFolders(res.folders)
+        return res.feeds.mapNotNull { (key, f) ->
+            val fid = feedIdOf(key, f) ?: return@mapNotNull null
+            val url = f.feedAddress ?: ""
+            SubscriptionEntity(
+                id = localFeedId(a, fid, f.feedAddress),
+                title = f.feedTitle?.takeIf { it.isNotBlank() } ?: url.ifBlank { f.feedLink.orEmpty() },
+                url = url.ifBlank { f.feedLink.orEmpty() },
+                siteUrl = f.feedLink.orEmpty(),
+                categoryId = folders[fid]?.let { p + it },
+                iconUrl = f.faviconUrl,
+                provider = id
+            )
+        }
+    }
+
+    override suspend fun createCategory(token: String?, label: String): CategoryEntity? {
+        val a = auth(token)
+        val name = label.trim().replace(Regex("\\s+"), " ")
+        if (name.isEmpty()) return null
+        val res = api.addFolder(cookie(a), name)
+        if (res.code != 1) throw IllegalStateException("NewsBlur: folder not created")
+        invalidate(token)
+        return CategoryEntity(id = prefix(a) + name, label = name, provider = id)
+    }
+
+    override suspend fun renameCategory(token: String?, feeds: List<String>, from: CategoryEntity, to: String) {
+        val a = auth(token)
+        newsBlurCheckResponse(api.renameFolder(cookie(a), from.label, to.trim(), inFolder = ""))
+        invalidate(token)
+    }
+
+    override suspend fun deleteCategory(token: String?, category: CategoryEntity, feeds: List<String>) {
+        val a = auth(token)
+        val res = feeds(token, fresh = true)
+        val folder = category.label
+        if (newsBlurFolderNested(res.folders, folder)) {
+            throw IllegalStateException("NewsBlur: nested folder deletion not supported")
+        }
+        val inFolder = (newsBlurFolders(res.folders).firstOrNull { it.first == folder }?.second.orEmpty().toMutableSet())
+        inFolder += newsBlurFeedFolders(res.folders).filterValues { it == folder }.keys
+        // NewsBlur supprime aussi les abonnements du dossier : on sort d'abord les flux, et un
+        // déplacement refusé arrête la suppression (sinon les flux restants seraient désabonnés).
+        inFolder.forEach {
+            newsBlurCheckResponse(api.moveFeed(cookie(a), it, inFolder = folder, toFolder = ""))
+        }
+        newsBlurCheckResponse(api.deleteFolder(cookie(a), folder, inFolder = ""))
+        invalidate(token)
+    }
+
+    override suspend fun moveSubscription(token: String?, feedId: String, title: String?, fromCategoryId: String?, to: CategoryEntity?) {
+        val a = auth(token)
+        val fid = resolveFeedId(token, a, feedId, fresh = true)
+            ?: throw IllegalStateException("NewsBlur: feed not found")
+        val from = fromCategoryId?.let { newsBlurRemoteId(a.userId, it) } ?: ""
+        val target = to?.let { newsBlurRemoteId(a.userId, it.id) } ?: ""
+        if (from == target) return
+        newsBlurCheckResponse(api.moveFeed(cookie(a), fid, inFolder = from, toFolder = target))
+        invalidate(token)
+    }
+
+    override suspend fun addSubscription(token: String?, url: String): String {
+        val a = auth(token)
+        val res = api.addUrl(cookie(a), url)
+        val fid = res.feed?.id
+        if (res.code != 1 || fid == null || fid <= 0) {
+            throw IllegalStateException("NewsBlur: " + (res.message ?: "feed not added"))
+        }
+        invalidate(token)
+        val added = feeds(token, fresh = true).feeds.entries
+            .firstOrNull { (k, f) -> feedIdOf(k, f) == fid }?.value
+        return localFeedId(a, fid, added?.feedAddress ?: url)
+    }
+
+    override suspend fun removeSubscription(token: String?, feedId: String) {
+        val a = auth(token)
+        val fid = resolveFeedId(token, a, feedId, fresh = true) ?: return
+        val folder = newsBlurFeedFolders(feeds(token, fresh = false).folders)[fid].orEmpty()
+        newsBlurCheckResponse(api.deleteFeed(cookie(a), fid, inFolder = folder))
+        invalidate(token)
+    }
+
+    override suspend fun stream(
+        token: String?, feedId: String?, categoryId: String?, max: Int,
+        continuation: String?, newerThanMs: Long?
+    ): StreamPage {
+        val a = auth(token); val p = prefix(a)
+        val limit = max.coerceIn(1, 100)
+        val index = feedIndex(token)
+        if (feedId != null) {
+            val fid = resolveFeedId(token, a, feedId, fresh = false) ?: return StreamPage(emptyList())
+            val page = continuation?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val r = api.feedStories(cookie(a), fid, page = page, limit = limit)
+            val out = r.stories.filter { it.story_hash.isNotBlank() }.map { it.toEntity(p, index) }
+            return StreamPage(out, if (r.hasMore) (page + 1).toString() else null)
+        }
+        val res = feeds(token, fresh = false)
+        val folderFeeds = newsBlurFolders(res.folders)
+        val scopeIds: List<Long> = if (categoryId != null) {
+            val folder = newsBlurRemoteId(a.userId, categoryId)
+            folderFeeds.firstOrNull { it.first == folder }?.second.orEmpty().sorted()
+        } else {
+            res.feeds.keys.mapNotNull { it.toLongOrNull() }
+                .ifEmpty { folderFeeds.flatMap { it.second } }
+                .distinct()
+                .sorted()
+        }
+        val parts = continuation?.split(':', limit = 2)
+        val page = parts?.getOrNull(0)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val feedIds = parts?.getOrNull(1)?.split(',')?.mapNotNull { it.toLongOrNull() }
+            ?.takeIf { it.isNotEmpty() } ?: scopeIds
+        if (feedIds.isEmpty()) return StreamPage(emptyList())
+        // shortcut: le « River of News » de NewsBlur est limité (3 articles, page 1) pour un
+        // compte gratuit ; l'historique par flux (backfill) reste complet. À revoir si l'API
+        // expose un équivalent non bridé.
+        val r = api.riverStories(cookie(a), feedIds, page = page, limit = limit)
+        val out = r.stories.filter { it.story_hash.isNotBlank() }.map { it.toEntity(p, index) }
+        val next = if (r.hasMore) "${page + 1}:${feedIds.joinToString(",")}" else null
+        return StreamPage(out, next)
+    }
+
+    private fun hashesFor(a: NewsBlurAuth, ids: List<String>): List<String> =
+        ids.map { newsBlurRemoteId(a.userId, it) }.filter { it.isNotBlank() }.distinct()
+
+    override suspend fun markRead(token: String?, articleIds: List<String>) {
+        val a = auth(token)
+        hashesFor(a, articleIds).chunked(NEWSBLUR_BATCH).forEach {
+            newsBlurCheckResponse(api.markHashesRead(cookie(a), it))
+        }
+    }
+
+    override suspend fun markUnread(token: String?, articleIds: List<String>) {
+        val a = auth(token)
+        hashesFor(a, articleIds).chunked(NEWSBLUR_BATCH).forEach {
+            newsBlurCheckResponse(api.markHashUnread(cookie(a), it))
+        }
+    }
+
+    override val bulkMarkAllRead = true
+
+    override suspend fun markAllRead(token: String?, feedIds: List<String>) {
+        val a = auth(token)
+        val ids = feedIds.mapNotNull { resolveFeedId(token, a, it, fresh = false) }.distinct()
+        if (ids.isEmpty()) return
+        ids.chunked(NEWSBLUR_BATCH).forEach {
+            newsBlurCheckResponse(api.markFeedsRead(cookie(a), it))
+        }
+    }
+
+    override suspend fun markAllReadGlobal(token: String?) {
+        val a = auth(token)
+        newsBlurCheckResponse(api.markAllRead(cookie(a), days = 0))
+    }
+
+    override suspend fun markSaved(token: String?, articleIds: List<String>) {
+        val a = auth(token)
+        hashesFor(a, articleIds).chunked(NEWSBLUR_BATCH).forEach {
+            newsBlurCheckResponse(api.markStarred(cookie(a), it))
+        }
+    }
+
+    override suspend fun markUnsaved(token: String?, articleIds: List<String>) {
+        val a = auth(token)
+        hashesFor(a, articleIds).chunked(NEWSBLUR_BATCH).forEach {
+            newsBlurCheckResponse(api.markUnstarred(cookie(a), it))
+        }
+    }
+
+    override suspend fun readLater(token: String?, max: Int): List<ArticleEntity> {
+        val a = auth(token); val p = prefix(a)
+        feeds(token, fresh = true)
+        val out = ArrayList<ArticleEntity>()
+        var page = 1
+        var pages = 0
+        while (pages++ < LATER_MAX_PAGES) {
+            val r = api.starredStories(cookie(a), page = page, limit = NEWSBLUR_BATCH)
+            if (r.stories.isEmpty()) break
+            val index = feedIndex(token, r.feeds)
+            out += r.stories.filter { it.story_hash.isNotBlank() }
+                .map { it.toEntity(p, index).copy(laterSaved = true) }
+            if (r.stories.size < NEWSBLUR_BATCH) break
+            page++
+        }
+        return out
+    }
+
+    override suspend fun readLaterIds(token: String?, max: Int): IdSet? = runCatching {
+        val a = auth(token); val p = prefix(a)
+        feeds(token, fresh = true)
+        val r = api.starredHashes(cookie(a))
+        IdSet(newsBlurHashList(r.hashes).mapTo(HashSet()) { p + it }, true)
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+    override suspend fun unreadIds(token: String?, maxIds: Int): UnreadSet? {
+        val a = auth(token); val p = prefix(a)
+        feeds(token, fresh = true)
+        val hashes = newsBlurHashList(api.unreadHashes(cookie(a)).unread)
+        val complete = hashes.size < maxIds
+        val ids = hashes.take(maxIds).mapTo(HashSet()) { p + it }
+        android.util.Log.d("PressIA", "newsblur unreadIds (${ids.size})")
+        return UnreadSet(ids, complete)
+    }
+
+    override suspend fun unreadTotal(token: String?): Int? = runCatching {
+        feeds(token, fresh = true).feeds.values.sumOf { it.ps + it.nt + it.ng }
+    }.getOrNull()
+
+    override suspend fun unreadCountsByFeed(token: String?): Map<String, Int>? = runCatching {
+        val a = auth(token); val p = prefix(a)
+        val res = feeds(token, fresh = true)
+        res.feeds.mapNotNull { (k, f) ->
+            val fid = feedIdOf(k, f) ?: return@mapNotNull null
+            localFeedId(a, fid, f.feedAddress) to (f.ps + f.nt + f.ng)
+        }.toMap()
+    }.getOrNull()
+
+    override suspend fun userId(token: String?): String = newsBlurAuth(token)?.userId.orEmpty()
+
+    private fun NewsBlurStory.toEntity(p: String, index: Map<Long, NewsBlurFeed>): ArticleEntity {
+        val fid = (feedId ?: story_hash.substringBefore(':').toLongOrNull()) ?: 0L
+        val html = content ?: originalContent
+        val link = permalink?.takeIf { it.isNotBlank() }
+            ?: storyUrl?.takeIf { it.isNotBlank() }
+            ?: id?.takeIf { it.startsWith("http") }.orEmpty()
+        val t = cleanTitle(title)
+        val img = ENTRY_IMG_SRC.find(html.orEmpty())?.groupValues?.getOrNull(1)
+        val f = index[fid]
+        val localFeed = f?.let { sharedFeedId(it.feedAddress, p + fid) } ?: (p + fid)
+        return ArticleEntity(
+            id = p + story_hash,
+            feedId = localFeed,
+            title = t,
+            author = author,
+            url = link,
+            summary = null,
+            content = html,
+            imageUrl = img,
+            published = newsBlurDateMs(timestamp, date),
+            unread = readStatus != 1,
+            starred = false,
+            titleHash = dedupHash(t, link),
+            feedTitle = feedTitle?.takeIf { it.isNotBlank() } ?: f?.feedTitle.orEmpty()
+        )
+    }
+}
+
+private const val MINIFLUX_BATCH = 500
+private const val MINIFLUX_IDS_MAX = 10_000
+private const val MINIFLUX_MARK_ALL_MAX = 100_000
+private const val NEWSBLUR_BATCH = 100
+private const val PROVIDER_FEEDS_TTL_MS = 5 * 60_000L
+private const val PROVIDER_FEEDS_REFRESH_MS = 2_000L
 
 /**
  * Provider FreshRSS : l'API Google Reader d'un serveur **auto-hébergé**.

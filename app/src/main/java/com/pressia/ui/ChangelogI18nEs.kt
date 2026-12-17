@@ -4,6 +4,13 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-17|01:39|Miniflux et NewsBlur : deux agrégateurs cloud de plus" to ChangelogTranslation(
+    "Miniflux y NewsBlur: dos agregadores en la nube más",
+    "Dos nuevos servicios se conectan en Cuentas, con carpetas, suscripciones, leído/no leído, favoritos y marcado masivo deshacible.\n\n" +
+        "- Miniflux: servidor autoalojado (API REST nativa), conexión con usuario y contraseña (se crea una clave de API con descripción única y solo se conserva esa) o con una clave de API; carpetas creadas, renombradas y eliminadas en la cuenta (los canales se mueven antes a otra carpeta, ya que eliminar una carpeta también elimina sus canales; se rechaza si es la última), canales añadidos o retirados en la cuenta; un traslado a «Canales sin carpeta» se rechaza (Miniflux siempre archiva en una carpeta).\n" +
+        "- NewsBlur: conexión con usuario y contraseña (solo se conserva la cookie de sesión), carpetas, canales, marcado leído/no leído y favoritos («Saved stories») sincronizados; las carpetas anidadas se muestran en el primer nivel y su eliminación se rechaza.\n" +
+        "- Ambos servicios alimentan su propio conjunto de favoritos («Favoritos - Miniflux», «Favoritos - NewsBlur»), comparten la identidad de canal por URL con las demás cuentas (un mismo canal seguido por varias cuentas ocupa una sola fila) y pasan por las mismas reglas y la misma sincronización."
+    ),
     "2026-12-17|00:01|Audit de contrôle : flux partagés, ajout de flux, journal et migration Room" to ChangelogTranslation(
     "Auditoría de control: feeds compartidos, alta de feeds, diario y migración de Room",
     "Correcciones de los puntos restantes de la auditoría.\n\nUn feed compartido entre dos cuentas conserva ahora la carpeta de su primer propietario aunque este no lo haya archivado en ninguna (la carpeta ya no salta en cada sincronización). Añadir un feed aplica de inmediato las reglas activas y actualiza los widgets. Un rechazo definitivo en la cola se registra con la etiqueta completa de la cuenta, que el estado del feed puede encontrar. Los widgets esperan a que termine su actualización antes de devolver el control (sin pérdida si el proceso muere justo después de una lectura). Las estadísticas por carpeta distinguen las carpetas homónimas por servicio, y una prueba instrumentada comprueba toda la cadena de migraciones de Room v1 → v12."
