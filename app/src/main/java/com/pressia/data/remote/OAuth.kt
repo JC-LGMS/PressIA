@@ -60,13 +60,20 @@ object OAuth {
     }
 
     /**
-     * L'état renvoyé est-il celui qu'on a émis, pour le service visé ?
+     * L'état renvoyé est-il celui qu'on a émis, pour le service visé ? L'état est **consommé**
+     * au premier usage : rejouer le même retour OAuth ne passe pas une seconde fois.
      *
      * Un état par service (voir `pendingState`) : les deux flux OAuth peuvent se chevaucher,
      * et un état global était écrasé par le second — le retour du premier était alors refusé.
      */
-    fun checkStateFor(service: String, state: String?): Boolean =
-        if (service == "inoreader") checkStateInoreader(state) else checkState(state)
+    fun checkStateFor(service: String, state: String?): Boolean {
+        val inoreader = service == "inoreader"
+        val ok = if (inoreader) checkStateInoreader(state) else checkState(state)
+        if (ok) {
+            if (inoreader) pendingStateInoreader = null else pendingState = null
+        }
+        return ok
+    }
 
     /**
      * Service visé par un retour `pressia://oauth…`, ou null si le chemin n'en désigne aucun.

@@ -3153,6 +3153,18 @@ class PressLogicTest {
         // L'etat d'un service n'est pas accepte par l'autre.
         assertFalse(OAuth.checkStateFor("inoreader", feedlyState))
         assertFalse(OAuth.checkStateFor("feedly", inoState))
+        // Un etat deja consomme ne se rejoue pas.
+        assertFalse(OAuth.checkStateFor("feedly", feedlyState))
+        assertFalse(OAuth.checkStateFor("inoreader", inoState))
+    }
+
+    @Test fun `affiche video sous echantillonnee`() {
+        assertEquals(1, com.pressia.ui.videoArtSampleSize(192, 192))
+        assertEquals(1, com.pressia.ui.videoArtSampleSize(384, 384))
+        assertEquals(2, com.pressia.ui.videoArtSampleSize(385, 385))
+        assertEquals(2, com.pressia.ui.videoArtSampleSize(768, 768))
+        assertEquals(32, com.pressia.ui.videoArtSampleSize(12000, 12000))
+        assertEquals(1, com.pressia.ui.videoArtSampleSize(0, 0))
     }
 
     @Test fun `serveur freshrss en clair signale`() {

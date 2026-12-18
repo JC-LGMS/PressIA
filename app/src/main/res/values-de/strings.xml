@@ -904,4 +904,7 @@
     <string name="login_newsblur_cancel">NewsBlur-Anmeldung abbrechen</string>
     <string name="login_newsblur_help">Benutzername und Passwort des NewsBlur-Kontos. PressIA bewahrt nur das vom Dienst gelieferte Sitzungs-Cookie auf, nie das Passwort.</string>
     <string name="newsblur_connection_error">Verbindung abgelehnt: Prüfe Benutzername und Passwort für NewsBlur und ob der Dienst erreichbar ist.</string>
+    <string name="backup_secret_unreadable">Ein verschlüsseltes Geheimnis konnte nicht gelesen werden (Geräteschlüssel nicht verfügbar): Export abgebrochen.</string>
+    <string name="account_disconnect_failed">Trennen fehlgeschlagen: Das Konto konnte nicht entfernt werden.</string>
+    <string name="oauth_save_failed">Anmeldung fehlgeschlagen: Das Konto konnte auf diesem Gerät nicht gespeichert werden.</string>
 </resources>

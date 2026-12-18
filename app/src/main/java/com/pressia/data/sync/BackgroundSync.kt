@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.pressia.data.PressRepository
 import com.pressia.data.isSyncFresh
+import com.pressia.data.restoreAutoBackupIfEmpty
 import com.pressia.data.local.Prefs
 import com.pressia.di.Locator
 import kotlinx.coroutines.CancellationException
@@ -38,14 +39,19 @@ class BackgroundSyncWorker(appCtx: Context, p: WorkerParameters) : CoroutineWork
             // l'API répondrait 403 (compte déclaré expiré à tort).
             repo.refreshInoreaderAppAuth()
             val hours = repo.prefs.flow(Prefs.BACKGROUND_SYNC_HOURS, 0).first()
-            val last = repo.prefs.flow(Prefs.LAST_SYNC_AT, 0L).first()
             val notifyNew = repo.prefs.flow(Prefs.BACKGROUND_SYNC_NOTIFY, false).first()
-            if (hours in 1..24 && repo.hasSources() && repo.isOnline() &&
-                !isSyncFresh(last, System.currentTimeMillis(), hours * 60)
-            ) {
+            if (hours in 1..24 && repo.isOnline()) {
                 // Verrou partagé sans attendre : une synchro manuelle en cours a déjà la
-                // réponse, celle-ci n'a rien à y ajouter.
-                val added = repo.tryWithSyncLock { repo.syncPipeline() } ?: 0
+                // réponse, celle-ci n'a rien à y ajouter. La copie automatique est restaurée
+                // avant toute lecture (base revenue vide) et sous le même verrou : un worker
+                // ne doit pas écraser la seule copie des flux locaux/favoris.
+                val added = repo.tryWithSyncLock {
+                    repo.restoreAutoBackupIfEmpty()
+                    val last = repo.prefs.flow(Prefs.LAST_SYNC_AT, 0L).first()
+                    if (repo.hasSources() && !isSyncFresh(last, System.currentTimeMillis(), hours * 60)) {
+                        repo.syncPipeline()
+                    } else 0
+                } ?: 0
                 if (notifyNew && added > 0) com.pressia.data.SyncNotifier.post(applicationContext, added)
             }
             Result.success()

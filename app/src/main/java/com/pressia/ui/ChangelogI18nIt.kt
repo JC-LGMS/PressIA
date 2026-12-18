@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
+    "Correzioni di audit: sessioni web, backup e ripristino",
+    "Correzioni dei primi 13 punti di audit (la divisione di PressRepository, punto 14, è ancora in analisi).\n\n" +
+        "- Sessioni web: il profilo WebView (cookie e localStorage di Feedly/Inoreader) è escluso dal backup Google; disconnettere un account cancella i cookie del servizio (domini inclusi) e lo storage delle pagine di accesso.\n" +
+        "- Account: eliminazione e OAuth non vanno più in crash se il Keystore fallisce; il registro rimanente viene sigillato prima di ogni scrittura e la disconnessione segnala un errore invece di un falso successo.\n" +
+        "- Backup: le impostazioni numeriche sono validate all'import (`max_items` a 0 non svuota più la libreria), l'esportazione con token viene rifiutata se un segreto cifrato è illeggibile e i letti locali vengono ripristinati in un'unica transazione.\n" +
+        "- Copia automatica: il ripristino è serializzato con la scrittura (`ON_PAUSE`, i worker in background e i widget ripristinano prima di sincronizzare).\n" +
+        "- Video: le locandine di `<video>` vengono risolte e limitate a http(s), e decodificate sottocampionate (nessun bitmap a dimensione piena in memoria).\n" +
+        "- Widget: il pulsante di aggiornamento passa da un receiver non esportato e gli errori di rendering sono isolati; l'avanzamento del provisioning non torna più indietro.\n" +
+        "- Rete e OAuth: il cookie di sessione non viene più inviato in un redirect verso un altro host, il cookie di dominio Inoreader viene davvero cancellato e uno stato OAuth consumato non si può ripetere."
+    ),
     "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
     "Video: riproduzione a schermo spento, notifica multimediale completa e sblocco",
     "Riproduzione video a schermo spento: un servizio in primo piano `mediaPlayback` segue la riproduzione effettiva dei video di YouTube e dei tag `<video>` e mantiene la rete disponibile quando l'attività si ferma (senza di esso Android taglia DNS e download, e il video si fermava alla fine del buffer), mentre un blocco parziale tiene sveglio il processore. La sua notifica è una scheda multimediale `MediaStyle` con `MediaSessionCompat` — visibile anche senza `POST_NOTIFICATIONS` — che mostra titolo del video, canale, locandina e un pulsante pausa funzionante (il titolo e la locandina dell'articolo per una `<video>` locale). Al risveglio e allo sblocco, la WebView resta visibile finché il lettore è composto: YouTube non si mette più in pausa; uscire dall'app a schermo acceso lo mette comunque in pausa, e il logo YouTube apre la pagina di visualizzazione fuori dalla WebView."

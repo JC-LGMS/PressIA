@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
+    "Correcciones de auditoría: sesiones web, copia de seguridad y restauración",
+    "Correcciones de los 13 primeros puntos de la auditoría (la división de PressRepository, punto 14, sigue en análisis).\n\n" +
+        "- Sesiones web: el perfil de WebView (cookies y localStorage de Feedly/Inoreader) queda excluido de la copia de Google; desconectar una cuenta borra las cookies del servicio (dominios incluidos) y el almacenamiento de las páginas de inicio de sesión.\n" +
+        "- Cuentas: borrar y OAuth ya no fallan si el Keystore da error; el registro restante se cifra antes de cualquier escritura y la desconexión muestra un error en lugar de un falso éxito.\n" +
+        "- Copia: los ajustes numéricos se validan al importar (un `max_items` a 0 ya no purga la biblioteca), la exportación con tokens se rechaza si no se puede leer un secreto cifrado y los leídos locales se restauran en una sola transacción.\n" +
+        "- Copia automática: la restauración se serializa con la escritura (`ON_PAUSE`, los workers y widgets restauran antes de sincronizar).\n" +
+        "- Vídeo: los pósteres de `<video>` se resuelven y limitan a http(s), y se decodifican submuestreados (sin bitmap a tamaño completo en memoria).\n" +
+        "- Widgets: el botón de actualización pasa por un receptor no exportado y los errores de render se aíslan; el avance del aprovisionamiento ya no retrocede.\n" +
+        "- Red y OAuth: el cookie de sesión ya no se envía en una redirección a otro servidor, el cookie de dominio de Inoreader se borra de verdad y un estado OAuth consumido no se puede repetir."
+    ),
     "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
     "Vídeo: reproducción con la pantalla apagada, notificación multimedia completa y desbloqueo",
     "Reproducción de vídeo con la pantalla apagada: un servicio en primer plano `mediaPlayback` sigue la reproducción real de los vídeos de YouTube y de las etiquetas `<video>` y mantiene la red disponible cuando la actividad se detiene (sin él Android corta DNS y descarga, y el vídeo se detenía al acabar el búfer), mientras un bloqueo parcial mantiene despierto el procesador. Su notificación es una tarjeta multimedia `MediaStyle` con `MediaSessionCompat` — visible incluso sin `POST_NOTIFICATIONS` — que muestra el título del vídeo, el canal, el póster y un botón de pausa funcional (el título y el póster del artículo para una `<video>` local). Al encender y desbloquear la pantalla, la WebView sigue visible mientras el reproductor está compuesto: YouTube ya no se pausa; salir de la aplicación con la pantalla encendida lo pausa igualmente, y el logo de YouTube abre la página de visualización fuera de la WebView."

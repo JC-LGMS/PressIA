@@ -24,8 +24,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.pressia.data.remote.INOREADER_COOKIE_HOSTS
-import com.pressia.data.remote.INOREADER_SESSION_COOKIES
 import com.pressia.data.remote.inoreaderCookieCandidates
 import com.pressia.data.remote.inoreaderCookieHasSession
 import kotlinx.coroutines.delay
@@ -80,16 +78,7 @@ private suspend fun WebView.loginFormVisible(): Boolean = suspendCoroutine { con
  * site par la WebView.
  */
 private fun forgetInoreaderSession() {
-    val cm = runCatching { CookieManager.getInstance() }.getOrNull() ?: return
-    INOREADER_COOKIE_HOSTS.forEach { host ->
-        val present = runCatching { cm.getCookie(host) }.getOrNull()
-            ?.split(";")?.map { it.trim().substringBefore('=') }
-            ?.filter { it in INOREADER_SESSION_COOKIES }.orEmpty()
-        present.forEach { name ->
-            runCatching { cm.setCookie(host, "$name=; Max-Age=0; Path=/") }
-        }
-    }
-    runCatching { cm.flush() }
+    clearInoreaderWebSession(namesOnly = true)
 }
 
 /**

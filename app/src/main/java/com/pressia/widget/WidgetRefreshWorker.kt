@@ -9,6 +9,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.pressia.data.restoreAutoBackupIfEmpty
 import com.pressia.di.Locator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,10 @@ class WidgetRefreshWorker(appCtx: Context, p: WorkerParameters) : CoroutineWorke
             // Inoreader saisis par l'utilisateur seraient ignorés.
             repo.refreshInoreaderAppAuth()
             // Une synchro déjà en cours garde le verrou : on éteint simplement le spinner.
-            synced = repo.tryWithSyncLock { repo.syncPipeline() } != null
+            synced = repo.tryWithSyncLock {
+                repo.restoreAutoBackupIfEmpty()
+                repo.syncPipeline()
+            } != null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

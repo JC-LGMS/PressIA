@@ -119,18 +119,28 @@ class AccountService(
     suspend fun remove(accountId: String): List<CloudAccount> {
         val remaining = accountMutex.withLock {
             val accounts = all().filterNot { it.id == accountId }
-            if (accounts.isEmpty()) {
-                prefs.set(Prefs.PROVIDER, LOCAL_PROVIDER)
-                prefs.set(Prefs.TOKEN, "")
+            // Tout sceller avant la moindre écriture : un échec du Keystore ne doit pas laisser
+            // le registre et son miroir désaccordés.
+            val sealedAccounts = TokenVault.seal(AccountStore.encode(accounts))
+            val first = accounts.firstOrNull()
+            val legacyProvider = first?.provider ?: LOCAL_PROVIDER
+            val legacyToken = TokenVault.seal(first?.token.orEmpty())
+            prefs.edit { m ->
+                m[Prefs.PROVIDER] = legacyProvider
+                m[Prefs.TOKEN] = legacyToken
+                m[Prefs.ACCOUNTS] = sealedAccounts
             }
-            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(accounts)))
-            // Miroir dans le même verrou : sinon un ajout concurrent réécrivait le registre
-            // pendant qu'on repose la paire historique de l'ancien.
-            if (accounts.isNotEmpty()) mirrorLegacy(accounts)
             accounts
         }
         clearExpired(accountId)
         return remaining
+    }
+
+    /** Vérifie que le registre restant peut être scellé avant une opération destructive. */
+    suspend fun verifyRemovable(accountId: String) {
+        val accounts = all().filterNot { it.id == accountId }
+        TokenVault.seal(AccountStore.encode(accounts))
+        accounts.firstOrNull()?.let { TokenVault.seal(it.token) }
     }
 
     /**
@@ -141,8 +151,13 @@ class AccountService(
     private suspend fun mirrorLegacy(accounts: List<CloudAccount>? = null) {
         val list = accounts ?: AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
         val first = list.firstOrNull()
-        prefs.set(Prefs.PROVIDER, first?.provider ?: LOCAL_PROVIDER)
-        prefs.set(Prefs.TOKEN, TokenVault.seal(first?.token.orEmpty()))
+        val provider = first?.provider ?: LOCAL_PROVIDER
+        // Sceller avant d'écrire : le provider n'est plus modifié si le Keystore échoue.
+        val token = TokenVault.seal(first?.token.orEmpty())
+        prefs.edit { m ->
+            m[Prefs.PROVIDER] = provider
+            m[Prefs.TOKEN] = token
+        }
     }
 
     /**
@@ -160,8 +175,11 @@ class AccountService(
      * registre). [all] le relira comme un compte unique au prochain lancement.
      */
     suspend fun replaceMirror(provider: String?, token: String?) = accountMutex.withLock {
-        provider?.let { prefs.set(Prefs.PROVIDER, it) }
-        token?.let { prefs.set(Prefs.TOKEN, TokenVault.seal(it)) }
+        val sealedToken = token?.let { TokenVault.seal(it) }
+        prefs.edit { m ->
+            provider?.let { m[Prefs.PROVIDER] = it }
+            sealedToken?.let { m[Prefs.TOKEN] = it }
+        }
     }
 
     // ----- Jetons -----

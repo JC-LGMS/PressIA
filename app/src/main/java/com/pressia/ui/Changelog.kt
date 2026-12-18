@@ -70,6 +70,24 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.74",
+        listOf(
+            ChangelogItem(
+                "2026-12-18",
+                "Corrections d'audit : sessions web, sauvegarde et restauration",
+                "Corrections des 13 premiers points de l'audit (le découpage de PressRepository, point 14, reste en analyse).\n\n" +
+                    "- Sessions web : le profil WebView (cookies et localStorage Feedly/Inoreader) est exclu de la sauvegarde Google ; la déconnexion d'un compte efface les cookies du service (domaines compris) et le stockage des pages de connexion.\n" +
+                    "- Comptes : suppression et OAuth ne plantent plus si le Keystore échoue ; le registre restant est scellé avant toute écriture et la déconnexion affiche un échec au lieu d'un faux succès.\n" +
+                    "- Sauvegarde : import borné pour les réglages numériques (un `max_items` à 0 ne purge plus la bibliothèque), export avec jetons refusé si un secret chiffré est illisible, lus locaux restaurés dans une seule transaction.\n" +
+                    "- Copie automatique : restauration sérialisée avec l'écriture (`ON_PAUSE`, workers de fond et widgets restaurent avant de synchroniser).\n" +
+                    "- Vidéo : affiche de `<video>` résolue et filtrée http(s), décodée sous-échantillonnée (pas de bitmap pleine taille en mémoire).\n" +
+                    "- Widgets : le bouton d'actualisation passe par un receiver non exporté et les erreurs de rendu sont isolées ; l'avancement de l'approvisionnement ne recule plus.\n" +
+                    "- Réseau et OAuth : le cookie de session n'est plus envoyé lors d'une redirection vers un autre hôte, le cookie de domaine Inoreader est bien effacé, et un état OAuth consommé ne se rejoue plus.",
+                time = "12:11"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.73",
         listOf(
             ChangelogItem(

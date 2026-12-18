@@ -7,6 +7,7 @@ import com.pressia.data.autoBackupSignature
 import com.pressia.data.backupSectionsIn
 import com.pressia.data.checkBackupFormat
 import com.pressia.data.restorablePrefs
+import com.pressia.data.validImportedPref
 import com.pressia.data.local.CategoryEntity
 import com.pressia.data.local.Prefs
 import com.pressia.data.local.PressDao
@@ -54,6 +55,28 @@ class BackupAuditTest {
         assertFalse(Prefs.LAST_SYNC_AT.name in avec)
         assertFalse(Prefs.SYNC_LOG.name in avec)
         assertFalse(Prefs.PROVIDER.name in avec)
+    }
+
+    @Test fun `valeurs numeriques hors bornes ecartees`() {
+        val fichier = JSONObject()
+            .put("max_items", 0)
+            .put("history_months", 99)
+            .put("font_size", -4)
+            .put("light_delay", 0)
+            .put("view_mode", "card")
+        val out = restorablePrefs(fichier, hasTokens = false)
+        // Un `max_items = 0` importé ferait purger tous les articles sauf un par flux.
+        assertFalse("max_items" in out)
+        assertFalse("history_months" in out)
+        assertFalse("font_size" in out)
+        assertFalse("light_delay" in out)
+        assertTrue("view_mode" in out)
+        assertTrue(validImportedPref("max_items", 1000))
+        assertFalse(validImportedPref("max_items", 0))
+        assertFalse(validImportedPref("max_items", 100_000))
+        assertFalse(validImportedPref("history_months", -1))
+        assertTrue(validImportedPref("history_months", 0))
+        assertFalse(validImportedPref("max_items", "1000"))
     }
 
     @Test fun `un fichier sans jetons ne livre pas les comptes`() {

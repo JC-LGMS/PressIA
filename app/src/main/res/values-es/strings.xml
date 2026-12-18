@@ -904,4 +904,7 @@
     <string name="login_newsblur_cancel">Cancelar la conexión a NewsBlur</string>
     <string name="login_newsblur_help">Usuario y contraseña de la cuenta de NewsBlur. PressIA solo conserva la cookie de sesión devuelta por el servicio, nunca la contraseña.</string>
     <string name="newsblur_connection_error">Conexión rechazada: comprueba el usuario y la contraseña de NewsBlur, y que el servicio sea accesible.</string>
+    <string name="backup_secret_unreadable">No se pudo leer un secreto cifrado (clave del dispositivo no disponible): exportación cancelada.</string>
+    <string name="account_disconnect_failed">No se pudo desconectar: no se pudo eliminar la cuenta.</string>
+    <string name="oauth_save_failed">No se pudo iniciar sesión: no se pudo guardar la cuenta en este dispositivo.</string>
 </resources>

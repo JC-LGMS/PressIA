@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
+    "Audit fixes: web sessions, backup and restore",
+    "Fixes for the first 13 audit findings (the PressRepository split, finding 14, is still under analysis).\n\n" +
+        "- Web sessions: the WebView profile (Feedly/Inoreader cookies and localStorage) is excluded from Google backup; disconnecting an account clears the service's cookies (parent domains included) and the sign-in page storage.\n" +
+        "- Accounts: deletion and OAuth no longer crash when the Keystore fails; the remaining registry is sealed before any write and disconnection reports a failure instead of a false success.\n" +
+        "- Backup: numeric settings are range-checked on import (`max_items` set to 0 no longer purges the library), export with tokens is refused when an encrypted secret cannot be read, local read states are restored in a single transaction.\n" +
+        "- Auto backup: restore is serialized with writes (`ON_PAUSE`, background workers and widgets restore before syncing).\n" +
+        "- Video: `<video>` posters are resolved and restricted to http(s), and decoded downsampled (no full-size bitmap in memory).\n" +
+        "- Widgets: the refresh button goes through a non-exported receiver and render errors are isolated; provisioning progress no longer moves backwards.\n" +
+        "- Network and OAuth: the session cookie is no longer sent on a redirect to another host, the Inoreader domain cookie is actually cleared, and a consumed OAuth state cannot be replayed."
+    ),
     "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
     "Video: screen-off playback, full media notification and unlock fix",
     "Screen-off video playback: a `mediaPlayback` foreground service follows actual playback of YouTube videos and `<video>` tags and keeps network access available once the activity stops (without it Android cuts DNS and downloading, so the video stopped at the end of its buffer), while a partial wake lock keeps the CPU awake. Its notification is a `MediaStyle` media card backed by a `MediaSessionCompat` — visible even without `POST_NOTIFICATIONS` — showing the video title, channel, poster and a working pause button (the article title and poster for a local `<video>`). On wake and unlock, the WebView stays visible while the player is composed: YouTube no longer pauses; leaving the app with the screen on still pauses it, and the YouTube logo opens the watch page outside the WebView."

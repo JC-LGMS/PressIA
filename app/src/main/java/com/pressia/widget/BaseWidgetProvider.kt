@@ -26,7 +26,10 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         val pending = goAsync()
         scope.launch {
             try {
-                appWidgetIds.forEach { renderWidget(app(context), appWidgetManager, it) }
+                appWidgetIds.forEach { id ->
+                    runCatching { renderWidget(app(context), appWidgetManager, id) }
+                        .onFailure { android.util.Log.w("PressIA", "widget non mis à jour : ${it.message}") }
+                }
             } finally {
                 pending.finish()
             }
@@ -40,7 +43,8 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         val pending = goAsync()
         scope.launch {
             try {
-                renderWidget(app(context), appWidgetManager, appWidgetId)
+                runCatching { renderWidget(app(context), appWidgetManager, appWidgetId) }
+                    .onFailure { android.util.Log.w("PressIA", "widget non redimensionné : ${it.message}") }
             } finally {
                 pending.finish()
             }
@@ -52,7 +56,10 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         scope.launch {
             try {
                 val repo = Locator.repo(context)
-                appWidgetIds.forEach { repo.removeWidgetConfig(it) }
+                appWidgetIds.forEach { id ->
+                    runCatching { repo.removeWidgetConfig(id) }
+                        .onFailure { android.util.Log.w("PressIA", "configuration de widget non retirée : ${it.message}") }
+                }
             } finally {
                 pending.finish()
             }

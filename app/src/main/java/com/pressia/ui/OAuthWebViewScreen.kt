@@ -44,10 +44,13 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
-    // `state` anti-CSRF, fixé une fois pour l'écran : le régénérer à chaque appel d'`authUrl()`
-    // (composition, update) ferait diverger l'URL chargée de celle qu'on vérifie au retour.
-    val oauthState = remember(provider) {
-        if (provider == "feedly") OAuth.beginState() else OAuth.beginStateInoreader()
+    // `state` anti-CSRF, régénéré après chaque tentative (un état est consommé au retour) :
+    // le régénérer à chaque recomposition ferait diverger l'URL chargée de celle vérifiée.
+    var oauthState by remember(provider) {
+        mutableStateOf(if (provider == "feedly") OAuth.beginState() else OAuth.beginStateInoreader())
+    }
+    fun resetOAuthState() {
+        oauthState = if (provider == "feedly") OAuth.beginState() else OAuth.beginStateInoreader()
     }
 
     fun authUrl(): String? {
@@ -131,10 +134,12 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
                     )
                 } else {
                     error = vm.repo.appCtx.getString(R.string.oauth_exchange_failed, redirect)
+                    resetOAuthState()
                     busy = false
                 }
             } catch (e: Exception) {
                 error = vm.repo.appCtx.getString(R.string.oauth_network_error, e.message ?: e.javaClass.simpleName)
+                resetOAuthState()
                 busy = false
             }
         }
@@ -144,11 +149,13 @@ fun OAuthWebViewScreen(vm: PressVM, provider: String, onBack: () -> Unit, onDone
         val res = OAuth.parseRedirect(url, redirect.ifBlank { "pressia://oauth" }) ?: return false
         // Retour d'une autre page / d'un autre onglet : on l'ignore sans rien afficher.
         if (!OAuth.checkStateFor(provider, res.state)) {
+            resetOAuthState()
             error = vm.repo.appCtx.getString(R.string.oauth_state_refused)
             return true
         }
         if (!res.code.isNullOrBlank()) onCode(res.code)
         else {
+            resetOAuthState()
             error = when (res.error) {
                 null -> vm.repo.appCtx.getString(R.string.oauth_no_code)
                 "access_denied", "access_denied " -> vm.repo.appCtx.getString(R.string.oauth_access_denied)

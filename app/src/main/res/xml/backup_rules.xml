@@ -13,6 +13,9 @@
         <exclude domain="database" path="pressia.db-wal" />
         <exclude domain="database" path="pressia.db-shm" />
         <exclude domain="sharedpref" path="pressia_language.xml" />
+        <!-- Cookies et localStorage des WebView de connexion (sessions Feedly/Inoreader) :
+             hors du coffre Keystore, jamais dans une sauvegarde. -->
+        <exclude domain="root" path="app_webview" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="thumbs" />
@@ -20,5 +23,6 @@
         <exclude domain="database" path="pressia.db-wal" />
         <exclude domain="database" path="pressia.db-shm" />
         <exclude domain="sharedpref" path="pressia_language.xml" />
+        <exclude domain="root" path="app_webview" />
     </device-transfer>
 </data-extraction-rules>

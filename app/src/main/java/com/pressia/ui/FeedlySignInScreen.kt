@@ -44,18 +44,6 @@ const val FEEDLY_AUTH_URL =
 /** Retour d'authentification : c'est ici que Feedly renvoie `?code=…` (ou `?error=…`). */
 const val FEEDLY_REDIRECT_LOGIN = "https://feedly.com/i/login"
 
-/** Hôtes où chercher le cookie de session Feedly après connexion. */
-private val FEEDLY_COOKIE_HOSTS = listOf(
-    "https://feedly.com", "https://cloud.feedly.com", "https://www.feedly.com"
-)
-
-/**
- * Cookies de session Feedly. Le nom a changé au fil du temps (`feedly.authed` sur les comptes
- * récents, `feedly.session` sur les plus anciens) ; ils ne servent plus que de filet de sécurité,
- * le jeton réellement exploitable étant dans `localStorage`.
- */
-private val FEEDLY_SESSION_COOKIES = listOf("feedly.authed", "feedly.session")
-
 /**
  * Un jeton Feedly est une longue chaîne ; `feedly.authed=1` ne l'est pas.
  * On écarte ces drapeaux et les en-têtes de cookies collés ensemble pour ne jamais
@@ -127,16 +115,9 @@ private suspend fun WebView.documentCookie(): String? = suspendCoroutine { cont 
  * Le bac natif suffit : le `localStorage` est vidé avec les données du site par la WebView.
  */
 private fun forgetFeedlySession() {
-    val cm = runCatching { CookieManager.getInstance() }.getOrNull() ?: return
-    FEEDLY_COOKIE_HOSTS.forEach { host ->
-        val present = runCatching { cm.getCookie(host) }.getOrNull()
-            ?.split(";")?.map { it.trim()?.substringBefore('=') }
-            ?.filter { it in FEEDLY_SESSION_COOKIES }.orEmpty()
-        present.forEach { name ->
-            runCatching { cm.setCookie(host, "$name=; Max-Age=0; Path=/") }
-        }
-    }
-    runCatching { cm.flush() }
+    clearFeedlyWebSession(namesOnly = true)
+    // Le `localStorage` est vidé par la page elle-même (voir onPageFinished) en plus de
+    // l'effacement de l'origine fait ici.
 }
 
 /**

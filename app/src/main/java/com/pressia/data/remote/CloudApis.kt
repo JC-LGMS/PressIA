@@ -291,10 +291,19 @@ interface InoreaderService {
             appAuth: Boolean = true
         ): InoreaderService {
             val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+            val allowedHost = runCatching { java.net.URI(baseUrl).host }.getOrNull()
             val client = OkHttpClient.Builder()
                 // Plafond total, comme Feedly : une réponse qui n'en finit pas ne doit pas tenir
                 // la synchro (et son verrou) indéfiniment.
                 .callTimeout(60, TimeUnit.SECONDS)
+                // Le cookie de session voyage dans un en-tête manuel : ne jamais le suivre vers
+                // un autre hôte si l'API répond une redirection.
+                .addNetworkInterceptor { chain ->
+                    val req = chain.request()
+                    if (req.header("Cookie") != null && allowedHost != null && req.url.host != allowedHost) {
+                        chain.proceed(req.newBuilder().removeHeader("Cookie").build())
+                    } else chain.proceed(req)
+                }
                 // Authentification applicative Inoreader : exigée sur *chaque* appel, à côté
                 // de l'authentification utilisateur (en-tête `Authorization`). Sans elle,
                 // l'API répond 403 (« You are not sending the correct AppID and/or

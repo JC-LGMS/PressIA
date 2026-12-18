@@ -35,6 +35,16 @@ import kotlinx.coroutines.withContext
  * peut plus télécharger les segments suivants - la lecture s'arrête au bout du tampon. En état de
  * service de premier plan (`mediaPlayback`), le processus reste exempté du blocage.
  */
+private const val VIDEO_ART_PX = 192
+
+/** Facteur de sous-échantillonnage puissance de 2 laissant l'affiche sous 2× le gabarit. */
+internal fun videoArtSampleSize(width: Int, height: Int, max: Int = VIDEO_ART_PX): Int {
+    if (width <= 0 || height <= 0 || max <= 0) return 1
+    var sample = 1
+    while (width / sample > max * 2 || height / sample > max * 2) sample *= 2
+    return sample
+}
+
 class VideoPlaybackService : Service() {
     // Session média : sa notification est exemptée de `POST_NOTIFICATIONS` sur Android 13+ (et
     // PressIA ne demande cette permission que pour les règles), sans quoi la notification du
@@ -144,7 +154,7 @@ class VideoPlaybackService : Service() {
         runCatching {
             val file = ThumbStore.cachedFile(this@VideoPlaybackService, url)
             val source = if (file != null) {
-                BitmapFactory.decodeFile(file.absolutePath)
+                decodeDownsampledFile(file, VIDEO_ART_PX)
             } else if (url.startsWith("http://") || url.startsWith("https://")) {
                 val req = okhttp3.Request.Builder()
                     .url(url)
@@ -156,13 +166,14 @@ class VideoPlaybackService : Service() {
                         com.pressia.data.readCapped(it, 2 * 1024 * 1024)
                     }
                     if (bytes == null) null
-                    else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    else decodeDownsampledBytes(bytes, VIDEO_ART_PX)
                 }
             } else null
             source?.let { bmp ->
-                val max = 192
                 val scale = minOf(
-                    max.toFloat() / bmp.width, max.toFloat() / bmp.height, 1f
+                    VIDEO_ART_PX.toFloat() / bmp.width,
+                    VIDEO_ART_PX.toFloat() / bmp.height,
+                    1f
                 )
                 if (scale >= 1f) bmp
                 else Bitmap.createScaledBitmap(
@@ -173,6 +184,27 @@ class VideoPlaybackService : Service() {
                 ).also { if (it != bmp) bmp.recycle() }
             }
         }.getOrNull()
+    }
+
+    /** Décode une affiche sous-échantillonnée : un PNG 12 000 px ne doit pas tenir en mémoire. */
+    private fun decodeDownsampledBytes(bytes: ByteArray, max: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = videoArtSampleSize(bounds.outWidth, bounds.outHeight, max)
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    private fun decodeDownsampledFile(file: java.io.File, max: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = videoArtSampleSize(bounds.outWidth, bounds.outHeight, max)
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
     }
 
     private fun showForeground() {

@@ -665,8 +665,9 @@ fun LoginScreen(
             confirmButton = {
                 TextButton({
                     removing = null
-                    vm.disconnectAccount(acc)
-                    toast(ctx, ctx.getString(R.string.ui_compte_deconnecte))
+                    vm.disconnectAccount(acc) { ok ->
+                        toast(ctx, ctx.getString(if (ok) R.string.ui_compte_deconnecte else R.string.account_disconnect_failed))
+                    }
                 }) { Text(stringResource(R.string.ui_deconnecter), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton({ removing = null }) { Text(stringResource(R.string.ui_annuler)) } }
@@ -830,7 +831,15 @@ private fun InstaModeRow(selected: Boolean, title: String, help: String, onSelec
  * Le compte est enregistré dans le registre multi-comptes — et pas seulement dans les anciennes
  * préférences — sinon il disparaissait au lancement suivant.
  */
-suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String {
+suspend fun handleOAuthDeepLink(vm: PressVM, uri: android.net.Uri): String = try {
+    handleOAuthDeepLinkInner(vm, uri)
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (_: Exception) {
+    vm.repo.appCtx.getString(R.string.oauth_save_failed)
+}
+
+private suspend fun handleOAuthDeepLinkInner(vm: PressVM, uri: android.net.Uri): String {
     val service = OAuth.oauthService(uri.pathSegments, uri.getQueryParameter("provider"))
         ?: return vm.repo.appCtx.getString(R.string.login_oauth_unknown)
     val redirect = if (service == "feedly") BuildConfig.FEEDLY_REDIRECT_URI else BuildConfig.INOREADER_REDIRECT_URI

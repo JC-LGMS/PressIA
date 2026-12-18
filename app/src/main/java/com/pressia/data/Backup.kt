@@ -3,6 +3,7 @@
 package com.pressia.data
 
 import com.pressia.BuildConfig
+import com.pressia.appString
 import androidx.room.withTransaction
 import com.pressia.data.local.*
 import kotlinx.coroutines.Dispatchers
@@ -194,9 +195,40 @@ fun restorablePrefs(prefsJson: JSONObject?, hasTokens: Boolean): Map<String, Any
         val v = prefsJson.get(key)
         if (v !is Boolean && v !is Number && v !is String) continue
         if (!shouldRestorePref(key, hasTokens)) continue
+        if (!validImportedPref(key, v)) continue
         out[key] = v
     }
     return out
+}
+
+/** Bornes des réglages numériques importés (même plage que l'écran Réglages). */
+private val IMPORTED_INT_RANGES = mapOf(
+    "max_items" to 50..10000,
+    "history_months" to 0..36,
+    "font_size" to 8..24,
+    "title_font_size" to 8..24,
+    "article_title_size" to 8..28,
+    "date_font_size" to 8..16,
+    "drawer_text_scale" to 70..140,
+    "home_text_scale" to 70..140,
+    "light_threshold" to 0..200,
+    "light_delay" to 1..20,
+    "speech_speed" to 50..200,
+    "speech_pitch" to 80..120,
+    "sync_interval_min" to 0..720,
+    "background_sync_hours" to 0..24
+)
+
+/**
+ * Une valeur numérique hors bornes (fichier abîmé ou modifié) est ignorée : garder `max_items = 0`
+ * ferait purger tous les articles sauf un par flux à la synchro suivante.
+ */
+internal fun validImportedPref(key: String, value: Any): Boolean {
+    val range = IMPORTED_INT_RANGES[key] ?: return true
+    val n = value as? Number ?: return false
+    val d = n.toDouble()
+    if (!d.isFinite() || d != d.toInt().toDouble()) return false
+    return d.toInt() in range
 }
 
 /** Article lu d'un flux local à rejouer après restauration (voir `RESTORED_READ`). */
@@ -296,6 +328,12 @@ suspend fun PressRepository.sauvegardeJson(
     root.put("sections", JSONArray(sections))
     if (includeTokens) root.put("tokens", true)
 
+    fun revealOrFail(v: String): String {
+        if (v.isEmpty()) return ""
+        return TokenVault.reveal(v) ?: throw IllegalStateException(
+            appCtx.appString(com.pressia.R.string.backup_secret_unreadable)
+        )
+    }
     if (Sections.PREFS in sections) {
         val o = JSONObject()
         prefs.data.first().asMap().forEach { (k, v) ->
@@ -306,7 +344,7 @@ suspend fun PressRepository.sauvegardeJson(
             if (k.name in NON_EXPORTED_PREFS) return@forEach
             // Le registre et le jeton historique sont chiffrés au repos : le fichier choisi les
             // porte en clair (c'est ce qui permet de les restaurer sur un autre appareil).
-            val out = if (includeTokens && k.name in SEALED_PREFS && v is String) TokenVault.reveal(v).orEmpty() else v
+            val out = if (includeTokens && k.name in SEALED_PREFS && v is String) revealOrFail(v) else v
             if (includeTokens || k.name !in SECRET_PREFS) o.put(k.name, jsonValue(out))
         }
         root.put(Sections.PREFS, o)
@@ -323,7 +361,7 @@ suspend fun PressRepository.sauvegardeJson(
         val o = JSONObject()
         o.put("provider", prefs.data.first()[Prefs.PROVIDER] ?: "local")
         if (includeTokens) {
-            prefs.data.first()[Prefs.TOKEN]?.let { o.put("token", TokenVault.reveal(it).orEmpty()) }
+            prefs.data.first()[Prefs.TOKEN]?.let { o.put("token", revealOrFail(it)) }
         }
         // Dossiers créés en local uniquement : ceux des comptes sont re-créés par la
         // synchro (voir `backupCategories`), avec le rattachement des flux.
@@ -559,18 +597,24 @@ suspend fun PressRepository.restaurationJson(
                     .associate { it.id to it.feedId }
                 val localFeeds = dao.subscriptions().filter { isLocalProvider(it.provider) }
                     .mapTo(HashSet()) { it.id }
+                val toApply = ArrayList<Pair<String, Long?>>()
                 pendingRead.forEach { (feedId, id, readAt) ->
                     if (id in existing) {
                         // Article déjà là : marquage immédiat si son flux est local, sinon oubli
                         // (un lu cloud serait rouvert par la prochaine réconciliation de toute façon).
                         // Passage direct par le DAO : `setRead` du dépôt enfilerait une poussée cloud.
-                        if (feedOf[id] in localFeeds) {
-                            dao.setRead(id, false, readAt)
-                            appliedRead++
-                        }
+                        if (feedOf[id] in localFeeds) toApply += id to readAt
                     } else {
                         read += RestoredRead(feedId, id, readAt)
                     }
+                }
+                if (toApply.isNotEmpty()) {
+                    // Une seule transaction : un import de milliers de lus locaux ne doit pas
+                    // enchaîner autant d'écritures SQLite individuelles.
+                    db.withTransaction {
+                        toApply.forEach { (id, readAt) -> dao.setRead(id, false, readAt) }
+                    }
+                    appliedRead += toApply.size
                 }
             }
             if (starred.isNotEmpty()) {

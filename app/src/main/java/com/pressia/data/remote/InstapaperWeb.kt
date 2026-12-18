@@ -51,6 +51,14 @@ object InstapaperWeb {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
+        // Les requêtes portent le cookie de session dans un en-tête manuel : OkHttp ne le
+        // retire pas d'un hôte à l'autre lors d'une redirection (contrairement à Authorization).
+        .addNetworkInterceptor { chain ->
+            val req = chain.request()
+            if (req.header("Cookie") != null && req.url.host != "www.instapaper.com") {
+                chain.proceed(req.newBuilder().removeHeader("Cookie").build())
+            } else chain.proceed(req)
+        }
         .build()
 
     data class Folder(val id: Long, val title: String)

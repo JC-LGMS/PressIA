@@ -525,7 +525,7 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
                             }
                             "video" -> {
                                 flush(kind)
-                                val poster = node.attr("poster").takeIf { it.isNotBlank() }
+                                val poster = linkUrl(node.absUrl("poster").ifBlank { node.attr("poster") })
                                 abs(node.absUrl("src").ifBlank { node.attr("src") })?.let { out += ABlock.V(it, poster) }
                             }
                             "iframe" -> {
@@ -572,7 +572,7 @@ fun articleBlocks(html: String, baseUrl: String): List<ABlock> {
                 }
                 "video" -> {
                     // Affiche : attribut `poster` uniquement (une <source> est le média, pas une image).
-                    val poster = el.attr("poster").takeIf { it.isNotBlank() }
+                    val poster = linkUrl(el.absUrl("poster").ifBlank { el.attr("poster") })
                     val src = el.absUrl("src").ifBlank { el.attr("src") }
                     val u = abs(src)
                     if (u != null) out += ABlock.V(u, poster)

@@ -812,7 +812,11 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * c'est elle que la sauvegarde Google emporte, la base en étant exclue. Appelée quand
      * l'application passe en arrière-plan ; la fin de synchro l'écrit aussi (voir `AutoBackup.kt`).
      */
-    fun autoBackup() = viewModelScope.launch { repo.writeAutoBackup() }
+    fun autoBackup() = viewModelScope.launch {
+        // Même verrou que la synchro et les imports : un passage en arrière-plan pendant une
+        // restauration ou un import ne doit pas réécrire la copie avec un état intermédiaire.
+        repo.withSyncLock { repo.writeAutoBackup() }
+    }
 
     /**
      * Rappel de sauvegarde, au plus une fois par mois : rien depuis un mois (ou jamais), ou des
@@ -2405,7 +2409,10 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             onDone(null)
         }
 
-    fun disconnectAccount(acc: com.pressia.data.CloudAccount) = viewModelScope.launch {
+    fun disconnectAccount(
+        acc: com.pressia.data.CloudAccount,
+        onDone: (Boolean) -> Unit = {}
+    ) = viewModelScope.launch {
         // Stoppe tout travail en cours (synchro, approvisionnement) puis supprime sous verrou :
         // sinon leurs écritures resurrectent des articles après le ménage — compteur, listes
         // et favoris fantômes. L'attente est bornée : l'annulation débloque vite le verrou.
@@ -2415,7 +2422,22 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // L'annulation ne suffit pas : la passe peut être entre deux écritures. Sans attendre sa
         // fin, la déconnexion supprimait le compte pendant qu'elle réinscrivait ses articles.
         syncJob?.join()
-        repo.withSyncLock { repo.deleteAccount(acc.id) }
-        refreshNow()
+        try {
+            repo.withSyncLock { repo.deleteAccount(acc.id) }
+            // La session WebView du service n'est plus utilisable après la déconnexion : on
+            // l'oublie aussi, sinon les cookies/localStorage survivent au compte (et aux backups).
+            when (acc.service) {
+                "feedly" -> clearFeedlyWebSession()
+                "inoreader" -> clearInoreaderWebSession()
+            }
+            refreshNow()
+            onDone(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            syncMsg = repo.appCtx.appString(R.string.account_disconnect_failed)
+            refreshNow()
+            onDone(false)
+        }
     }
 }

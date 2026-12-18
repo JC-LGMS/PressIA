@@ -70,6 +70,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Bouton d'actualisation du widget : receiver non exporté, seule l'application
+             l'atteint par son PendingIntent explicite. -->
+        <receiver
+            android:name=".widget.WidgetRefreshReceiver"
+            android:exported="false" />
+
         <!-- Widget d'écran : derniers articles d'un périmètre (tout, une règle, un flux ou un
              dossier, ou les articles parus depuis X heures). -->
         <receiver

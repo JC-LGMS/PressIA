@@ -51,46 +51,10 @@ class PressWidgetProvider : BaseWidgetProvider() {
     override suspend fun renderWidget(context: Context, manager: AppWidgetManager, id: Int) =
         render(context, manager, id)
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION_REFRESH) {
-            super.onReceive(context, intent)
-            return
-        }
-        val id = intent.getIntExtra(EXTRA_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val appCtx = BaseWidgetProvider.app(context)
-        val manager = AppWidgetManager.getInstance(appCtx)
-        // Un receiver exporté peut recevoir cette action d'une autre application : on ne
-        // déclenche une synchro que pour un widget PressIA réellement présent.
-        if (manager.getAppWidgetInfo(id)?.provider?.className != PressWidgetProvider::class.java.name) {
-            return
-        }
-        // goAsync le temps de dessiner le spinner et d'enfiler le travail (le réseau, lui, part
-        // dans WorkManager : une passe complète dépasse le délai d'un broadcast).
-        val pending = goAsync()
-        scope.launch {
-            var spinning = false
-            try {
-                render(appCtx, manager, id, refreshing = true)
-                spinning = true
-                WidgetRefreshWorker.enqueue(appCtx)
-            } catch (e: Throwable) {
-                Log.i("PressIA", "actualisation du widget non lancée : ${e.message}")
-                if (spinning) withContext(kotlinx.coroutines.NonCancellable) {
-                    runCatching { render(appCtx, manager, id, refreshing = false) }
-                }
-            } finally {
-                pending.finish()
-            }
-        }
-    }
-
     companion object {
         /** Demande de redessin (icône du widget). */
         const val ACTION_REFRESH = "com.pressia.widget.REFRESH"
         const val EXTRA_ID = "pressia.widgetId"
-
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /** Fin de synchronisation : la base est à jour, tous les widgets se redessinent. */
         suspend fun refreshAll(ctx: Context) =
@@ -113,7 +77,7 @@ internal suspend fun refreshAllWidgets(ctx: Context) {
 private const val DAY_MS = 24 * 3_600_000L
 private const val BG_MAX_BYTES = 200_000
 
-private suspend fun render(
+internal suspend fun render(
     context: Context,
     manager: AppWidgetManager,
     id: Int,
@@ -223,7 +187,7 @@ private fun refreshIntent(context: Context, widgetId: Int): PendingIntent =
     PendingIntent.getBroadcast(
         context,
         widgetId,
-        Intent(context, PressWidgetProvider::class.java)
+        Intent(context, WidgetRefreshReceiver::class.java)
             .setAction(PressWidgetProvider.ACTION_REFRESH)
             .putExtra(PressWidgetProvider.EXTRA_ID, widgetId),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

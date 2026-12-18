@@ -4,6 +4,17 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
+    "Audit-Korrekturen: Websitzungen, Sicherung und Wiederherstellung",
+    "Korrekturen der ersten 13 Audit-Punkte (die Aufteilung von PressRepository, Punkt 14, wird noch geprüft).\n\n" +
+        "- Websitzungen: Das WebView-Profil (Feedly-/Inoreader-Cookies und localStorage) ist von der Google-Sicherung ausgenommen; beim Trennen eines Kontos werden die Cookies des Dienstes (inklusive übergeordneter Domains) und der Speicher der Anmeldeseiten gelöscht.\n" +
+        "- Konten: Löschen und OAuth stürzen nicht mehr ab, wenn der Keystore fehlschlägt; das verbleibende Register wird vor jedem Schreiben versiegelt und das Trennen meldet einen Fehler statt eines falschen Erfolgs.\n" +
+        "- Sicherung: numerische Einstellungen werden beim Import geprüft (`max_items` auf 0 räumt die Bibliothek nicht mehr aus), der Export mit Token wird verweigert, wenn ein verschlüsseltes Geheimnis unlesbar ist, und lokale Gelesen-Stände werden in einer Transaktion wiederhergestellt.\n" +
+        "- Automatische Kopie: Die Wiederherstellung ist mit dem Schreiben serialisiert (`ON_PAUSE`, Hintergrund-Worker und Widgets stellen vor dem Synchronisieren wieder her).\n" +
+        "- Video: `<video>`-Poster werden aufgelöst und auf http(s) beschränkt und heruntersubgesampelt dekodiert (kein Bitmap in voller Größe im Speicher).\n" +
+        "- Widgets: Die Aktualisierungsschaltfläche läuft über einen nicht exportierten Receiver und Renderfehler werden isoliert; der Fortschritt der Bereitstellung läuft nicht mehr zurück.\n" +
+        "- Netzwerk und OAuth: Das Sitzungs-Cookie wird bei einer Weiterleitung an einen anderen Host nicht mehr gesendet, das Inoreader-Domain-Cookie wird tatsächlich gelöscht und ein verbrauchter OAuth-Zustand lässt sich nicht wiederholen."
+    ),
     "2026-12-18|00:30|Vidéo : lecture écran éteint, notification média complète et déverrouillage" to ChangelogTranslation(
     "Video: Wiedergabe bei ausgeschaltetem Bildschirm, vollständige Medienbenachrichtigung und Entsperren",
     "Videowiedergabe bei ausgeschaltetem Bildschirm: Ein `mediaPlayback`-Vordergrunddienst folgt der tatsächlichen Wiedergabe von YouTube-Videos und `<video>`-Elementen und hält den Netzwerkzugriff verfügbar, sobald die Activity beendet ist (ohne ihn kappt Android DNS und Download, sodass das Video am Pufferende stehen blieb), während ein partieller Wake-Lock den Prozessor wach hält. Seine Benachrichtigung ist eine `MediaStyle`-Medienkarte mit `MediaSessionCompat` — auch ohne `POST_NOTIFICATIONS` sichtbar — und zeigt Videotitel, Kanal, Poster und eine funktionierende Pause-Schaltfläche (bei einem lokalen `<video>` Artikeltitel und Poster). Beim Aufwachen und Entsperren bleibt die WebView sichtbar, solange der Player zusammengesetzt ist: YouTube pausiert nicht mehr; beim Verlassen der App bei eingeschaltetem Bildschirm pausiert es weiterhin, und das YouTube-Logo öffnet die Wiedergabeseite außerhalb der WebView."

@@ -286,6 +286,8 @@ class PressRepository(
         // eux. Après, les lignes confiées à un survivant ne sont plus retrouvées, et leurs
         // actions (lues, étoiles) partaient vers un compte qui ne connaît pas ces articles.
         val feedsBefore = dao.subscriptions().filter { it.provider == accountId }.map { it.id }
+        // Vérifie le Keystore avant de toucher à la base : un échec ici laisse tout intact.
+        accountService.verifyRemovable(accountId)
         // Un flux peut être partagé avec un autre compte du même service (une seule ligne,
         // possédée par le premier synchronisé) : l'effacer emporterait ses articles et ses
         // étoiles locales, que le jumeau suit toujours. On réaffecte la ligne au survivant ;
@@ -1873,6 +1875,14 @@ class PressRepository(
         // (`capByQuota` y incrémente de façon atomique), `added` et l'avancement du bandeau
         // sont mis à jour sous verrou.
         val quota = java.util.concurrent.ConcurrentHashMap(counts)
+        // Flux sous-approvisionnés (page vide transitoire, passe interrompue) : le compte dit
+        // plus de non-lus que le local n'en connaît. Calculé avant la découverte : celle-ci ne
+        // touche au quota que des flux découverts, exclus ici — le total (découverte + rattrapage)
+        // est donc connu dès le départ et le compteur reste croissant.
+        val lagging = if (serverUnread != null && serverUnread.isNotEmpty()) {
+            laggingFeeds(serverUnread, localUnread, quota, keep).filter { it !in fresh }
+        } else emptyList()
+        val totalFeeds = fresh.size + lagging.size
         val gate = Semaphore(3)
         val addedMutex = Mutex()
         val feedsDone = AtomicInteger(0)
@@ -1888,33 +1898,22 @@ class PressRepository(
         }
         // Compteur de flux (découverte + rattrapage sans chevauchement : le rattrapage exclut
         // les découverts) : l'appelant affiche « x/y » s'il tient le bandeau, sinon silencieux
-        // (plusieurs comptes partagent le même bandeau en synchro normale).
-        // Le total est celui de la phase en cours — le rattrapage n'est connu qu'après (il dépend
-        // des compteurs mis à jour par la découverte) : « 1/3 » puis « 4/5 » reste croissant et
-        // finit sur le vrai total, là où un total figé au nombre d'abonnements annonçait « 3/42 »
-        // puis s'arrêtait.
+        // (plusieurs comptes partagent le même bandeau en synchro normale). Un seul total pour
+        // les deux phases : 1..N sans retour en arrière.
         if (fresh.isNotEmpty()) {
             android.util.Log.i("PressIA", "découverte ${account.id} : ${fresh.size} flux à approvisionner")
             coroutineScope {
-                fresh.map { id -> async { provisionOne(id, fresh.size, false) } }.awaitAll()
+                fresh.map { id -> async { provisionOne(id, totalFeeds, false) } }.awaitAll()
             }
         }
-        // Flux sous-approvisionnés (page vide transitoire, passe interrompue) : le compte
-        // dit plus de non-lus que le local n'en connaît. Flux au quota exclus (voir
-        // laggingFeeds), déjà découverts aussi. Rien à faire dans le cas courant (une
-        // différence de cartes en mémoire + un appel compteurs léger).
         if (serverUnread == null) {
             android.util.Log.w("PressIA", "rattrapage ${account.id} : compteurs toujours injoignables, passé (prochaine synchro)")
-        } else if (serverUnread.isNotEmpty()) {
-            val lagging = laggingFeeds(serverUnread, localUnread, quota, keep)
-                .filter { it !in fresh }
-            if (lagging.isNotEmpty()) {
-                android.util.Log.i("PressIA", "rattrapage ${account.id} : ${lagging.size} flux en retard, historique remonté")
-                coroutineScope {
-                    // healFeed refait la passe par flux (rapide si déjà connue) puis le repli :
-                    // le +A/L distingue un compteur fantôme d'un vrai manque.
-                    lagging.map { id -> async { provisionOne(id, fresh.size + lagging.size, true) } }.awaitAll()
-                }
+        } else if (lagging.isNotEmpty()) {
+            android.util.Log.i("PressIA", "rattrapage ${account.id} : ${lagging.size} flux en retard, historique remonté")
+            coroutineScope {
+                // healFeed refait la passe par flux (rapide si déjà connue) puis le repli :
+                // le +A/L distingue un compteur fantôme d'un vrai manque.
+                lagging.map { id -> async { provisionOne(id, totalFeeds, true) } }.awaitAll()
             }
         }
         android.util.Log.i(
@@ -2833,8 +2832,11 @@ class PressRepository(
         val feedOf = arrived.toList().chunked(500)
             .flatMap { dao.feedOfIds(it) }
             .associate { it.id to it.feedId }
-        pending.filter { it.id in arrived }.forEach { r ->
-            if (feedOf[r.id] in localFeeds) dao.setRead(r.id, false, r.readAt)
+        val toApply = pending.filter { it.id in arrived && feedOf[it.id] in localFeeds }
+        if (toApply.isNotEmpty()) {
+            db.withTransaction {
+                toApply.forEach { r -> dao.setRead(r.id, false, r.readAt) }
+            }
         }
         val stillWaiting = pending.filter { it.id !in arrived }
         prefs.set(Prefs.RESTORED_READ, encodeRestoredRead(stillWaiting))
