@@ -273,7 +273,7 @@ fun SubscriptionsScreen(
                         items(visibleUncategorized, key = { "s-${it.id}" }) { s ->
                             val i = visibleUncategorized.indexOfFirst { it.id == s.id }
                             SubRow(
-                                vm, s, Modifier, feedSp, onOpenStream,
+                                vm, s, Modifier.padding(start = 10.dp), feedSp, onOpenStream,
                                 onMove = { moving = s },
                                 onMoveUp = { vm.moveFeedOrder(s.id, -1, null, visibleUncategorized.map { it.id }) },
                                 onMoveDown = { vm.moveFeedOrder(s.id, 1, null, visibleUncategorized.map { it.id }) },

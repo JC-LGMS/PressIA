@@ -4,6 +4,22 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|00:31|Article : bouton Readability retiré, lien navigateur renforcé" to ChangelogTranslation(
+    "Artigo: botão Readability removido, link para o navegador reforçado",
+    "O botão Readability no fim do artigo é removido; o botão «Abrir no navegador» recebe uma borda mais marcada e texto seminegrito."
+    ),
+    "2026-12-18|23:25|Accueil : marge à gauche des flux sans dossier" to ChangelogTranslation(
+    "Início: margem esquerda para os feeds sem pasta",
+    "Na página Início, os feeds sem pasta recebem uma margem esquerda de 10 dp."
+    ),
+    "2026-12-18|23:18|Article : menu en haut à gauche et actions dans ⋮" to ChangelogTranslation(
+    "Artigo: menu geral em cima à esquerda e ações em ⋮",
+    "Num artigo aberto, o atalho ao menu geral passa para cima à esquerda; os ícones de ação configurados ficam em cima à direita e as restantes ações passam para um menu ⋮."
+    ),
+    "2026-12-18|23:12|Réglages réorganisés en sommaire et barres compactes" to ChangelogTranslation(
+    "Definições reorganizadas em menu e barras compactas",
+    "A página Definições passa a ser um menu de sete entradas (Geral, Aparência, Listas de artigos, Num artigo, Leitura em voz alta, Offline e sincronização, Armazenamento e favicons), cada uma com o valor atual resumido e a sua própria subpágina; todas as barras adotam a barra compacta dos widgets."
+    ),
     "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
     "Correções de auditoria: sessões web, cópia de segurança e restauro",
     "Correções dos primeiros 13 pontos da auditoria (a divisão de PressRepository, ponto 14, continua em análise).\n\n" +

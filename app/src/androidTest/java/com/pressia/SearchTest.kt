@@ -53,7 +53,7 @@ class SearchTest : AppTest() {
 
         clickText("Alpha news")
         awaitText("Le corps de l'article.")
-        backArrow().performClick()
+        pressBack()
 
         // La requête et ses résultats vivent dans le ViewModel : le retour les retrouve.
         awaitText("1 résultat", substring = true)

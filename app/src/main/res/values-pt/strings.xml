@@ -30,8 +30,6 @@
     <string name="ui_pas_d_article_plus_ancien">Não há artigos mais antigos</string>
     <string name="ui_pas_d_article_plus_recent">Não há artigos mais recentes</string>
     <string name="ui_ouvrir_dans_le_navigateur">Abrir no navegador</string>
-    <string name="ui_revenir_a_l_extrait_rss">Voltar ao extrato RSS</string>
-    <string name="ui_readability_article_complet">Readability: artigo completo</string>
     <string name="ui_relire">ler novamente</string>
     <string name="ui_pause">pausa</string>
     <string name="ui_lecture">leitura</string>
@@ -232,6 +230,11 @@
     <string name="settings_fonts">Tamanhos de letra</string>
     <string name="settings_offline">Offline e sincronização</string>
     <string name="settings_favicons">Favicons</string>
+    <string name="settings_general">Geral</string>
+    <string name="settings_speech">Leitura em voz alta</string>
+    <string name="settings_storage">Armazenamento e favicons</string>
+    <string name="settings_summary_text_size">Texto: %1$d sp</string>
+    <string name="settings_summary_off">Desativada</string>
     <string name="opt_night_dark">Escuro</string>
     <string name="opt_status_auto">Automático</string>
     <string name="opt_status_black">Preto</string>
@@ -507,7 +510,7 @@
     <string name="settings_desc_23">1 mês (predefinição): sincronização rápida, a janela vai diretamente para o Feedly. Os artigos mais antigos são retirados da aplicação a cada sincronização (favoritos e « ler mais tarde » guardados). Acima de um mês, a primeira sincronização e os apanha-atrasos paginam mais longe e são mais lentos.</string>
     <string name="settings_desc_24">Pré-carregados só quando é preciso: primeira sincronização, feed chegado entretanto, cache limpa, e depois uma vez por mês. O botão acima refá-los já, em todos os casos.</string>
     <string name="settings_desc_25">« Fontes em direto » só contacta os sites que segues; « Agregador » transmite o seu domínio ao Google a cada passagem de favicons (uma vez por mês).</string>
-    <string name="settings_desc_26">Seleciona as que queres mostrar, pela ordem desejada com as setas. O menu fica sempre no fim.</string>
+    <string name="settings_desc_26">Seleciona as que queres destacar como ícones na barra; as restantes ficam no menu ⋮ em cima à direita. As setas definem a ordem dos ícones.</string>
     <string name="settings_desc_27">O extrato segue a velocidade e o tom definidos. « Automático » deixa o motor escolher a sua voz para a língua da aplicação.</string>
     <string name="settings_desc_28">Este motor não lista nenhuma voz para esta língua; aplica-se « Automático ».</string>
     <string name="settings_voice_auto_name">Automático — %1$s</string>

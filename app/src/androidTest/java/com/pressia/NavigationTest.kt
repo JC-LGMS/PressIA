@@ -32,8 +32,8 @@ class NavigationTest : AppTest() {
         clickText("Alpha news")
         awaitText("Le corps de l'article.")
 
-        // Flèche de la barre : retour à la liste du dossier, pas à l'accueil.
-        backArrow().performClick()
+        // Retour système : retour à la liste du dossier, pas à l'accueil.
+        pressBack()
         awaitText("Beta news")
         awaitAbsentDesc("retour")
 
@@ -58,7 +58,7 @@ class NavigationTest : AppTest() {
         pressBack()
 
         awaitText("Le corps de l'article.")
-        backArrow().assertExists()
+        awaitDisplayedDesc("menu")
     }
 
     @Test
@@ -83,7 +83,7 @@ class NavigationTest : AppTest() {
 
         clickText("Étoile news")
         awaitText("Le corps de l'article.")
-        backArrow().performClick()
+        pressBack()
 
         // Retour sur Favoris (contenu réel de la pile), pas sur la liste du flux.
         awaitText("Étoile news")

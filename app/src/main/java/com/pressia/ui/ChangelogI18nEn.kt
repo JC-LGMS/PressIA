@@ -4,6 +4,22 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|00:31|Article : bouton Readability retiré, lien navigateur renforcé" to ChangelogTranslation(
+    "Article: Readability button removed, browser link strengthened",
+    "The Readability button at the bottom of an article is removed; the “Open in browser” button gets a stronger border and semi-bold text."
+    ),
+    "2026-12-18|23:25|Accueil : marge à gauche des flux sans dossier" to ChangelogTranslation(
+    "Home: left margin for feeds without folder",
+    "On the Home page, feeds without a folder get a 10 dp left margin."
+    ),
+    "2026-12-18|23:18|Article : menu en haut à gauche et actions dans ⋮" to ChangelogTranslation(
+    "Article: general menu top left and actions in ⋮",
+    "In an open article, the general menu shortcut moves to the top left, configured action icons stay at the top right and the other actions move into a ⋮ menu."
+    ),
+    "2026-12-18|23:12|Réglages réorganisés en sommaire et barres compactes" to ChangelogTranslation(
+    "Settings reorganized into a home menu and compact sliders",
+    "The Settings page becomes a home menu of seven entries (General, Appearance, Article lists, In an article, Read aloud, Offline & sync, Storage & favicons), each summarizing its current value and opening its own sub-page, and all its sliders now use the widget settings' compact slider."
+    ),
     "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
     "Audit fixes: web sessions, backup and restore",
     "Fixes for the first 13 audit findings (the PressRepository split, finding 14, is still under analysis).\n\n" +

@@ -65,7 +65,13 @@ class RuleNotificationTest : AppTest() {
         runBlocking { Locator.repo(ctx).applyRules() }
 
         val manager = ctx.getSystemService(NotificationManager::class.java)
-        val posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "rules" }
+        // `notify` est asynchrone vers le service système : sous charge il apparaît quelques ms plus tard.
+        val deadline = System.currentTimeMillis() + 5_000
+        var posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "rules" }
+        while (posted == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+            posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "rules" }
+        }
         assertNotNull("aucune notification de règle n'a été postée", posted)
         val title = posted!!.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
         assertTrue("le titre doit nommer la règle ($title)", title.toString().contains("Alpha"))
@@ -79,7 +85,12 @@ class RuleNotificationTest : AppTest() {
         grantNotifications()
         com.pressia.data.SyncNotifier.post(ctx, 3)
         val manager = ctx.getSystemService(NotificationManager::class.java)
-        val posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "sync" }
+        val deadline = System.currentTimeMillis() + 5_000
+        var posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "sync" }
+        while (posted == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+            posted = manager.activeNotifications.firstOrNull { it.notification.channelId == "sync" }
+        }
         assertNotNull("aucune notification de synchro de fond n'a été postée", posted)
         val text = posted!!.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)
         assertTrue("le texte doit donner le nombre d'articles ($text)", text.toString().contains("3"))

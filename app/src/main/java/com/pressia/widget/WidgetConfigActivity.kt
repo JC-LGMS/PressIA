@@ -83,6 +83,7 @@ import com.pressia.data.WidgetConfig
 import com.pressia.data.widgetCountTitleSp
 import com.pressia.di.Locator
 import com.pressia.ui.ColorPickerDialog
+import com.pressia.ui.CompactSlider
 import com.pressia.ui.ColumnPositionIndicator
 import com.pressia.ui.ScopeChoiceRow
 import com.pressia.ui.ScopeEntry
@@ -588,53 +589,6 @@ private fun ColorSettingRow(label: String, colorHex: String, onClick: () -> Unit
 @Composable
 private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
-}
-
-/** Barre de réglage compacte : piste fine (3 dp), petit curseur, hauteur réduite. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CompactSlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth().height(22.dp),
-        valueRange = valueRange,
-        steps = steps,
-        thumb = {
-            Box(
-                Modifier.size(14.dp).clip(CircleShape).background(primary)
-            )
-        },
-        track = { state ->
-            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
-                val trackH = 3.dp.toPx()
-                val y = (size.height - trackH) / 2f
-                val r = CornerRadius(trackH / 2f, trackH / 2f)
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(0f, y),
-                    size = Size(size.width, trackH),
-                    cornerRadius = r
-                )
-                val frac = state.coercedValueAsFraction.coerceIn(0f, 1f)
-                if (frac > 0f) {
-                    drawRoundRect(
-                        color = primary,
-                        topLeft = Offset(0f, y),
-                        size = Size(size.width * frac, trackH),
-                        cornerRadius = r
-                    )
-                }
-            }
-        }
-    )
 }
 
 @Composable

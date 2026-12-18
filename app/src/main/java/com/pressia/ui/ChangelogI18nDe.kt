@@ -4,6 +4,22 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|00:31|Article : bouton Readability retiré, lien navigateur renforcé" to ChangelogTranslation(
+    "Artikel: Readability-Schaltfläche entfernt, Browser-Link hervorgehoben",
+    "Die Readability-Schaltfläche am Artikelende entfällt; die Schaltfläche „Im Browser öffnen“ erhält einen stärkeren Rahmen und halbfetten Text."
+    ),
+    "2026-12-18|23:25|Accueil : marge à gauche des flux sans dossier" to ChangelogTranslation(
+    "Startseite: linker Rand für Feeds ohne Ordner",
+    "Auf der Startseite erhalten Feeds ohne Ordner einen linken Rand von 10 dp."
+    ),
+    "2026-12-18|23:18|Article : menu en haut à gauche et actions dans ⋮" to ChangelogTranslation(
+    "Artikel: allgemeines Menü oben links und Aktionen im ⋮-Menü",
+    "In einem geöffneten Artikel wandert die Verknüpfung zum allgemeinen Menü oben nach links; die konfigurierten Aktionssymbole bleiben oben rechts, die übrigen Aktionen kommen in ein ⋮-Menü."
+    ),
+    "2026-12-18|23:12|Réglages réorganisés en sommaire et barres compactes" to ChangelogTranslation(
+    "Einstellungen als Menü mit kompakten Schiebereglern neu geordnet",
+    "Die Einstellungsseite wird zu einem Menü mit sieben Einträgen (Allgemein, Darstellung, Artikellisten, Im Artikel, Vorlesen, Offline & Synchronisierung, Speicher & Favicons), die jeweils ihren aktuellen Wert zusammenfassen und ihre eigene Unterseite öffnen; alle Schieberegler übernehmen den kompakten Regler der Widget-Einstellungen."
+    ),
     "2026-12-18|12:11|Corrections d'audit : sessions web, sauvegarde et restauration" to ChangelogTranslation(
     "Audit-Korrekturen: Websitzungen, Sicherung und Wiederherstellung",
     "Korrekturen der ersten 13 Audit-Punkte (die Aufteilung von PressRepository, Punkt 14, wird noch geprüft).\n\n" +

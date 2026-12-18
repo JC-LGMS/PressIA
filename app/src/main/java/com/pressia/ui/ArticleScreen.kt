@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 
 import com.pressia.R
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -135,7 +136,7 @@ fun ArticleScreen(
     var fullIssue by remember { mutableStateOf<String?>(null) }
     val fontSize by vm.fontSize.collectAsState()
     val titleSp by vm.articleTitle.collectAsState()
-    // Icônes configurées en Réglages, dans l'ordre choisi (le menu reste toujours en dernier).
+    // Icônes mises en avant dans la barre ; les autres actions vont dans le menu ⋮.
     val topActions by vm.articleActions.collectAsState()
     // Gestes configurés en Réglages (double-tap, balayages gauche/droite).
     val doubleTap by vm.doubleTapAction.collectAsState()
@@ -147,6 +148,7 @@ fun ArticleScreen(
     val speechEnabled by vm.articleSpeech.collectAsState()
     val speechAutoNext by vm.speechAutoNext.collectAsState()
     var speedMenu by remember { mutableStateOf(false) }
+    var actionsMenu by remember { mutableStateOf(false) }
     // Un doigt posé sur un lecteur (barre d'avancée, pincer, plein écran) lui appartient : le
     // balayage d'article ne doit pas le confisquer, sinon tirer la barre de la vidéo change
     // d'article au lieu d'avancer dans la vidéo.
@@ -495,7 +497,7 @@ fun ArticleScreen(
                     title = {},
                     navigationIcon = {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            IconButton({ onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_retour)) }
+                            IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) }
                             FeedAvatar(feedSub, 28)
                         }
                     },
@@ -542,7 +544,25 @@ fun ArticleScreen(
                                 }
                             }
                         }
-                        IconButton(onMenu) { Icon(Icons.Filled.Menu, stringResource(R.string.ui_menu)) }
+                        val overflowActions = ARTICLE_ACTION_IDS.filterNot { it in topActions }
+                        if (overflowActions.isNotEmpty()) {
+                            Box {
+                                IconButton({ actionsMenu = true }) {
+                                    Icon(Icons.Filled.MoreVert, stringResource(R.string.ui_plus_d_actions))
+                                }
+                                DropdownMenu(actionsMenu, { actionsMenu = false }) {
+                                    overflowActions.forEach { id ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(articleActionRes(id))) },
+                                            onClick = {
+                                                actionsMenu = false
+                                                fireArticleAction(id)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     },
                     // Barre resserrée (54 dp au lieu de 64, voir `ScaffoldWithMenu`) : l'espace
                     // entre la barre d'état et le haut du titre tombe à ~19 dp.
@@ -818,13 +838,17 @@ fun ArticleScreen(
             article?.url?.takeIf { isWebUrl(it) }?.let { url ->
                 // Bouton centré : c'est l'action de sortie de l'écran, elle doit sauter aux yeux.
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    OutlinedButton({ openUrl(ctx, url) }) { Text(stringResource(R.string.ui_ouvrir_dans_le_navigateur)) }
+                    OutlinedButton(
+                        onClick = { openUrl(ctx, url) },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text(
+                            stringResource(R.string.ui_ouvrir_dans_le_navigateur),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Spacer(Modifier.height(12.dp))
-            if (fullMode || vm.readabilityOn) AssistChip({ scope.launch { toggleReadability() } }, { Text(stringResource(R.string.ui_revenir_a_l_extrait_rss)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, null) })
-            else AssistChip({ scope.launch { toggleReadability() } }, { Text(stringResource(R.string.ui_readability_article_complet)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, null) })
             Spacer(Modifier.height(16.dp))
             // Le bandeau applicatif (fin de synchro…) recouvre le bas de l'écran : quand il
             // est visible, un espace supplémentaire garde la pastille atteignable au scroll

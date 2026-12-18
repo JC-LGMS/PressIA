@@ -25,10 +25,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +49,72 @@ import com.pressia.data.local.Prefs
 import com.pressia.ui.theme.toHex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** Sous-pages des Réglages : le sommaire n'affiche aucun réglage, chaque entrée ouvre la sienne. */
+private enum class SettingsPage { GENERAL, APPEARANCE, LISTS, ARTICLE, SPEECH, SYNC, STORAGE }
+
+/** Sommaire des Réglages : une ligne par sous-page, avec la valeur courante en résumé. */
+@Composable
+private fun SettingsRoot(
+    generalSummary: String,
+    appearanceSummary: String,
+    listsSummary: String,
+    articleSummary: String,
+    speechSummary: String,
+    syncSummary: String,
+    storageSummary: String,
+    onOpen: (SettingsPage) -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        SettingsEntry(Icons.Filled.Language, stringResource(R.string.settings_general), generalSummary) { onOpen(SettingsPage.GENERAL) }
+        HorizontalDivider()
+        SettingsEntry(Icons.Filled.Palette, stringResource(R.string.settings_appearance), appearanceSummary) { onOpen(SettingsPage.APPEARANCE) }
+        HorizontalDivider()
+        SettingsEntry(Icons.AutoMirrored.Filled.ViewList, stringResource(R.string.settings_lists), listsSummary) { onOpen(SettingsPage.LISTS) }
+        HorizontalDivider()
+        SettingsEntry(Icons.AutoMirrored.Filled.Article, stringResource(R.string.settings_article), articleSummary) { onOpen(SettingsPage.ARTICLE) }
+        HorizontalDivider()
+        SettingsEntry(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.settings_speech), speechSummary) { onOpen(SettingsPage.SPEECH) }
+        HorizontalDivider()
+        SettingsEntry(Icons.Filled.Sync, stringResource(R.string.settings_offline), syncSummary) { onOpen(SettingsPage.SYNC) }
+        HorizontalDivider()
+        SettingsEntry(Icons.Filled.Storage, stringResource(R.string.settings_storage), storageSummary) { onOpen(SettingsPage.STORAGE) }
+    }
+}
+
+@Composable
+private fun SettingsEntry(icon: ImageVector, title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        Icon(Icons.Filled.ChevronRight, null)
+    }
+}
+
+/** En-tête d'une sous-page : flèche retour vers le sommaire puis titre de la page. */
+@Composable
+private fun SettingsPageHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ui_retour))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
 
 /** Réglages façon Press + sync. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +177,7 @@ fun SettingsScreen(vm: PressVM) {
     var cacheInfo by remember { mutableStateOf("") }
     var cacheDetail by remember { mutableStateOf("") }
     var showArticleActions by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
     suspend fun refreshCacheInfo() {
         // Une seule mesure pour le total et le détail (deux listings de la base avant).
@@ -240,668 +310,735 @@ fun SettingsScreen(vm: PressVM) {
     }
 
     val scroll = rememberScrollState()
-    Box(Modifier.fillMaxSize()) {
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).verticalScroll(scroll).fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsSection(stringResource(R.string.settings_language_section), first = true)
-        SettingBox {
-            Text(stringResource(R.string.settings_language_choose))
-            // « Système » en tête, puis les langues par ordre alphabétique de leur nom.
-            val languageOptions = ArrayList<Pair<String, String>>()
-            languageOptions += "" to stringResource(R.string.settings_language_system)
-            languageOptions += com.pressia.SUPPORTED_LANGUAGES.map { tag ->
-                val locale = java.util.Locale.forLanguageTag(tag)
-                tag to locale.getDisplayName(locale).replaceFirstChar { it.uppercase() }
-            }.sortedBy { it.second.lowercase() }
-            var languageMenu by remember { mutableStateOf(false) }
-            androidx.compose.material3.ExposedDropdownMenuBox(
-                expanded = languageMenu,
-                onExpandedChange = { languageMenu = it }
-            ) {
-                OutlinedTextField(
-                    value = languageOptions.firstOrNull { it.first == language }?.second.orEmpty(),
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(languageMenu) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                    singleLine = true
-                )
-                ExposedDropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                    languageOptions.forEach { (id, l) ->
-                        DropdownMenuItem(
-                            text = { Text(l) },
-                            onClick = { language = id; languageMenu = false; save() },
-                            trailingIcon = { if (language == id) Icon(Icons.Filled.Check, null) }
-                        )
-                    }
-                }
-            }
+    LaunchedEffect(page) { scroll.scrollTo(0) }
+    val languageLabel = if (language.isBlank()) stringResource(R.string.settings_language_system)
+        else Locale.forLanguageTag(language).getDisplayName(AppLanguage.locale()).replaceFirstChar { it.uppercase() }
+    val appearanceLabel = if (night == "amoled") "AMOLED" else stringResource(R.string.opt_night_dark)
+    val listsLabel = stringResource(
+        when (viewMode) {
+            "compact" -> R.string.opt_view_compact
+            "card" -> R.string.opt_view_card
+            "magazine" -> R.string.opt_view_magazine
+            else -> R.string.opt_view_list
         }
-        SettingsSection(stringResource(R.string.settings_appearance))
-        SettingBox {
-            Text(stringResource(R.string.ui_theme_de_nuit_bouton_nuit_du_menu))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("dark" to stringResource(R.string.opt_night_dark), "amoled" to "AMOLED").forEach { (id, l) ->
-                    FilterChip(night == id, { night = id; save() }, { Text(l) })
-                }
-            }
-            Text(
-                stringResource(R.string.settings_desc_1),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_light_threshold, lightThreshold))
-            Slider(lightThreshold.toFloat(), { lightThreshold = it.toInt() }, valueRange = 0f..200f, steps = 199, onValueChangeFinished = { save() })
-            CurrentLuxText()
-            Text(
-                stringResource(R.string.settings_desc_2),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_light_delay, lightDelay))
-            Slider(lightDelay.toFloat(), { lightDelay = it.toInt() }, valueRange = 1f..20f, steps = 18, onValueChangeFinished = { save() })
-            Text(
-                stringResource(R.string.settings_desc_3),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_barre_d_etat))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    "auto" to stringResource(R.string.opt_status_auto),
-                    "black" to stringResource(R.string.opt_status_black),
-                    "app" to stringResource(R.string.ui_couleur_de_fond)
-                ).forEach { (id, l) ->
-                    FilterChip(statusBar == id, { statusBar = id; save() }, { Text(l) })
-                }
-            }
-            Text(
-                stringResource(R.string.settings_desc_4),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_couleur_dominante))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.pressia.ui.theme.ACCENTS.forEach { (id, c) ->
-                    val sel = accent == id
-                    Box(
-                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(c)
-                            .border(
-                                width = if (sel) 3.dp else 1.dp,
-                                color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                shape = androidx.compose.foundation.shape.CircleShape
-                            )
-                            .clickable { accent = id; save() }
-                    )
-                }
-                val customAccent = accent.startsWith("#")
-                Box(
-                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (customAccent) com.pressia.ui.theme.parseHexColor(accent) ?: MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant)
-                        .border(
-                            width = if (customAccent) 3.dp else 1.dp,
-                            color = if (customAccent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = androidx.compose.foundation.shape.CircleShape
-                        )
-                        .clickable { showAccentPicker = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Add, stringResource(R.string.ui_couleur_personnalisee))
-                }
-            }
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_couleur_de_fond))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.pressia.ui.theme.BACKGROUNDS.forEach { choice ->
-                    val sel = bg == choice.id
-                    val raw = com.pressia.ui.theme.resolveBackground(choice.id, dark = false)
-                    val swatch = raw ?: MaterialTheme.colorScheme.surfaceVariant
-                    Box(
-                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(swatch)
-                            .border(
-                                width = if (sel) 3.dp else 1.dp,
-                                color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                shape = androidx.compose.foundation.shape.CircleShape
-                            )
-                            .clickable { bg = choice.id; save() },
-                        contentAlignment = androidx.compose.ui.Alignment.Center
-                    ) {
-                        if (raw == null) Text("A", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                val customBg = bg.startsWith("#")
-                Box(
-                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (customBg) com.pressia.ui.theme.parseHexColor(bg) ?: MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant)
-                        .border(
-                            width = if (customBg) 3.dp else 1.dp,
-                            color = if (customBg) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = androidx.compose.foundation.shape.CircleShape
-                        )
-                        .clickable { showBgPicker = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Add, stringResource(R.string.ui_couleur_personnalisee))
-                }
-            }
-        }
-        SettingsSection(stringResource(R.string.nav_home))
-        SettingBox {
-            Text(stringResource(R.string.ui_page_de_demarrage))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("subs" to stringResource(R.string.nav_home), "stream" to stringResource(R.string.nav_all_articles)).forEach { (id, l) ->
-                    FilterChip(home == id, { home = id; save() }, { Text(l) })
-                }
-            }
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_dossiers_des_comptes))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(mergeFolders, { mergeFolders = true; save() }, { Text(stringResource(R.string.ui_fusionner)) })
-                FilterChip(!mergeFolders, { mergeFolders = false; save() }, { Text(stringResource(R.string.ui_separer)) })
-            }
-            Text(
-                if (mergeFolders) stringResource(R.string.settings_merge_helper)
-                else stringResource(R.string.settings_separate_helper),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingsSection(stringResource(R.string.settings_article))
-        SettingBox {
-            Text(stringResource(R.string.ui_ouverture_des_articles))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("internal" to stringResource(R.string.opt_open_internal), "custom" to stringResource(R.string.opt_open_custom), "external" to stringResource(R.string.opt_open_external)).forEach { (id, l) ->
-                    FilterChip(openMode == id, { openMode = id; save() }, { Text(l) })
-                }
-            }
-            Text(
-                when (openMode) {
-                    "external" -> stringResource(R.string.settings_open_external)
-                    "custom" -> stringResource(R.string.settings_open_custom)
-                    else -> stringResource(R.string.settings_open_internal)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_readability_persistant)); Spacer(Modifier.weight(1f))
-                Switch(readabilitySticky, { readabilitySticky = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_5),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_double_tap_sur_un_article))
-            ActionDropDown(
-                options = DOUBLE_TAP_IDS.map { it to stringResource(articleNavRes(it)) },
-                selected = doubleTap,
-                label = stringResource(R.string.settings_double_tap),
-                onSelect = { doubleTap = it; save() }
-            )
-            Text(
-                stringResource(R.string.settings_desc_6),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_balayage_gauche_dans_un_article))
-            ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to stringResource(articleNavRes(it)) },
-                selected = artSwipeLeft,
-                label = stringResource(R.string.settings_swipe_left),
-                onSelect = { artSwipeLeft = it; save() }
-            )
-            Text(stringResource(R.string.ui_balayage_droit_dans_un_article))
-            ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to stringResource(articleNavRes(it)) },
-                selected = artSwipeRight,
-                label = stringResource(R.string.settings_swipe_right),
-                onSelect = { artSwipeRight = it; save() }
-            )
-            Text(
-                stringResource(R.string.settings_desc_7),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(stringResource(R.string.ui_balayage_vers_le_haut_dans_un_article_une_fois_l))
-            ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to stringResource(articleNavRes(it)) },
-                selected = artSwipeUp,
-                label = stringResource(R.string.settings_swipe_up),
-                onSelect = { artSwipeUp = it; save() }
-            )
-            Text(stringResource(R.string.ui_balayage_vers_le_bas_dans_un_article_une_fois_le))
-            ActionDropDown(
-                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to stringResource(articleNavRes(it)) },
-                selected = artSwipeDown,
-                label = stringResource(R.string.settings_swipe_down),
-                onSelect = { artSwipeDown = it; save() }
-            )
-            Text(
-                stringResource(R.string.settings_desc_8),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Row(
-                Modifier.fillMaxWidth().clickable { showArticleActions = true },
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.ui_icones_d_action_de_l_ecran_article))
-                    val actionLabels = ArrayList<String>()
-                    for (id in articleActions) actionLabels += stringResource(articleActionRes(id))
-                    Text(
-                        if (articleActions.isEmpty()) stringResource(R.string.article_actions_none)
-                        else actionLabels.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(Icons.Filled.ChevronRight, stringResource(R.string.ui_modifier_2))
-            }
-        }
-        if (showArticleActions) {
-            ArticleActionsDialog(
-                selected = articleActions,
-                onDismiss = { showArticleActions = false },
-                onChange = { articleActions = it; save() }
-            )
-        }
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_ecouter_l_article_synthese_vocale)); Spacer(Modifier.weight(1f))
-                Switch(articleSpeech, { articleSpeech = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_9),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Row(
-                Modifier.fillMaxWidth().clickable { showVoicePicker = true },
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.ui_voix_de_la_lecture))
-                    Text(
-                        if (speechVoice.isNotBlank()) speechVoice
-                        else stringResource(
-                            R.string.settings_voice_auto_name,
-                            com.pressia.AppLanguage.locale().let { it.getDisplayName(it) }
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(Icons.Filled.ChevronRight, stringResource(R.string.ui_choisir_la_voix))
-            }
-            Text(
-                if (speechVoice.isBlank())
-                    stringResource(
-                        R.string.settings_voice_auto_for,
-                        com.pressia.AppLanguage.locale().let { it.getDisplayName(it) }
-                    )
-                else stringResource(R.string.settings_voice_list_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_pitch, pitchLabel(speechPitch / 100f)))
-            Slider(
-                value = speechPitch / 100f,
-                onValueChange = { v ->
-                    speechPitch = ((v * 10).roundToInt() * 10).coerceIn(80, 120)
-                },
-                onValueChangeFinished = { save() },
-                valueRange = 0.8f..1.2f,
-                steps = 3
-            )
-            Text(
-                stringResource(R.string.settings_desc_10),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_enchainer_l_article_suivant_plus_ancien)); Spacer(Modifier.weight(1f))
-                Switch(speechAutoNext, { speechAutoNext = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_11),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (showVoicePicker) {
-            VoicePickerDialog(
-                selected = speechVoice,
-                speed = speechSpeed / 100f,
-                pitch = speechPitch / 100f,
-                onDismiss = { showVoicePicker = false },
-                onSelect = { speechVoice = it; save() }
-            )
-        }
-        SettingBox {
-            Text(
-                stringResource(R.string.settings_desc_12),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingsSection(stringResource(R.string.settings_lists))
-        SettingBox {
-            Text(stringResource(R.string.ui_vue_des_articles))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("compact" to stringResource(R.string.opt_view_compact), "list" to stringResource(R.string.opt_view_list), "card" to stringResource(R.string.opt_view_card), "magazine" to stringResource(R.string.opt_view_magazine)).forEach { (id, l) ->
-                    FilterChip(viewMode == id, { viewMode = id; save() }, { Text(l) })
-                }
-            }
-        }
-        SettingBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_titre_sur_3_lignes_vue_compacte)); Spacer(Modifier.weight(1f))
-                Switch(compactThreeLines, { compactThreeLines = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_13),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_bouton_de_raccourci_a_droite_de_chaque_article))
-            ActionDropDown(
-                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
-                selected = trailing,
-                label = stringResource(R.string.settings_shortcut_button),
-                onSelect = { trailing = it; save() }
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_glissement_d_un_article_vers_la_gauche))
-            ActionDropDown(
-                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
-                selected = swipe,
-                label = stringResource(R.string.settings_swipe_action),
-                onSelect = { swipe = it; save() }
-            )
-            Text(stringResource(R.string.ui_glissement_d_un_article_vers_la_droite))
-            ActionDropDown(
-                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
-                selected = swipeRight,
-                label = stringResource(R.string.settings_swipe_action),
-                onSelect = { swipeRight = it; save() }
-            )
-            Text(
-                stringResource(R.string.settings_desc_14),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        val tapFav by vm.tapFaviconRead.collectAsState()
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_favicon_miniature_marque_lu_non_lu)); Spacer(Modifier.weight(1f)); Switch(tapFav, { scope.launch { vm.repo.prefs.set(com.pressia.data.local.Prefs.TAP_FAVICON_READ, it) } })
-            }
-            Text(
-                stringResource(R.string.settings_desc_15),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingsSection(stringResource(R.string.settings_fonts))
-        SettingBox {
-            Text(stringResource(R.string.settings_font_title, titleFont))
-            Slider(titleFont.toFloat(), { titleFont = it.toInt() }, valueRange = 8f..24f, steps = 15, onValueChangeFinished = { save() })
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_font_date, dateFont))
-            Slider(dateFont.toFloat(), { dateFont = it.toInt() }, valueRange = 8f..16f, steps = 7, onValueChangeFinished = { save() })
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_font_article_title, articleTitle))
-            Slider(articleTitle.toFloat(), { articleTitle = it.toInt() }, valueRange = 8f..28f, steps = 19, onValueChangeFinished = { save() })
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_font_article_text, fontSize))
-            Slider(fontSize.toFloat(), { fontSize = it.toInt() }, valueRange = 8f..24f, steps = 15, onValueChangeFinished = { save() })
-        }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        // Taille du texte du menu : sur un drawer très rempli, la taille par défaut ne laisse pas
-        // la place de tenir le nom des flux. Le réglage est en pourcentage, donc 100 % ne change rien.
-        SettingBox {
-            Text(stringResource(R.string.settings_font_drawer, drawerScale))
-            Slider(drawerScale.toFloat(), { drawerScale = it.toInt() }, valueRange = 70f..140f, steps = 13, onValueChangeFinished = { save() })
-            Text(
-                stringResource(R.string.settings_desc_16),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_font_home, homeScale))
-            Slider(homeScale.toFloat(), { homeScale = it.toInt() }, valueRange = 70f..140f, steps = 13, onValueChangeFinished = { save() })
-            Text(
-                stringResource(R.string.settings_desc_17),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingsSection(stringResource(R.string.settings_offline))
-        // Vue d'ensemble de la section : le volume et la fréquence se règlent plus bas, chacun
-        // dans son encadré — la phrase était au milieu des interrupteurs, sans lien avec eux.
-        Text(
-            stringResource(R.string.settings_desc_18),
-            style = MaterialTheme.typography.bodySmall
+    )
+    val articleLabel = stringResource(R.string.settings_summary_text_size, fontSize)
+    val speechLabel = when {
+        !articleSpeech -> stringResource(R.string.settings_summary_off)
+        speechVoice.isBlank() -> stringResource(
+            R.string.settings_voice_auto_name,
+            AppLanguage.locale().let { it.getDisplayName(it) }
         )
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_synchroniser_au_lancement)); Spacer(Modifier.weight(1f))
-                Switch(syncOnLaunch, { syncOnLaunch = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_19),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(
-                if (backgroundSyncHours <= 0) stringResource(R.string.settings_bg_off)
-                else stringResource(R.string.settings_bg_every, backgroundSyncHours)
-            )
-            // 0 = coupée, 1..24 heures entières (23 crans intermédiaires).
-            Slider(
-                backgroundSyncHours.toFloat(),
-                { backgroundSyncHours = it.toInt() },
-                valueRange = 0f..24f,
-                steps = 23,
-                onValueChangeFinished = { save() }
-            )
-            Text(
-                stringResource(R.string.settings_desc_20),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.settings_bg_notify)); Spacer(Modifier.weight(1f))
-                Switch(backgroundSyncNotify, {
-                    backgroundSyncNotify = it
-                    save()
-                    if (it && android.os.Build.VERSION.SDK_INT >= 33 &&
-                        androidx.core.content.ContextCompat.checkSelfPermission(
-                            ctx, android.Manifest.permission.POST_NOTIFICATIONS
-                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) {
-                        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        else -> speechVoice
+    }
+    val syncLabel = if (interval <= 0) stringResource(R.string.settings_sync_manual)
+        else stringResource(R.string.settings_sync_every, interval)
+    val storageLabel = stringResource(
+        R.string.settings_cache_used,
+        cacheInfo.ifBlank { stringResource(R.string.settings_cache_computing) }
+    )
+
+    // Le retour système ramène au sommaire avant de quitter l'écran.
+    BackHandler(enabled = page != null) { page = null }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.padding(horizontal = 8.dp, vertical = 8.dp).verticalScroll(scroll).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            val current = page
+            if (current == null) {
+                SettingsRoot(
+                    generalSummary = languageLabel,
+                    appearanceSummary = appearanceLabel,
+                    listsSummary = listsLabel,
+                    articleSummary = articleLabel,
+                    speechSummary = speechLabel,
+                    syncSummary = syncLabel,
+                    storageSummary = storageLabel,
+                    onOpen = { page = it }
+                )
+            } else {
+                SettingsPageHeader(
+                    title = stringResource(
+                        when (current) {
+                            SettingsPage.GENERAL -> R.string.settings_general
+                            SettingsPage.APPEARANCE -> R.string.settings_appearance
+                            SettingsPage.LISTS -> R.string.settings_lists
+                            SettingsPage.ARTICLE -> R.string.settings_article
+                            SettingsPage.SPEECH -> R.string.settings_speech
+                            SettingsPage.SYNC -> R.string.settings_offline
+                            SettingsPage.STORAGE -> R.string.settings_storage
+                        }
+                    ),
+                    onBack = { page = null }
+                )
+                when (current) {
+                    SettingsPage.GENERAL -> {
+                        SettingBox {
+                            Text(stringResource(R.string.settings_language_choose))
+                            // « Système » en tête, puis les langues par ordre alphabétique de leur nom.
+                            val languageOptions = ArrayList<Pair<String, String>>()
+                            languageOptions += "" to stringResource(R.string.settings_language_system)
+                            languageOptions += com.pressia.SUPPORTED_LANGUAGES.map { tag ->
+                                val locale = java.util.Locale.forLanguageTag(tag)
+                                tag to locale.getDisplayName(locale).replaceFirstChar { it.uppercase() }
+                            }.sortedBy { it.second.lowercase() }
+                            var languageMenu by remember { mutableStateOf(false) }
+                            androidx.compose.material3.ExposedDropdownMenuBox(
+                                expanded = languageMenu,
+                                onExpandedChange = { languageMenu = it }
+                            ) {
+                                OutlinedTextField(
+                                    value = languageOptions.firstOrNull { it.first == language }?.second.orEmpty(),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(languageMenu) },
+                                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    singleLine = true
+                                )
+                                ExposedDropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                                    languageOptions.forEach { (id, l) ->
+                                        DropdownMenuItem(
+                                            text = { Text(l) },
+                                            onClick = { language = id; languageMenu = false; save() },
+                                            trailingIcon = { if (language == id) Icon(Icons.Filled.Check, null) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_page_de_demarrage))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("subs" to stringResource(R.string.nav_home), "stream" to stringResource(R.string.nav_all_articles)).forEach { (id, l) ->
+                                    FilterChip(home == id, { home = id; save() }, { Text(l) })
+                                }
+                            }
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_dossiers_des_comptes))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(mergeFolders, { mergeFolders = true; save() }, { Text(stringResource(R.string.ui_fusionner)) })
+                                FilterChip(!mergeFolders, { mergeFolders = false; save() }, { Text(stringResource(R.string.ui_separer)) })
+                            }
+                            Text(
+                                if (mergeFolders) stringResource(R.string.settings_merge_helper)
+                                else stringResource(R.string.settings_separate_helper),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                })
-            }
-            Text(
-                stringResource(R.string.settings_desc_bg_notify),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_garder_non_lu_au_dela_des_31_jours)); Spacer(Modifier.weight(1f))
-                Switch(feedlyKeepUnread, { feedlyKeepUnread = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_21),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_wi_fi_uniquement)); Spacer(Modifier.weight(1f)); Switch(wifiOnly, { wifiOnly = it; save() })
-            }
-        }
-        SettingBox {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_images_hors_ligne)); Spacer(Modifier.weight(1f)); Switch(imagesOffline, { imagesOffline = it; save() })
-            }
-            Text(
-                stringResource(R.string.settings_desc_22),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.settings_max_items, maxItems))
-            Slider(maxItems.toFloat(), { maxItems = it.toInt() }, valueRange = 100f..10000f, steps = 99, onValueChangeFinished = { save() })
-        }
-        SettingBox {
-            Text(
-                if (historyMonths <= 0) stringResource(R.string.settings_history_unlimited)
-                else stringResource(R.string.settings_history_months, historyMonths)
-            )
-            // 0 = illimité, 1..36 mois calendaires (défaut 1, fenêtre Feedly ~31 j) : la
-            // fenêtre borne la synchronisation (pages remontées) **et** la rétention — les
-            // articles plus vieux partent, favoris toujours gardés. Le quota par flux reste
-            // le second garde-fou.
-            Slider(historyMonths.toFloat(), { historyMonths = it.toInt() }, valueRange = 0f..36f, steps = 35, onValueChangeFinished = { save() })
-            Text(
-                stringResource(R.string.settings_desc_23),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(
-                if (interval <= 0) stringResource(R.string.settings_sync_manual)
-                else stringResource(R.string.settings_sync_every, interval)
-            )
-            // 73 crans de 10 min sur 0..720 : le défaut de 10 min est sélectionnable au cran près.
-            Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 0f..720f, steps = 71, onValueChangeFinished = { save() })
-        }
-        SettingBox {
-            Text(
-                stringResource(
-                    R.string.settings_cache_used,
-                    cacheInfo.ifBlank { stringResource(R.string.settings_cache_computing) }
-                )
-            )
-            if (cacheDetail.isNotBlank()) {
-                Text(
-                    stringResource(R.string.settings_cache_detail, cacheDetail),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                var confirmClear by remember { mutableStateOf(false) }
-                Button({ confirmClear = true }) { Text(stringResource(R.string.ui_vider_le_cache)) }
-                if (confirmClear) AlertDialog(
-                    onDismissRequest = { confirmClear = false },
-                    title = { Text(stringResource(R.string.ui_vider_le_cache_2)) },
-                    text = {
-                        Text(stringResource(R.string.settings_clear_cache_body))
-                    },
-                    confirmButton = {
-                        TextButton({
-                            confirmClear = false
-                            scope.launch { clearCache(); toast(ctx, ctx.getString(R.string.ui_cache_vide)) }
-                        }) { Text(stringResource(R.string.ui_vider)) }
-                    },
-                    dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.ui_annuler)) } }
-                )
-            }
-        }
-        SettingsSection(stringResource(R.string.settings_favicons))
-        SettingBox {
-            FilledTonalButton(
-                { vm.refreshFavicons() },
-                enabled = !vm.refreshingFavicons,
-                contentPadding = PaddingValues(horizontal = 12.dp)
-            ) {
-                if (vm.refreshingFavicons) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
+                    SettingsPage.APPEARANCE -> {
+                        SettingBox {
+                            Text(stringResource(R.string.ui_theme_de_nuit_bouton_nuit_du_menu))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("dark" to stringResource(R.string.opt_night_dark), "amoled" to "AMOLED").forEach { (id, l) ->
+                                    FilterChip(night == id, { night = id; save() }, { Text(l) })
+                                }
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_1),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_light_threshold, lightThreshold))
+                            CompactSlider(lightThreshold.toFloat(), { lightThreshold = it.toInt() }, valueRange = 0f..200f, steps = 199, onValueChangeFinished = { save() })
+                            CurrentLuxText()
+                            Text(
+                                stringResource(R.string.settings_desc_2),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_light_delay, lightDelay))
+                            CompactSlider(lightDelay.toFloat(), { lightDelay = it.toInt() }, valueRange = 1f..20f, steps = 18, onValueChangeFinished = { save() })
+                            Text(
+                                stringResource(R.string.settings_desc_3),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_barre_d_etat))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "auto" to stringResource(R.string.opt_status_auto),
+                                    "black" to stringResource(R.string.opt_status_black),
+                                    "app" to stringResource(R.string.ui_couleur_de_fond)
+                                ).forEach { (id, l) ->
+                                    FilterChip(statusBar == id, { statusBar = id; save() }, { Text(l) })
+                                }
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_4),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_couleur_dominante))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.pressia.ui.theme.ACCENTS.forEach { (id, c) ->
+                                    val sel = accent == id
+                                    Box(
+                                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(c)
+                                            .border(
+                                                width = if (sel) 3.dp else 1.dp,
+                                                color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                shape = androidx.compose.foundation.shape.CircleShape
+                                            )
+                                            .clickable { accent = id; save() }
+                                    )
+                                }
+                                val customAccent = accent.startsWith("#")
+                                Box(
+                                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(if (customAccent) com.pressia.ui.theme.parseHexColor(accent) ?: MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant)
+                                        .border(
+                                            width = if (customAccent) 3.dp else 1.dp,
+                                            color = if (customAccent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                            shape = androidx.compose.foundation.shape.CircleShape
+                                        )
+                                        .clickable { showAccentPicker = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Add, stringResource(R.string.ui_couleur_personnalisee))
+                                }
+                            }
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_couleur_de_fond))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.pressia.ui.theme.BACKGROUNDS.forEach { choice ->
+                                    val sel = bg == choice.id
+                                    val raw = com.pressia.ui.theme.resolveBackground(choice.id, dark = false)
+                                    val swatch = raw ?: MaterialTheme.colorScheme.surfaceVariant
+                                    Box(
+                                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(swatch)
+                                            .border(
+                                                width = if (sel) 3.dp else 1.dp,
+                                                color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                shape = androidx.compose.foundation.shape.CircleShape
+                                            )
+                                            .clickable { bg = choice.id; save() },
+                                        contentAlignment = androidx.compose.ui.Alignment.Center
+                                    ) {
+                                        if (raw == null) Text("A", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                                val customBg = bg.startsWith("#")
+                                Box(
+                                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(if (customBg) com.pressia.ui.theme.parseHexColor(bg) ?: MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant)
+                                        .border(
+                                            width = if (customBg) 3.dp else 1.dp,
+                                            color = if (customBg) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                            shape = androidx.compose.foundation.shape.CircleShape
+                                        )
+                                        .clickable { showBgPicker = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Add, stringResource(R.string.ui_couleur_personnalisee))
+                                }
+                            }
+                        }
+                        // Taille du texte du menu : sur un drawer très rempli, la taille par défaut ne laisse pas
+                        // la place de tenir le nom des flux. Le réglage est en pourcentage, donc 100 % ne change rien.
+                        SettingBox {
+                            Text(stringResource(R.string.settings_font_drawer, drawerScale))
+                            CompactSlider(drawerScale.toFloat(), { drawerScale = it.toInt() }, valueRange = 70f..140f, steps = 13, onValueChangeFinished = { save() })
+                            Text(
+                                stringResource(R.string.settings_desc_16),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_font_home, homeScale))
+                            CompactSlider(homeScale.toFloat(), { homeScale = it.toInt() }, valueRange = 70f..140f, steps = 13, onValueChangeFinished = { save() })
+                            Text(
+                                stringResource(R.string.settings_desc_17),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    SettingsPage.LISTS -> {
+                        SettingBox {
+                            Text(stringResource(R.string.ui_vue_des_articles))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("compact" to stringResource(R.string.opt_view_compact), "list" to stringResource(R.string.opt_view_list), "card" to stringResource(R.string.opt_view_card), "magazine" to stringResource(R.string.opt_view_magazine)).forEach { (id, l) ->
+                                    FilterChip(viewMode == id, { viewMode = id; save() }, { Text(l) })
+                                }
+                            }
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_titre_sur_3_lignes_vue_compacte)); Spacer(Modifier.weight(1f))
+                                Switch(compactThreeLines, { compactThreeLines = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_13),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_bouton_de_raccourci_a_droite_de_chaque_article))
+                            ActionDropDown(
+                                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
+                                selected = trailing,
+                                label = stringResource(R.string.settings_shortcut_button),
+                                onSelect = { trailing = it; save() }
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_glissement_d_un_article_vers_la_gauche))
+                            ActionDropDown(
+                                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
+                                selected = swipe,
+                                label = stringResource(R.string.settings_swipe_action),
+                                onSelect = { swipe = it; save() }
+                            )
+                            Text(stringResource(R.string.ui_glissement_d_un_article_vers_la_droite))
+                            ActionDropDown(
+                                options = listOf("search" to stringResource(R.string.ui_recherche), "star" to stringResource(R.string.ui_favoris), "read" to stringResource(R.string.opt_action_read), "share" to stringResource(R.string.ui_partager), "instapaper" to stringResource(R.string.ui_instapaper), "none" to stringResource(R.string.opt_action_none)),
+                                selected = swipeRight,
+                                label = stringResource(R.string.settings_swipe_action),
+                                onSelect = { swipeRight = it; save() }
+                            )
+                            Text(
+                                stringResource(R.string.settings_desc_14),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        val tapFav by vm.tapFaviconRead.collectAsState()
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_favicon_miniature_marque_lu_non_lu)); Spacer(Modifier.weight(1f)); Switch(tapFav, { scope.launch { vm.repo.prefs.set(com.pressia.data.local.Prefs.TAP_FAVICON_READ, it) } })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_15),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingsSection(stringResource(R.string.settings_fonts))
+                        SettingBox {
+                            Text(stringResource(R.string.settings_font_title, titleFont))
+                            CompactSlider(titleFont.toFloat(), { titleFont = it.toInt() }, valueRange = 8f..24f, steps = 15, onValueChangeFinished = { save() })
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_font_date, dateFont))
+                            CompactSlider(dateFont.toFloat(), { dateFont = it.toInt() }, valueRange = 8f..16f, steps = 7, onValueChangeFinished = { save() })
+                        }
+                    }
+                    SettingsPage.ARTICLE -> {
+                        SettingBox {
+                            Text(stringResource(R.string.ui_ouverture_des_articles))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("internal" to stringResource(R.string.opt_open_internal), "custom" to stringResource(R.string.opt_open_custom), "external" to stringResource(R.string.opt_open_external)).forEach { (id, l) ->
+                                    FilterChip(openMode == id, { openMode = id; save() }, { Text(l) })
+                                }
+                            }
+                            Text(
+                                when (openMode) {
+                                    "external" -> stringResource(R.string.settings_open_external)
+                                    "custom" -> stringResource(R.string.settings_open_custom)
+                                    else -> stringResource(R.string.settings_open_internal)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_readability_persistant)); Spacer(Modifier.weight(1f))
+                                Switch(readabilitySticky, { readabilitySticky = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_5),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_double_tap_sur_un_article))
+                            ActionDropDown(
+                                options = DOUBLE_TAP_IDS.map { it to stringResource(articleNavRes(it)) },
+                                selected = doubleTap,
+                                label = stringResource(R.string.settings_double_tap),
+                                onSelect = { doubleTap = it; save() }
+                            )
+                            Text(
+                                stringResource(R.string.settings_desc_6),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_balayage_gauche_dans_un_article))
+                            ActionDropDown(
+                                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to stringResource(articleNavRes(it)) },
+                                selected = artSwipeLeft,
+                                label = stringResource(R.string.settings_swipe_left),
+                                onSelect = { artSwipeLeft = it; save() }
+                            )
+                            Text(stringResource(R.string.ui_balayage_droit_dans_un_article))
+                            ActionDropDown(
+                                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to stringResource(articleNavRes(it)) },
+                                selected = artSwipeRight,
+                                label = stringResource(R.string.settings_swipe_right),
+                                onSelect = { artSwipeRight = it; save() }
+                            )
+                            Text(
+                                stringResource(R.string.settings_desc_7),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(stringResource(R.string.ui_balayage_vers_le_haut_dans_un_article_une_fois_l))
+                            ActionDropDown(
+                                options = ARTICLE_SWIPE_IDS.filter { it != "newer" }.map { it to stringResource(articleNavRes(it)) },
+                                selected = artSwipeUp,
+                                label = stringResource(R.string.settings_swipe_up),
+                                onSelect = { artSwipeUp = it; save() }
+                            )
+                            Text(stringResource(R.string.ui_balayage_vers_le_bas_dans_un_article_une_fois_le))
+                            ActionDropDown(
+                                options = ARTICLE_SWIPE_IDS.filter { it != "older" }.map { it to stringResource(articleNavRes(it)) },
+                                selected = artSwipeDown,
+                                label = stringResource(R.string.settings_swipe_down),
+                                onSelect = { artSwipeDown = it; save() }
+                            )
+                            Text(
+                                stringResource(R.string.settings_desc_8),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { showArticleActions = true },
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.ui_icones_d_action_de_l_ecran_article))
+                                    val actionLabels = ArrayList<String>()
+                                    for (id in articleActions) actionLabels += stringResource(articleActionRes(id))
+                                    Text(
+                                        if (articleActions.isEmpty()) stringResource(R.string.article_actions_none)
+                                        else actionLabels.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(Icons.Filled.ChevronRight, stringResource(R.string.ui_modifier_2))
+                            }
+                        }
+                        if (showArticleActions) {
+                            ArticleActionsDialog(
+                                selected = articleActions,
+                                onDismiss = { showArticleActions = false },
+                                onChange = { articleActions = it; save() }
+                            )
+                        }
+                        SettingBox {
+                            Text(
+                                stringResource(R.string.settings_desc_12),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingsSection(stringResource(R.string.settings_fonts))
+                        SettingBox {
+                            Text(stringResource(R.string.settings_font_article_title, articleTitle))
+                            CompactSlider(articleTitle.toFloat(), { articleTitle = it.toInt() }, valueRange = 8f..28f, steps = 19, onValueChangeFinished = { save() })
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_font_article_text, fontSize))
+                            CompactSlider(fontSize.toFloat(), { fontSize = it.toInt() }, valueRange = 8f..24f, steps = 15, onValueChangeFinished = { save() })
+                        }
+                    }
+                    SettingsPage.SPEECH -> {
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_ecouter_l_article_synthese_vocale)); Spacer(Modifier.weight(1f))
+                                Switch(articleSpeech, { articleSpeech = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_9),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { showVoicePicker = true },
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.ui_voix_de_la_lecture))
+                                    Text(
+                                        if (speechVoice.isNotBlank()) speechVoice
+                                        else stringResource(
+                                            R.string.settings_voice_auto_name,
+                                            com.pressia.AppLanguage.locale().let { it.getDisplayName(it) }
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(Icons.Filled.ChevronRight, stringResource(R.string.ui_choisir_la_voix))
+                            }
+                            Text(
+                                if (speechVoice.isBlank())
+                                    stringResource(
+                                        R.string.settings_voice_auto_for,
+                                        com.pressia.AppLanguage.locale().let { it.getDisplayName(it) }
+                                    )
+                                else stringResource(R.string.settings_voice_list_help),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_pitch, pitchLabel(speechPitch / 100f)))
+                            CompactSlider(
+                                value = speechPitch / 100f,
+                                onValueChange = { v ->
+                                    speechPitch = ((v * 10).roundToInt() * 10).coerceIn(80, 120)
+                                },
+                                onValueChangeFinished = { save() },
+                                valueRange = 0.8f..1.2f,
+                                steps = 3
+                            )
+                            Text(
+                                stringResource(R.string.settings_desc_10),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_enchainer_l_article_suivant_plus_ancien)); Spacer(Modifier.weight(1f))
+                                Switch(speechAutoNext, { speechAutoNext = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_11),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (showVoicePicker) {
+                            VoicePickerDialog(
+                                selected = speechVoice,
+                                speed = speechSpeed / 100f,
+                                pitch = speechPitch / 100f,
+                                onDismiss = { showVoicePicker = false },
+                                onSelect = { speechVoice = it; save() }
+                            )
+                        }
+                    }
+                    SettingsPage.SYNC -> {
+                        // Vue d'ensemble de la section : le volume et la fréquence se règlent plus bas, chacun
+                        // dans son encadré — la phrase était au milieu des interrupteurs, sans lien avec eux.
+                        Text(
+                            stringResource(R.string.settings_desc_18),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_synchroniser_au_lancement)); Spacer(Modifier.weight(1f))
+                                Switch(syncOnLaunch, { syncOnLaunch = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_19),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(
+                                if (backgroundSyncHours <= 0) stringResource(R.string.settings_bg_off)
+                                else stringResource(R.string.settings_bg_every, backgroundSyncHours)
+                            )
+                            // 0 = coupée, 1..24 heures entières (23 crans intermédiaires).
+                            CompactSlider(
+                                backgroundSyncHours.toFloat(),
+                                { backgroundSyncHours = it.toInt() },
+                                valueRange = 0f..24f,
+                                steps = 23,
+                                onValueChangeFinished = { save() }
+                            )
+                            Text(
+                                stringResource(R.string.settings_desc_20),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.settings_bg_notify)); Spacer(Modifier.weight(1f))
+                                Switch(backgroundSyncNotify, {
+                                    backgroundSyncNotify = it
+                                    save()
+                                    if (it && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                        androidx.core.content.ContextCompat.checkSelfPermission(
+                                            ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_bg_notify),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_garder_non_lu_au_dela_des_31_jours)); Spacer(Modifier.weight(1f))
+                                Switch(feedlyKeepUnread, { feedlyKeepUnread = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_21),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_wi_fi_uniquement)); Spacer(Modifier.weight(1f)); Switch(wifiOnly, { wifiOnly = it; save() })
+                            }
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_images_hors_ligne)); Spacer(Modifier.weight(1f)); Switch(imagesOffline, { imagesOffline = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_22),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.settings_max_items, maxItems))
+                            CompactSlider(maxItems.toFloat(), { maxItems = it.toInt() }, valueRange = 100f..10000f, steps = 99, onValueChangeFinished = { save() })
+                        }
+                        SettingBox {
+                            Text(
+                                if (historyMonths <= 0) stringResource(R.string.settings_history_unlimited)
+                                else stringResource(R.string.settings_history_months, historyMonths)
+                            )
+                            // 0 = illimité, 1..36 mois calendaires (défaut 1, fenêtre Feedly ~31 j) : la
+                            // fenêtre borne la synchronisation (pages remontées) **et** la rétention — les
+                            // articles plus vieux partent, favoris toujours gardés. Le quota par flux reste
+                            // le second garde-fou.
+                            CompactSlider(historyMonths.toFloat(), { historyMonths = it.toInt() }, valueRange = 0f..36f, steps = 35, onValueChangeFinished = { save() })
+                            Text(
+                                stringResource(R.string.settings_desc_23),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(
+                                if (interval <= 0) stringResource(R.string.settings_sync_manual)
+                                else stringResource(R.string.settings_sync_every, interval)
+                            )
+                            // 73 crans de 10 min sur 0..720 : le défaut de 10 min est sélectionnable au cran près.
+                            CompactSlider(interval.toFloat(), { interval = it.toInt() }, valueRange = 0f..720f, steps = 71, onValueChangeFinished = { save() })
+                        }
+                    }
+                    SettingsPage.STORAGE -> {
+                        SettingBox {
+                            Text(
+                                stringResource(
+                                    R.string.settings_cache_used,
+                                    cacheInfo.ifBlank { stringResource(R.string.settings_cache_computing) }
+                                )
+                            )
+                            if (cacheDetail.isNotBlank()) {
+                                Text(
+                                    stringResource(R.string.settings_cache_detail, cacheDetail),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                var confirmClear by remember { mutableStateOf(false) }
+                                Button({ confirmClear = true }) { Text(stringResource(R.string.ui_vider_le_cache)) }
+                                if (confirmClear) AlertDialog(
+                                    onDismissRequest = { confirmClear = false },
+                                    title = { Text(stringResource(R.string.ui_vider_le_cache_2)) },
+                                    text = {
+                                        Text(stringResource(R.string.settings_clear_cache_body))
+                                    },
+                                    confirmButton = {
+                                        TextButton({
+                                            confirmClear = false
+                                            scope.launch { clearCache(); toast(ctx, ctx.getString(R.string.ui_cache_vide)) }
+                                        }) { Text(stringResource(R.string.ui_vider)) }
+                                    },
+                                    dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.ui_annuler)) } }
+                                )
+                            }
+                        }
+                        SettingBox {
+                            FilledTonalButton(
+                                { vm.refreshFavicons() },
+                                enabled = !vm.refreshingFavicons,
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                if (vm.refreshingFavicons) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (vm.refreshingFavicons) stringResource(R.string.settings_refreshing) else stringResource(R.string.settings_refresh_favicons),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_24),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Text(stringResource(R.string.ui_favicons_agregateur_ou_sources_en_direct))
+                            FaviconSourceRow(
+                                faviconSource == com.pressia.data.FAVICON_SOURCE_AGGREGATOR,
+                                stringResource(R.string.favicon_source_aggregator),
+                                stringResource(R.string.favicon_source_aggregator_desc),
+                                refreshing = vm.refreshingFavicons
+                            ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_AGGREGATOR) }
+                            FaviconSourceRow(
+                                faviconSource == com.pressia.data.FAVICON_SOURCE_DIRECT,
+                                stringResource(R.string.favicon_source_direct),
+                                stringResource(R.string.favicon_source_direct_desc),
+                                refreshing = vm.refreshingFavicons
+                            ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_DIRECT) }
+                            Text(
+                                stringResource(R.string.settings_desc_25),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (vm.refreshingFavicons) stringResource(R.string.settings_refreshing) else stringResource(R.string.settings_refresh_favicons),
-                    textAlign = TextAlign.Center
-                )
             }
-            Text(
-                stringResource(R.string.settings_desc_24),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingBox {
-            Text(stringResource(R.string.ui_favicons_agregateur_ou_sources_en_direct))
-            FaviconSourceRow(
-                faviconSource == com.pressia.data.FAVICON_SOURCE_AGGREGATOR,
-                stringResource(R.string.favicon_source_aggregator),
-                stringResource(R.string.favicon_source_aggregator_desc),
-                refreshing = vm.refreshingFavicons
-            ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_AGGREGATOR) }
-            FaviconSourceRow(
-                faviconSource == com.pressia.data.FAVICON_SOURCE_DIRECT,
-                stringResource(R.string.favicon_source_direct),
-                stringResource(R.string.favicon_source_direct_desc),
-                refreshing = vm.refreshingFavicons
-            ) { pickFaviconSource(com.pressia.data.FAVICON_SOURCE_DIRECT) }
-            Text(
-                stringResource(R.string.settings_desc_25),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        // Le bandeau de synchro se pose au-dessus du bas de l'écran, par-dessus le contenu :
-        // sans cette réserve, la dernière section (Favicons) restait cachée derrière lui sans
-        // qu'on puisse défiler plus bas pour la lire.
-        Spacer(Modifier.height(72.dp))
+            // Réserve pour le bandeau de synchro posé en bas de l'écran.
+            Spacer(Modifier.height(72.dp))
         }
         ColumnPositionIndicator(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = ScrollBarInset))
     }
@@ -918,13 +1055,12 @@ fun SettingsScreen(vm: PressVM) {
 }
 
 /**
- * Séparateur de section des Réglages : filet discret puis titre coloré, pour regrouper les
- * options par usage plutôt que de les aligner en un seul bloc. Le premier titre de l'écran se
- * passe du filet (la barre du haut fait déjà la séparation) — voir [first].
+ * Séparateur de section des Réglages : filet discret puis titre coloré, pour séparer les
+ * sous-groupes d'une sous-page (les tailles de police, par exemple).
  */
 @Composable
-internal fun SettingsSection(title: String, first: Boolean = false) {
-    if (!first) HorizontalDivider(Modifier.padding(top = 4.dp))
+internal fun SettingsSection(title: String) {
+    HorizontalDivider(Modifier.padding(top = 4.dp))
     Text(
         title,
         style = MaterialTheme.typography.titleMedium,
@@ -1068,11 +1204,11 @@ fun ColorPickerDialog(title: String, current: String, onDismiss: () -> Unit, onP
                     Text(color.toHex(), style = MaterialTheme.typography.titleMedium)
                 }
                 Text(stringResource(R.string.settings_color_hue, hsv[0].toInt()))
-                Slider(hsv[0], { hsv = floatArrayOf(it, hsv[1], hsv[2]) }, valueRange = 0f..360f)
+                CompactSlider(hsv[0], { hsv = floatArrayOf(it, hsv[1], hsv[2]) }, valueRange = 0f..360f)
                 Text(stringResource(R.string.settings_color_saturation, (hsv[1] * 100).toInt()))
-                Slider(hsv[1], { hsv = floatArrayOf(hsv[0], it, hsv[2]) }, valueRange = 0f..1f)
+                CompactSlider(hsv[1], { hsv = floatArrayOf(hsv[0], it, hsv[2]) }, valueRange = 0f..1f)
                 Text(stringResource(R.string.settings_color_lightness, (hsv[2] * 100).toInt()))
-                Slider(hsv[2], { hsv = floatArrayOf(hsv[0], hsv[1], it) }, valueRange = 0f..1f)
+                CompactSlider(hsv[2], { hsv = floatArrayOf(hsv[0], hsv[1], it) }, valueRange = 0f..1f)
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onDismiss) { Text(stringResource(R.string.ui_annuler)) }
                     Spacer(Modifier.width(8.dp))

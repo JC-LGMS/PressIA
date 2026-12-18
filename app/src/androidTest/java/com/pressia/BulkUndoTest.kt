@@ -32,6 +32,7 @@ class BulkUndoTest : AppTest() {
 
     /** Feedly minimal : accepte le marquage de masse sans réseau. */
     private class FakeFeedly : FeedProvider {
+        val bulkFeeds = mutableListOf<List<String>>()
         override val id = "feedly"
         override val bulkMarkAllRead = true
         override suspend fun categories(token: String?): List<CategoryEntity> = emptyList()
@@ -42,7 +43,9 @@ class BulkUndoTest : AppTest() {
         ): StreamPage = StreamPage(emptyList())
         override suspend fun markRead(token: String?, articleIds: List<String>) {}
         override suspend fun markUnread(token: String?, articleIds: List<String>) {}
-        override suspend fun markAllRead(token: String?, feedIds: List<String>) {}
+        override suspend fun markAllRead(token: String?, feedIds: List<String>) {
+            bulkFeeds += feedIds
+        }
     }
 
     private suspend fun prepare(provider: String, favorite: Boolean): Pair<List<String>, Long> {
@@ -196,15 +199,23 @@ class BulkUndoTest : AppTest() {
                         ArticleEntity(id = "l1", feedId = localFeed, title = "Local non lu", url = "https://local.invalid/l1", published = now)
                     )
                 )
-                val repo = PressRepository(ctx, db, prefs, feedly = FakeFeedly())
+                val fake = FakeFeedly()
+                val repo = PressRepository(ctx, db, prefs, feedly = fake)
                 val at = repo.markAllRead(listOf(feed, localFeed))
                 assertNotNull(at)
                 assertFalse("l'article cloud est lu", dao.article("c1")?.unread == true)
                 assertFalse("l'article local est lu", dao.article("l1")?.unread == true)
                 val queued = dao.pendingSyncExcept(emptyList(), 1)
-                assertEquals("une seule ligne de file, pour le flux cloud", 1, queued.size)
-                assertEquals("markAllRead", queued.single().kind)
-                assertEquals(feed, queued.single().feedId)
+                val pushed = fake.bulkFeeds.singleOrNull()
+                if (pushed != null) {
+                    // Émulateur en ligne : la poussée immédiate a vidé la file, pour le seul flux cloud.
+                    assertEquals(listOf(feed), pushed)
+                    assertTrue("la file est vide après la poussée", queued.isEmpty())
+                } else {
+                    assertEquals("une seule ligne de file, pour le flux cloud", 1, queued.size)
+                    assertEquals("markAllRead", queued.single().kind)
+                    assertEquals(feed, queued.single().feedId)
+                }
             } finally {
                 db.close()
             }

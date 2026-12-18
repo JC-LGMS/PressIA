@@ -70,6 +70,35 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.75",
+        listOf(
+            ChangelogItem(
+                "2026-12-19",
+                "Article : bouton Readability retiré, lien navigateur renforcé",
+                "Le bouton Readability en bas de l'article est retiré ; le bouton « Ouvrir dans le navigateur » reçoit une bordure plus marquée et un texte semi-gras.",
+                time = "00:31"
+            ),
+            ChangelogItem(
+                "2026-12-18",
+                "Accueil : marge à gauche des flux sans dossier",
+                "Dans la page Accueil, les flux sans dossier reçoivent une marge à gauche de 10 dp.",
+                time = "23:25"
+            ),
+            ChangelogItem(
+                "2026-12-18",
+                "Article : menu en haut à gauche et actions dans ⋮",
+                "Dans un article ouvert, le raccourci du menu général passe en haut à gauche ; les icônes d'action configurées restent en haut à droite et les autres actions sont rangées dans un menu ⋮.",
+                time = "23:18"
+            ),
+            ChangelogItem(
+                "2026-12-18",
+                "Réglages réorganisés en sommaire et barres compactes",
+                "La page Réglages devient un sommaire de sept entrées (Général, Affichage, Listes d'articles, Dans un article, Lecture vocale, Hors-ligne & synchronisation, Stockage & favicons), chacune résumant sa valeur et ouvrant sa sous-page, et toutes ses barres adoptent la barre compacte des widgets.",
+                time = "23:12"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.74",
         listOf(
             ChangelogItem(

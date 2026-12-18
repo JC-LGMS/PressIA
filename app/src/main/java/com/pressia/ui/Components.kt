@@ -60,7 +60,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -1729,6 +1731,55 @@ fun RssAddIcon(description: String? = null, modifier: Modifier = Modifier) {
             tint = MaterialTheme.colorScheme.primary
         )
     }
+}
+
+/** Barre de réglage compacte : piste fine (3 dp), petit curseur, hauteur réduite. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun CompactSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().height(22.dp),
+        valueRange = valueRange,
+        steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
+        thumb = {
+            Box(
+                Modifier.size(14.dp).clip(CircleShape).background(primary)
+            )
+        },
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                val trackH = 3.dp.toPx()
+                val y = (size.height - trackH) / 2f
+                val r = CornerRadius(trackH / 2f, trackH / 2f)
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(0f, y),
+                    size = Size(size.width, trackH),
+                    cornerRadius = r
+                )
+                val frac = state.coercedValueAsFraction.coerceIn(0f, 1f)
+                if (frac > 0f) {
+                    drawRoundRect(
+                        color = primary,
+                        topLeft = Offset(0f, y),
+                        size = Size(size.width * frac, trackH),
+                        cornerRadius = r
+                    )
+                }
+            }
+        }
+    )
 }
 
 /** Nom de version affiché (drawer, écran À propos) : suit le `versionName` du build.

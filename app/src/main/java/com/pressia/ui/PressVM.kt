@@ -426,7 +426,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     val articleTitle: StateFlow<Int> = prefs.flow(Prefs.ARTICLE_TITLE_SIZE, 19).stateIn(viewModelScope, SharingStarted.Eagerly, 19)
     val dateFont: StateFlow<Int> = prefs.flow(Prefs.DATE_FONT_SIZE, 12).stateIn(viewModelScope, SharingStarted.Eagerly, 12)
     val trailingAction: StateFlow<String> = prefs.flow(Prefs.TRAILING_ACTION, "read").stateIn(viewModelScope, SharingStarted.Eagerly, "read")
-    /** Icônes d'action de l'écran article, dans l'ordre d'affichage (menu toujours en dernier). */
+    /** Icônes d'action mises en avant dans la barre de l'écran article, dans l'ordre choisi. */
     val articleActions: StateFlow<List<String>> = prefs.flow(Prefs.ARTICLE_ACTIONS, ARTICLE_ACTIONS_DEFAULT)
         .map { parseArticleActions(it) }.stateIn(viewModelScope, SharingStarted.Eagerly, parseArticleActions(ARTICLE_ACTIONS_DEFAULT))
     /** Double-tap sur un article ouvert : readability (défaut) | star | read | share | instapaper | none. */

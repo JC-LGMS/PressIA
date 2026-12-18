@@ -30,8 +30,6 @@
     <string name="ui_pas_d_article_plus_ancien">Kein älterer Artikel</string>
     <string name="ui_pas_d_article_plus_recent">Kein neuerer Artikel</string>
     <string name="ui_ouvrir_dans_le_navigateur">Im Browser öffnen</string>
-    <string name="ui_revenir_a_l_extrait_rss">Zum RSS-Auszug zurückkehren</string>
-    <string name="ui_readability_article_complet">Readability: vollständiger Artikel</string>
     <string name="ui_relire">erneut vorlesen</string>
     <string name="ui_pause">Pause</string>
     <string name="ui_lecture">Wiedergabe</string>
@@ -232,6 +230,11 @@
     <string name="settings_fonts">Schriftgrößen</string>
     <string name="settings_offline">Offline &amp; Synchronisierung</string>
     <string name="settings_favicons">Favicons</string>
+    <string name="settings_general">Allgemein</string>
+    <string name="settings_speech">Vorlesen</string>
+    <string name="settings_storage">Speicher &amp; Favicons</string>
+    <string name="settings_summary_text_size">Text: %1$d sp</string>
+    <string name="settings_summary_off">Aus</string>
     <string name="opt_night_dark">Dunkel</string>
     <string name="opt_status_auto">Automatisch</string>
     <string name="opt_status_black">Schwarz</string>
@@ -507,7 +510,7 @@
     <string name="settings_desc_23">1 Monat (Standard): schnelle Synchronisierung, das Fenster geht direkt an Feedly. Ältere Artikel werden bei jeder Synchronisierung aus der App entfernt (Favoriten und „Später lesen“ bleiben). Über einen Monat hinaus paginieren die erste Synchronisierung und Nachholvorgänge weiter und sind langsamer.</string>
     <string name="settings_desc_24">Nur bei Bedarf vorgeladen: erste Synchronisierung, seither hinzugefügter Feed, geleerter Cache, dann einmal im Monat. Die Schaltfläche oben erneuert sie sofort, in allen Fällen.</string>
     <string name="settings_desc_25">„Direkte Quellen“ kontaktiert nur die von dir verfolgten Websites; „Aggregator“ übermittelt ihre Domain bei jedem Favicon-Durchlauf (einmal im Monat) an Google.</string>
-    <string name="settings_desc_26">Aktiviere die anzuzeigenden, in der gewünschten Reihenfolge mit den Pfeilen. Das Menü bleibt immer zuletzt.</string>
+    <string name="settings_desc_26">Aktiviere die Aktionen, die als Symbole in der Leiste hervorgehoben werden sollen; die übrigen bleiben im Menü ⋮ oben rechts. Die Pfeile legen die Reihenfolge der Symbole fest.</string>
     <string name="settings_desc_27">Die Probe folgt der eingestellten Geschwindigkeit und Tonhöhe. „Automatisch“ lässt die Engine ihre Stimme für die App-Sprache wählen.</string>
     <string name="settings_desc_28">Diese Engine listet keine Stimme für diese Sprache auf; „Automatisch“ gilt.</string>
     <string name="settings_voice_auto_name">Automatisch — %1$s</string>

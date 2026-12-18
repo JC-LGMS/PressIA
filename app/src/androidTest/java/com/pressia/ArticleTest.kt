@@ -237,6 +237,30 @@ class ArticleTest : AppTest() {
     }
 
     @Test
+    fun le_menu_plus_d_actions_porte_les_actions_hors_barre() {
+        seedDefault()
+        // Choix explicite (different de l'ancien defaut migre au demarrage) : Recherche quitte la
+        // barre et part dans le menu, avec Readability et Instapaper.
+        runBlocking { Prefs(ctx).setByName("article_actions", "star,read") }
+        launch()
+        clickText("Tech")
+        awaitText("Alpha news")
+        clickText("Alpha news")
+        awaitText("Le corps de l'article.")
+
+        awaitDisplayedDesc("plus d'actions")
+        compose.onAllNodesWithContentDescription("plus d'actions").onFirst().performClick()
+        awaitText("Recherche")
+        awaitText("Readability")
+        awaitText("Instapaper")
+
+        // L'action du menu s'execute bien (ouvre l'ecran Recherche sur le flux de l'article).
+        clickText("Recherche")
+        awaitText("Portée :", substring = true)
+        awaitAbsent("Le corps de l'article.")
+    }
+
+    @Test
     fun limage_ouvre_la_visionneuse_et_un_appui_la_ferme() {
         // Image locale réelle (file://) : pas de réseau, et une taille qui rend l'appui possible.
         seed(

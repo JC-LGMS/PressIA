@@ -30,8 +30,6 @@
     <string name="ui_pas_d_article_plus_ancien">Pas d\'article plus ancien</string>
     <string name="ui_pas_d_article_plus_recent">Pas d\'article plus récent</string>
     <string name="ui_ouvrir_dans_le_navigateur">Ouvrir dans le navigateur</string>
-    <string name="ui_revenir_a_l_extrait_rss">Revenir à l\'extrait RSS</string>
-    <string name="ui_readability_article_complet">Readability : article complet</string>
     <string name="ui_relire">relire</string>
     <string name="ui_pause">pause</string>
     <string name="ui_lecture">lecture</string>
@@ -232,6 +230,11 @@
     <string name="settings_fonts">Tailles de police</string>
     <string name="settings_offline">Hors-ligne &amp; synchronisation</string>
     <string name="settings_favicons">Favicons</string>
+    <string name="settings_general">Général</string>
+    <string name="settings_speech">Lecture vocale</string>
+    <string name="settings_storage">Stockage &amp; favicons</string>
+    <string name="settings_summary_text_size">Texte : %1$d sp</string>
+    <string name="settings_summary_off">Désactivée</string>
     <string name="opt_night_dark">Sombre</string>
     <string name="opt_status_auto">Automatique</string>
     <string name="opt_status_black">Noir</string>
@@ -509,7 +512,7 @@
     <string name="settings_desc_23">1 mois (défaut) : synchronisation rapide, la fenêtre part directement à Feedly. Les articles plus vieux sont retirés de l\'application à chaque synchronisation (favoris et « à lire plus tard » conservés). Au-delà d\'un mois, la première synchronisation et les rattrapages paginent plus loin et sont plus lents.</string>
     <string name="settings_desc_24">Préchargées seulement quand il y a lieu : première synchronisation, flux arrivé depuis, cache vidé, puis une fois par mois. Le bouton ci-dessus les refait tout de suite, dans tous les cas.</string>
     <string name="settings_desc_25">« Sources en direct » ne contacte que les sites que vous suivez ; « Agrégateur » transmet leur domaine à Google à chaque passe de favicons (une fois par mois).</string>
-    <string name="settings_desc_26">Cochez celles à afficher, dans l\'ordre voulu avec les flèches. Le menu reste toujours en dernier.</string>
+    <string name="settings_desc_26">Cochez celles à mettre en avant comme icônes dans la barre ; les autres restent dans le menu ⋮ en haut à droite. Les flèches fixent l\'ordre des icônes.</string>
     <string name="settings_desc_27">L\'extrait suit la vitesse et la hauteur réglées. « Automatique » laisse le moteur choisir sa voix pour la langue de l\'application.</string>
     <string name="settings_desc_28">Ce moteur n\'énumère aucune voix pour cette langue ; « Automatique » s\'applique.</string>
     <string name="settings_voice_auto_name">Automatique — %1$s</string>

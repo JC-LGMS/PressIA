@@ -30,8 +30,6 @@
     <string name="ui_pas_d_article_plus_ancien">No older article</string>
     <string name="ui_pas_d_article_plus_recent">No newer article</string>
     <string name="ui_ouvrir_dans_le_navigateur">Open in browser</string>
-    <string name="ui_revenir_a_l_extrait_rss">Return to RSS excerpt</string>
-    <string name="ui_readability_article_complet">Readability: full article</string>
     <string name="ui_relire">replay</string>
     <string name="ui_pause">pause</string>
     <string name="ui_lecture">play</string>
@@ -232,6 +230,11 @@
     <string name="settings_fonts">Font sizes</string>
     <string name="settings_offline">Offline &amp; sync</string>
     <string name="settings_favicons">Favicons</string>
+    <string name="settings_general">General</string>
+    <string name="settings_speech">Read aloud</string>
+    <string name="settings_storage">Storage &amp; favicons</string>
+    <string name="settings_summary_text_size">Text: %1$d sp</string>
+    <string name="settings_summary_off">Off</string>
     <string name="opt_night_dark">Dark</string>
     <string name="opt_status_auto">Automatic</string>
     <string name="opt_status_black">Black</string>
@@ -507,7 +510,7 @@
     <string name="settings_desc_23">1 month (default): fast sync, the window goes directly to Feedly. Older articles are removed from the app on each sync (favorites and “Read later” kept). Beyond a month, the first sync and catch-ups paginate further and are slower.</string>
     <string name="settings_desc_24">Preloaded only when needed: first sync, feed added since, cache cleared, then once a month. The button above refreshes them immediately, in all cases.</string>
     <string name="settings_desc_25">“Direct sources” only contacts the sites you follow; “Aggregator” sends their domain to Google on each favicon pass (once a month).</string>
-    <string name="settings_desc_26">Check those to display, in the desired order with the arrows. The menu always stays last.</string>
+    <string name="settings_desc_26">Check the actions to highlight as icons in the bar; the others stay in the ⋮ menu at the top right. The arrows set the icon order.</string>
     <string name="settings_desc_27">The sample follows the set speed and pitch. “Automatic” lets the engine choose its voice for the app language.</string>
     <string name="settings_desc_28">This engine lists no voice for this language; “Automatic” applies.</string>
     <string name="settings_voice_auto_name">Automatic — %1$s</string>

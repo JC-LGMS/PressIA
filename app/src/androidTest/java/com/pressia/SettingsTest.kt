@@ -21,6 +21,8 @@ class SettingsTest : AppTest() {
         launch()
         clickInDrawer("Réglages")
         awaitText("Listes d'articles")
+        clickText("Listes d'articles")
+        awaitText("Vue des articles")
 
         compose.onNodeWithText("Vue des articles").performScrollTo()
         // Appui sémantique : après `performScrollTo`, la puce s'arrête au ras du bord bas, dans la
@@ -34,5 +36,19 @@ class SettingsTest : AppTest() {
             runBlocking { Prefs(ctx).flow(Prefs.VIEW_MODE, "list").first() } == "compact"
         }
         compose.onNodeWithText("Compacte").assertIsSelected()
+    }
+
+    @Test
+    fun le_retour_d_une_sous_page_ramene_au_sommaire() {
+        seedDefault()
+        launch()
+        clickInDrawer("Réglages")
+        awaitText("Listes d'articles")
+        clickText("Listes d'articles")
+        awaitText("Vue des articles")
+
+        pressBack()
+        awaitDisplayed("Général")
+        awaitNotDisplayed("Vue des articles")
     }
 }

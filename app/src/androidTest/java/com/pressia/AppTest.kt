@@ -11,7 +11,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -87,6 +86,7 @@ abstract class AppTest {
             p.setByName("home_screen", "subs")
             p.setByName("view_mode", "list")
             p.setByName("open_mode", "internal")
+            p.setByName("article_actions", "search,star,read,share")
             // Pas de rétention : les articles Amorçés ne doivent pas être purgés.
             p.setByName("history_months", 0)
             // Quota par flux remis au défaut : un test qui l'élargit (concurrence) le laisserait
@@ -297,6 +297,4 @@ abstract class AppTest {
     fun articleList() = compose.onNodeWithTag("articleList")
 
     fun searchField() = compose.onNode(hasSetTextAction())
-
-    fun backArrow() = compose.onNodeWithContentDescription("retour")
 }
