@@ -70,6 +70,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.76",
+        listOf(
+            ChangelogItem(
+                "2026-12-19",
+                "Marquer lu au défilement des listes",
+                "Un nouveau réglage « Marquer lu au défilement » (Listes d'articles, coupé par défaut) passe en lu chaque article non lu qui dépasse un seuil situé à environ un article du haut lorsqu'on fait défiler une liste au doigt, favoris et « Read later » compris ; la vue magazine suit la même règle et rien n'est dessiné à l'écran. Les déplacements par les boutons haut/bas ne marquent rien, et l'état rejoint les comptes comme une lecture ordinaire.",
+                time = "01:35"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.75",
         listOf(
             ChangelogItem(

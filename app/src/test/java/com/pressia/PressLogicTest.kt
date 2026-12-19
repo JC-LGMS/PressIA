@@ -2149,6 +2149,21 @@ class PressLogicTest {
         assertEquals(6, com.pressia.ui.lastUnreadLazyIndex(items))
     }
 
+    @Test fun `defilement passe en lu au dessus de la ligne`() {
+        fun art(id: String, unread: Boolean) =
+            com.pressia.data.local.ArticleEntity(id = id, feedId = "f", title = id, published = 1, unread = unread)
+        val articles = listOf(art("a", true), art("b", true), art("c", true), art("d", false), art("e", true))
+        // a n'est plus visible (au-dessus), b a franchi la ligne, c la touche exactement (pas
+        // encore franchie), d est lu, e est en dessous.
+        val visible = listOf(1 to 80, 2 to 100, 3 to 250, 4 to 340)
+        assertEquals(listOf("a", "b"), com.pressia.ui.pastLineIds(articles, visible, 100))
+        // Rien à franchir sans ligne mesurée ou sans article visible.
+        assertEquals(emptyList<String>(), com.pressia.ui.pastLineIds(articles, visible, 0))
+        assertEquals(emptyList<String>(), com.pressia.ui.pastLineIds(articles, emptyList(), 100))
+        // Un article lu au-dessus ne revient pas en file.
+        assertEquals(listOf("a"), com.pressia.ui.pastLineIds(listOf(art("a", true), art("b", false)), listOf(1 to 80), 100))
+    }
+
     @Test fun `libelle du jeu de favoris`() {
         val app = com.pressia.ui.favSetRes("app")
         // Une valeur inconnue retombe sur les étoiles plutôt que d'afficher un libellé vide.

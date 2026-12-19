@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en it, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_IT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|01:35|Marquer lu au défilement des listes" to ChangelogTranslation(
+    "Segna letto scorrendo nelle liste",
+    "Una nuova impostazione « Segna letto scorrendo » (Elenchi di articoli, disattivata per impostazione predefinita) segna come letto ogni articolo non letto che supera una soglia a circa un articolo dalla cima scorrendo una lista col dito, preferiti e « Read later » compresi; la vista rivista segue la stessa regola e non viene disegnato nulla sullo schermo. Gli spostamenti con i pulsanti su/giù non segnano nulla, e lo stato arriva agli account come una lettura normale."
+    ),
     "2026-12-19|00:31|Article : bouton Readability retiré, lien navigateur renforcé" to ChangelogTranslation(
     "Articolo: pulsante Readability rimosso, link al browser rafforzato",
     "Il pulsante Readability in fondo all'articolo è rimosso; il pulsante «Apri nel browser» riceve un bordo più marcato e testo semigrassetto."

@@ -166,6 +166,7 @@
     <string name="ui_glissement_d_un_article_vers_la_gauche">Deslize de um artigo para a esquerda</string>
     <string name="ui_glissement_d_un_article_vers_la_droite">Deslize de um artigo para a direita</string>
     <string name="ui_favicon_miniature_marque_lu_non_lu">Favicon/miniatura marca lido/não lido</string>
+    <string name="ui_marquer_lu_au_defilement">Marcar lido ao deslizar</string>
     <string name="ui_synchroniser_au_lancement">Sincronizar ao arrancar</string>
     <string name="ui_garder_non_lu_au_dela_des_31_jours">Manter não lido para além dos 31 dias</string>
     <string name="ui_wi_fi_uniquement">Apenas Wi-Fi</string>
@@ -445,7 +446,7 @@
     <string name="about_6_title">Imagens: grande formato sem voltar a descarregar</string>
     <string name="about_6_body">Tocar numa imagem do artigo abre-a em ecrã inteiro (pinça para ampliar, toque para fechar). O PressIA mostra a cópia já descarregada — a miniatura guardada pela sincronização, ou a imagem do corpo servida pela cache em disco: abrir uma imagem não volta a pedir nada à rede.</string>
     <string name="about_7_title">Vistas: compacta, lista, cartão, revista</string>
-    <string name="about_7_body">Quatro apresentações à escolha nos ajustes. O olho só mostra os não lidos, memorizado por feed e por pasta; os botões cima/baixo acompanham a lista, e o botão baixo para primeiro no último não lido simples antes de ir até ao fim (exceto Favoritos e Read later).</string>
+    <string name="about_7_body">Quatro apresentações à escolha nos ajustes. O olho só mostra os não lidos, memorizado por feed e por pasta; os botões cima/baixo acompanham a lista, e o botão baixo para primeiro no último não lido simples antes de ir até ao fim (exceto Favoritos e Read later). O ajuste « Marcar lido ao deslizar » marca um artigo como lido assim que ultrapassa o limiar situado perto do topo de uma lista ao deslizar com o dedo: inclui favoritos e « Read later », e os saltos pelos botões não marcam nada.</string>
     <string name="about_8_title">Indicadores de ecrã: contadores e voltar atrás</string>
     <string name="about_8_body">O título de uma lista anuncia entre parênteses o número de artigos não lidos do seu âmbito — « Todos os artigos (12) », uma pasta, um feed — como « Início (n) », e nada quando está tudo lido. Na lista de uma pasta ou de um feed, deslizar para a direita mostra um ícone Início logo no início do gesto e leva ao início ao largar; um roçar não faz nada.</string>
     <string name="about_9_title">Toque longo: marcações em grupo</string>
@@ -513,6 +514,7 @@
     <string name="settings_desc_26">Seleciona as que queres destacar como ícones na barra; as restantes ficam no menu ⋮ em cima à direita. As setas definem a ordem dos ícones.</string>
     <string name="settings_desc_27">O extrato segue a velocidade e o tom definidos. « Automático » deixa o motor escolher a sua voz para a língua da aplicação.</string>
     <string name="settings_desc_28">Este motor não lista nenhuma voz para esta língua; aplica-se « Automático ».</string>
+    <string name="settings_desc_29">Ao deslizar uma lista com o dedo, um artigo não lido passa a lido assim que a sua margem inferior ultrapassa o limiar situado perto do topo (cerca de um artigo abaixo do bordo). Inclui favoritos e « Read later »; os artigos saltados pelos botões não são marcados.</string>
     <string name="settings_voice_auto_name">Automático — %1$s</string>
     <string name="settings_voice_auto_for">Automático: o motor escolhe a sua voz para a língua da aplicação (%1$s); a lista permite impor outra.</string>
     <string name="settings_voice_list_help">A lista mostra as vozes instaladas para a língua da aplicação, com a sua qualidade e se passam pela rede. « Automático » deixa o motor escolher para esta língua.</string>

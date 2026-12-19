@@ -166,6 +166,7 @@
     <string name="ui_glissement_d_un_article_vers_la_gauche">Swipe an article left</string>
     <string name="ui_glissement_d_un_article_vers_la_droite">Swipe an article right</string>
     <string name="ui_favicon_miniature_marque_lu_non_lu">Favicon/thumbnail marks read/unread</string>
+    <string name="ui_marquer_lu_au_defilement">Mark read on scroll</string>
     <string name="ui_synchroniser_au_lancement">Sync on launch</string>
     <string name="ui_garder_non_lu_au_dela_des_31_jours">Keep unread beyond 31 days</string>
     <string name="ui_wi_fi_uniquement">Wi-Fi only</string>
@@ -445,7 +446,7 @@
     <string name="about_6_title">Images: full size without re-downloading</string>
     <string name="about_6_body">Touching an image in the article opens it full screen (pinch to zoom, tap to close). PressIA shows the copy already downloaded there — the thumbnail kept by the sync, or the body image served from the disk cache: opening an image asks the network for nothing.</string>
     <string name="about_7_title">Views: compact, list, card, magazine</string>
-    <string name="about_7_body">Four presentations to choose from in the settings. The eye shows only unread items, remembered per feed and per folder; the top/bottom buttons run along the list, and the bottom button stops first at the last plain unread item before the very bottom (except Favorites and Read later).</string>
+    <string name="about_7_body">Four presentations to choose from in the settings. The eye shows only unread items, remembered per feed and per folder; the top/bottom buttons run along the list, and the bottom button stops first at the last plain unread item before the very bottom (except Favorites and Read later). The “Mark read on scroll” setting marks an article read as soon as it passes the threshold near the top of a list while scrolling with a finger: favorites and “Read later” included, moves made with the buttons mark nothing.</string>
     <string name="about_8_title">Screen markers: counters and back</string>
     <string name="about_8_body">A list title shows in parentheses the number of unread articles in its scope — “All articles (12)”, a folder, a feed — like “Home (n)”, and nothing when everything is read. On a folder or feed list, swiping right shows a Home icon from the start of the gesture and returns home on release; a brush does nothing.</string>
     <string name="about_9_title">Long press: bulk marking</string>
@@ -513,6 +514,7 @@
     <string name="settings_desc_26">Check the actions to highlight as icons in the bar; the others stay in the ⋮ menu at the top right. The arrows set the icon order.</string>
     <string name="settings_desc_27">The sample follows the set speed and pitch. “Automatic” lets the engine choose its voice for the app language.</string>
     <string name="settings_desc_28">This engine lists no voice for this language; “Automatic” applies.</string>
+    <string name="settings_desc_29">Scrolling a list with a finger marks an unread article read as soon as its bottom passes the threshold near the top (about one article below the edge). Favorites and “Read later” included; articles skipped by the buttons are not marked.</string>
     <string name="settings_voice_auto_name">Automatic — %1$s</string>
     <string name="settings_voice_auto_for">Automatic: the engine picks its voice for the app language (%1$s); the list lets you force another.</string>
     <string name="settings_voice_list_help">The list shows the voices installed for the app language, with their quality and whether they go over the network. “Automatic” lets the engine choose for that language.</string>

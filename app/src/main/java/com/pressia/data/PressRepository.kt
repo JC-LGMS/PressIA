@@ -970,6 +970,19 @@ class PressRepository(
     }
 
     /**
+     * Marque lus les articles passés sous la ligne de défilement, sans annulation ni barre
+     * d'avancement. Rend le nombre de lignes mises en file (0 : flux locaux seulement), que
+     * l'appelant pousse en tâche de fond.
+     */
+    suspend fun markScrolledRead(ids: List<String>): Int = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext 0
+        val now = System.currentTimeMillis()
+        val rows = articlesMutex.withLock { markReadLocked(ids, now) }
+        scheduleWidgetRefresh()
+        rows
+    }
+
+    /**
      * Corps de [markArticlesRead] et du repli de [markAllRead], **verrou des articles déjà
      * pris** : marque les lignes, met la file à jour, rend le nombre de lignes enfilées.
      */

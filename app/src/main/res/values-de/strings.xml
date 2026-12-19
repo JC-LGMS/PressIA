@@ -166,6 +166,7 @@
     <string name="ui_glissement_d_un_article_vers_la_gauche">Artikel nach links wischen</string>
     <string name="ui_glissement_d_un_article_vers_la_droite">Artikel nach rechts wischen</string>
     <string name="ui_favicon_miniature_marque_lu_non_lu">Favicon/Miniaturbild markiert gelesen/ungelesen</string>
+    <string name="ui_marquer_lu_au_defilement">Beim Scrollen als gelesen markieren</string>
     <string name="ui_synchroniser_au_lancement">Beim Start synchronisieren</string>
     <string name="ui_garder_non_lu_au_dela_des_31_jours">Über 31 Tage hinaus ungelesen lassen</string>
     <string name="ui_wi_fi_uniquement">Nur WLAN</string>
@@ -445,7 +446,7 @@
     <string name="about_6_title">Bilder: volle Größe ohne erneutes Herunterladen</string>
     <string name="about_6_body">Ein Bild im Artikel wird durch Berühren im Vollbild geöffnet (zum Zoomen kneifen, zum Schließen tippen). PressIA zeigt dort die bereits heruntergeladene Kopie — das von der Synchronisierung aufbewahrte Vorschaubild oder das aus dem Festplattencache gelieferte Textbild: Das Öffnen eines Bildes fragt das Netzwerk nach nichts.</string>
     <string name="about_7_title">Ansichten: kompakt, Liste, Karte, Magazin</string>
-    <string name="about_7_body">Vier Darstellungen zur Auswahl in den Einstellungen. Das Auge zeigt nur Ungelesene, gemerkt pro Feed und pro Ordner; die Schaltflächen oben/unten laufen an der Liste entlang, und die untere Schaltfläche hält zuerst am letzten einfachen ungelesenen Artikel vor dem ganz unteren Ende (außer Favoriten und Später lesen).</string>
+    <string name="about_7_body">Vier Darstellungen zur Auswahl in den Einstellungen. Das Auge zeigt nur Ungelesene, gemerkt pro Feed und pro Ordner; die Schaltflächen oben/unten laufen an der Liste entlang, und die untere Schaltfläche hält zuerst am letzten einfachen ungelesenen Artikel vor dem ganz unteren Ende (außer Favoriten und Später lesen). Die Einstellung „Beim Scrollen als gelesen markieren“ markiert einen Artikel als gelesen, sobald er beim Scrollen mit dem Finger die Schwelle oben in einer Liste überschreitet: Favoriten und „Später lesen“ eingeschlossen, Sprünge über die Schaltflächen markieren nichts.</string>
     <string name="about_8_title">Bildschirmhinweise: Zähler und Zurück</string>
     <string name="about_8_body">Ein Listentitel nennt in Klammern die Zahl der ungelesenen Artikel seines Bereichs — „Alle Artikel (12)“, ein Ordner, ein Feed — wie „Startseite (n)“, und nichts, wenn alles gelesen ist. In der Liste eines Ordners oder Feeds zeigt ein Wischen nach rechts von Beginn der Geste an ein Startseiten-Symbol und kehrt beim Loslassen zur Startseite zurück; ein Streifen bewirkt nichts.</string>
     <string name="about_9_title">Langes Drücken: Massenmarkierung</string>
@@ -513,6 +514,7 @@
     <string name="settings_desc_26">Aktiviere die Aktionen, die als Symbole in der Leiste hervorgehoben werden sollen; die übrigen bleiben im Menü ⋮ oben rechts. Die Pfeile legen die Reihenfolge der Symbole fest.</string>
     <string name="settings_desc_27">Die Probe folgt der eingestellten Geschwindigkeit und Tonhöhe. „Automatisch“ lässt die Engine ihre Stimme für die App-Sprache wählen.</string>
     <string name="settings_desc_28">Diese Engine listet keine Stimme für diese Sprache auf; „Automatisch“ gilt.</string>
+    <string name="settings_desc_29">Beim Scrollen einer Liste mit dem Finger wird ein ungelesener Artikel als gelesen markiert, sobald seine Unterkante die Schwelle nahe dem oberen Rand überschreitet (etwa einen Artikel unterhalb der Kante). Favoriten und „Read later“ eingeschlossen; durch die Schaltflächen übersprungene Artikel werden nicht markiert.</string>
     <string name="settings_voice_auto_name">Automatisch — %1$s</string>
     <string name="settings_voice_auto_for">Automatisch: Die Engine wählt ihre Stimme für die App-Sprache (%1$s); in der Liste lässt sich eine andere erzwingen.</string>
     <string name="settings_voice_list_help">Die Liste zeigt die für die App-Sprache installierten Stimmen, mit ihrer Qualität und ob sie über das Netz laufen. „Automatisch“ lässt die Engine für diese Sprache wählen.</string>

@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en es, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_ES: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|01:35|Marquer lu au défilement des listes" to ChangelogTranslation(
+    "Marcar leído al desplazar las listas",
+    "Un nuevo ajuste «Marcar leído al desplazar» (Listas de artículos, desactivado por defecto) marca como leído cada artículo no leído que supera un umbral situado a aproximadamente un artículo de la parte superior al desplazar una lista con el dedo, incluidos favoritos y «Read later»; la vista revista sigue la misma regla y no se dibuja nada en pantalla. Los desplazamientos con los botones arriba/abajo no marcan nada, y el estado llega a las cuentas como una lectura normal."
+    ),
     "2026-12-19|00:31|Article : bouton Readability retiré, lien navigateur renforcé" to ChangelogTranslation(
     "Artículo: botón Readability retirado, enlace al navegador reforzado",
     "Se retira el botón Readability al final del artículo; el botón «Abrir en el navegador» recibe un borde más marcado y texto seminegrita."

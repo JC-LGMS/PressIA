@@ -219,6 +219,8 @@ class Prefs(private val ctx: Context) {
         /** Périmètre des favoris : "app" (étoiles PressIA) | "later" (Read later) | "all" (les deux). */
         val STARRED_SCOPE = stringPreferencesKey("starred_scope")
         val TAP_FAVICON_READ = booleanPreferencesKey("tap_favicon_read")
+        /** Marque lu un article dès qu'il dépasse la fine ligne en haut d'une liste qui défile au doigt. */
+        val READ_ON_SCROLL = booleanPreferencesKey("read_on_scroll")
         /**
          * Readability persistant : si vrai, le mode « article complet » épinglé par son icône
          * survit au retour à l'accueil et ne se coupe que manuellement. Faux (défaut) : revenir
@@ -382,6 +384,7 @@ class Prefs(private val ctx: Context) {
             PrefEntry.Bool("hide_empty_subs", HIDE_EMPTY_SUBS),
             PrefEntry.Str("collapsed_folders", COLLAPSED_FOLDERS), PrefEntry.Str("starred_scope", STARRED_SCOPE),
             PrefEntry.Bool("tap_favicon_read", TAP_FAVICON_READ),
+            PrefEntry.Bool("read_on_scroll", READ_ON_SCROLL),
             PrefEntry.Bool("readability_sticky", READABILITY_STICKY),
             PrefEntry.Str("double_tap_action", DOUBLE_TAP_ACTION),
             PrefEntry.Str("article_swipe_left", ARTICLE_SWIPE_LEFT),

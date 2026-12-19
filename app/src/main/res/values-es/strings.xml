@@ -166,6 +166,7 @@
     <string name="ui_glissement_d_un_article_vers_la_gauche">Deslizar un artículo a la izquierda</string>
     <string name="ui_glissement_d_un_article_vers_la_droite">Deslizar un artículo a la derecha</string>
     <string name="ui_favicon_miniature_marque_lu_non_lu">El favicon/miniatura marca leído/no leído</string>
+    <string name="ui_marquer_lu_au_defilement">Marcar leído al desplazar</string>
     <string name="ui_synchroniser_au_lancement">Sincronizar al iniciar</string>
     <string name="ui_garder_non_lu_au_dela_des_31_jours">Mantener no leído más de 31 días</string>
     <string name="ui_wi_fi_uniquement">Solo Wi-Fi</string>
@@ -445,7 +446,7 @@
     <string name="about_6_title">Imágenes: tamaño completo sin volver a descargar</string>
     <string name="about_6_body">Tocar una imagen del artículo la abre a pantalla completa (pellizcar para ampliar, tocar para cerrar). PressIA muestra allí la copia ya descargada: la miniatura conservada por la sincronización o la imagen del cuerpo servida por la caché de disco; abrir una imagen no pide nada a la red.</string>
     <string name="about_7_title">Vistas: compacta, lista, tarjeta, revista</string>
-    <string name="about_7_body">Cuatro presentaciones a elegir en los ajustes. El ojo muestra solo los no leídos, recordado por canal y por carpeta; los botones arriba/abajo recorren la lista, y el botón de abajo se detiene primero en el último no leído simple antes del final (salvo Favoritos y Read later).</string>
+    <string name="about_7_body">Cuatro presentaciones a elegir en los ajustes. El ojo muestra solo los no leídos, recordado por canal y por carpeta; los botones arriba/abajo recorren la lista, y el botón de abajo se detiene primero en el último no leído simple antes del final (salvo Favoritos y Read later). El ajuste «Marcar leído al desplazar» marca un artículo como leído en cuanto supera el umbral situado cerca de la parte superior de una lista al desplazarla con el dedo: incluye favoritos y «Read later», y los desplazamientos con los botones no marcan nada.</string>
     <string name="about_8_title">Referencias de pantalla: contadores y vuelta</string>
     <string name="about_8_body">El título de una lista anuncia entre paréntesis el número de artículos no leídos de su ámbito —«Todos los artículos (12)», una carpeta, un canal— como «Inicio (n)», y nada cuando todo está leído. En la lista de una carpeta o de un canal, deslizar a la derecha muestra un icono de Inicio desde el comienzo del gesto y vuelve al inicio al soltar; un roce no hace nada.</string>
     <string name="about_9_title">Pulsación larga: marcado masivo</string>
@@ -513,6 +514,7 @@
     <string name="settings_desc_26">Marca las que quieres destacar como iconos en la barra; las demás quedan en el menú ⋮ arriba a la derecha. Las flechas fijan el orden de los iconos.</string>
     <string name="settings_desc_27">El extracto sigue la velocidad y la altura ajustadas. «Automática» deja que el motor elija su voz para el idioma de la aplicación.</string>
     <string name="settings_desc_28">Este motor no enumera ninguna voz para este idioma; se aplica «Automática».</string>
+    <string name="settings_desc_29">Al desplazar una lista con el dedo, un artículo no leído pasa a leído en cuanto su borde inferior supera el umbral situado cerca de la parte superior (aproximadamente un artículo bajo el borde). Incluye favoritos y «Read later»; los artículos saltados por los botones no se marcan.</string>
     <string name="settings_voice_auto_name">Automática — %1$s</string>
     <string name="settings_voice_auto_for">Automática: el motor elige su voz para el idioma de la aplicación (%1$s); la lista permite imponer otra.</string>
     <string name="settings_voice_list_help">La lista muestra las voces instaladas para el idioma de la aplicación, con su calidad y si pasan por la red. «Automática» deja que el motor elija para ese idioma.</string>

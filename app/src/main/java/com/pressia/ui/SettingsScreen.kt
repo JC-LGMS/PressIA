@@ -136,6 +136,7 @@ fun SettingsScreen(vm: PressVM) {
     var language by remember { mutableStateOf(AppLanguage.current) }
     var viewMode by remember { mutableStateOf("list") }
     var compactThreeLines by remember { mutableStateOf(false) }
+    var readOnScroll by remember { mutableStateOf(false) }
     var trailing by remember { mutableStateOf("read") }
     var swipe by remember { mutableStateOf("star") }
     var swipeRight by remember { mutableStateOf("read") }
@@ -203,6 +204,7 @@ fun SettingsScreen(vm: PressVM) {
         statusBar = get(Prefs.STATUS_BAR, Prefs.STATUS_BAR_AUTO)
         viewMode = get(Prefs.VIEW_MODE, "list"); trailing = get(Prefs.TRAILING_ACTION, "read")
         compactThreeLines = get(Prefs.COMPACT_THREE_LINES, false)
+        readOnScroll = get(Prefs.READ_ON_SCROLL, false)
         swipe = get(Prefs.SWIPE_ACTION, "star")
         swipeRight = get(Prefs.SWIPE_RIGHT_ACTION, "read")
         articleActions = parseArticleActions(get(Prefs.ARTICLE_ACTIONS, ARTICLE_ACTIONS_DEFAULT))
@@ -271,6 +273,7 @@ fun SettingsScreen(vm: PressVM) {
             it[Prefs.VIEW_MODE] = viewMode
             it[Prefs.TRAILING_ACTION] = trailing
             it[Prefs.COMPACT_THREE_LINES] = compactThreeLines
+            it[Prefs.READ_ON_SCROLL] = readOnScroll
             it[Prefs.SWIPE_ACTION] = swipe
             it[Prefs.SWIPE_RIGHT_ACTION] = swipeRight
             it[Prefs.ARTICLE_ACTIONS] = articleActions.joinToString(",")
@@ -626,6 +629,17 @@ fun SettingsScreen(vm: PressVM) {
                             }
                             Text(
                                 stringResource(R.string.settings_desc_15),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SettingBox {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(stringResource(R.string.ui_marquer_lu_au_defilement)); Spacer(Modifier.weight(1f))
+                                Switch(readOnScroll, { readOnScroll = it; save() })
+                            }
+                            Text(
+                                stringResource(R.string.settings_desc_29),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

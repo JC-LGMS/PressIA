@@ -497,6 +497,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
     val hideEmptySubs: StateFlow<Boolean> = prefs.flow(Prefs.HIDE_EMPTY_SUBS, false).stateIn(viewModelScope, SharingStarted.Eagerly, false)
     /** Échelle des libellés du drawer, en pourcentage. */
     val tapFaviconRead: StateFlow<Boolean> = prefs.flow(Prefs.TAP_FAVICON_READ, true).stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    /** Marquer lu au défilement des listes (coupé par défaut). */
+    val readOnScroll: StateFlow<Boolean> = prefs.flow(Prefs.READ_ON_SCROLL, false).stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val drawerScale: StateFlow<Int> = prefs.flow(Prefs.DRAWER_TEXT_SCALE, 100).stateIn(viewModelScope, SharingStarted.Eagerly, 100)
     /** Échelle des libellés dossier / flux de l'écran Accueil, en pourcentage. */
     val homeScale: StateFlow<Int> = prefs.flow(Prefs.HOME_TEXT_SCALE, 100).stateIn(viewModelScope, SharingStarted.Eagerly, 100)
@@ -1620,6 +1622,30 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         // Œil « non-lus » : les lignes marquées doivent sortir de la liste, et le compteur suivre.
         if (searchRan && searchUnreadOnly) reloadSearch()
         refresh()
+    }
+
+    /**
+     * Marque lus les articles passés au-dessus de la ligne de défilement : silencieux (pas
+     * d'annulation ni de barre), mais garde les lignes visibles et fait suivre recherche,
+     * doublons et compteurs comme [setRead].
+     */
+    fun markScrolledRead(ids: List<String>) = viewModelScope.launch {
+        if (ids.isEmpty()) return@launch
+        keep(ids)
+        val marked = ids.toHashSet()
+        searchResults = searchResults.map { if (it.id in marked) it.copy(unread = false) else it }
+        val queued = try {
+            repo.markScrolledRead(ids)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PressIA", "lecture au défilement non enregistrée : ${e.message}")
+            return@launch
+        }
+        if (dupsActive) dups = repo.duplicateGroups()
+        if (searchRan && searchUnreadOnly) reloadSearch()
+        refreshUnreadCounts()
+        if (queued > 0) launch(kotlinx.coroutines.Dispatchers.IO) { repo.schedulePush() }
     }
 
     // ----- Écran Recherche -----

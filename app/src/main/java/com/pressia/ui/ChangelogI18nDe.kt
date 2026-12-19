@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en de, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_DE: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|01:35|Marquer lu au défilement des listes" to ChangelogTranslation(
+    "Beim Scrollen in Listen als gelesen markieren",
+    "Eine neue Einstellung „Beim Scrollen als gelesen markieren“ (Artikellisten, standardmäßig aus) markiert jeden ungelesenen Artikel als gelesen, der beim Scrollen einer Liste mit dem Finger eine Schwelle etwa einen Artikel unter dem oberen Rand überschreitet, Favoriten und „Später lesen“ eingeschlossen; die Magazin-Ansicht folgt derselben Regel und auf dem Bildschirm wird nichts gezeichnet. Sprünge über die Schaltflächen oben/unten markieren nichts, und der Zustand erreicht die Konten wie ein normales Lesen."
+    ),
     "2026-12-19|00:31|Article : bouton Readability retiré, lien navigateur renforcé" to ChangelogTranslation(
     "Artikel: Readability-Schaltfläche entfernt, Browser-Link hervorgehoben",
     "Die Readability-Schaltfläche am Artikelende entfällt; die Schaltfläche „Im Browser öffnen“ erhält einen stärkeren Rahmen und halbfetten Text."

@@ -166,6 +166,7 @@
     <string name="ui_glissement_d_un_article_vers_la_gauche">Glissement d\'un article vers la gauche</string>
     <string name="ui_glissement_d_un_article_vers_la_droite">Glissement d\'un article vers la droite</string>
     <string name="ui_favicon_miniature_marque_lu_non_lu">Favicon/miniature marque lu/non lu</string>
+    <string name="ui_marquer_lu_au_defilement">Marquer lu au défilement</string>
     <string name="ui_synchroniser_au_lancement">Synchroniser au lancement</string>
     <string name="ui_garder_non_lu_au_dela_des_31_jours">Garder non lu au-delà des 31 jours</string>
     <string name="ui_wi_fi_uniquement">Wi-Fi uniquement</string>
@@ -447,7 +448,7 @@
     <string name="about_6_title">Images : grand format sans re-téléchargement</string>
     <string name="about_6_body">Toucher une image de l\'article l\'ouvre en plein écran (pincer pour zoomer, tap pour fermer). PressIA y affiche la copie déjà téléchargée — la miniature conservée par la synchronisation, ou l\'image du corps servie par le cache disque : ouvrir une image ne redemande rien au réseau.</string>
     <string name="about_7_title">Vues : compacte, liste, carte, magazine</string>
-    <string name="about_7_body">Quatre présentations au choix dans les réglages. L\'œil ne montre que les non-lus, mémorisé par flux et par dossier ; les boutons haut/bas longent la liste, et le bouton bas s\'arrête d\'abord au dernier non-lu simple avant le tout bas (sauf Favoris et Read later).</string>
+    <string name="about_7_body">Quatre présentations au choix dans les réglages. L\'œil ne montre que les non-lus, mémorisé par flux et par dossier ; les boutons haut/bas longent la liste, et le bouton bas s\'arrête d\'abord au dernier non-lu simple avant le tout bas (sauf Favoris et Read later). Le réglage « Marquer lu au défilement » fait passer un article en lu dès qu\'il dépasse le seuil situé près du haut d\'une liste lors d\'un défilement au doigt : favoris et « Read later » compris, les déplacements par les boutons ne marquant rien.</string>
     <string name="about_8_title">Repères d\'écran : compteurs et retour</string>
     <string name="about_8_body">Le titre d\'une liste annonce entre parenthèses le nombre d\'articles non lus de son périmètre — « Tous les articles (12) », un dossier, un flux — comme « Accueil (n) », et rien quand tout est lu. Sur la liste d\'un dossier ou d\'un flux, le balayage vers la droite affiche une icône Accueil dès le début du geste et ramène à l\'accueil au relâchement ; un frôlement ne fait rien.</string>
     <string name="about_9_title">Appui long : marquages groupés</string>
@@ -515,6 +516,7 @@
     <string name="settings_desc_26">Cochez celles à mettre en avant comme icônes dans la barre ; les autres restent dans le menu ⋮ en haut à droite. Les flèches fixent l\'ordre des icônes.</string>
     <string name="settings_desc_27">L\'extrait suit la vitesse et la hauteur réglées. « Automatique » laisse le moteur choisir sa voix pour la langue de l\'application.</string>
     <string name="settings_desc_28">Ce moteur n\'énumère aucune voix pour cette langue ; « Automatique » s\'applique.</string>
+    <string name="settings_desc_29">En faisant défiler une liste au doigt, un article non lu passe en lu dès que son bas dépasse le seuil situé près du haut (environ un article sous le bord). Favoris et « Read later » compris ; les articles sautés par les boutons ne sont pas marqués.</string>
     <string name="settings_voice_auto_name">Automatique — %1$s</string>
     <string name="settings_voice_auto_for">Automatique : le moteur choisit sa voix pour la langue de l\'application (%1$s) ; la liste permet d\'en imposer une autre.</string>
     <string name="settings_voice_list_help">La liste montre les voix installées pour la langue de l\'application, avec leur qualité et si elles passent par le réseau. « Automatique » laisse le moteur choisir pour cette langue.</string>

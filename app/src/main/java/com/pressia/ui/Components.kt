@@ -78,6 +78,8 @@ import com.pressia.data.local.ThumbStore
 import com.pressia.data.remote.cleanTitle
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -874,6 +876,36 @@ fun lastUnreadLazyIndex(items: List<StreamItem>): Int {
     return p + gaps.coerceAtLeast(0)
 }
 
+/** Ce qu'une lecture de liste rend au défilement : ligne mesurée et articles non lus passés. */
+internal data class ScrollScan(val linePx: Int, val ids: List<String>)
+
+/**
+ * Identifiants non lus passés strictement au-dessus de [linePx] : tous ceux placés avant le
+ * premier article encore visible, plus les articles visibles dont le bas est au-dessus de la
+ * ligne (donc celui qui la chevauche exactement ne l'a pas encore franchie). [visible] porte
+ * l'index dans [articles] et le bas en px depuis le haut du viewport. Pur et testé.
+ */
+internal fun pastLineIds(
+    articles: List<ArticleEntity>,
+    visible: List<Pair<Int, Int>>,
+    linePx: Int
+): List<String> {
+    if (linePx <= 0 || visible.isEmpty()) return emptyList()
+    val firstVisible = visible.minOf { it.first }
+    val out = LinkedHashSet<String>()
+    for (i in 0 until firstVisible.coerceAtMost(articles.size)) {
+        val a = articles[i]
+        if (a.unread) out.add(a.id)
+    }
+    for ((i, bottom) in visible) {
+        if (bottom < linePx) {
+            val a = articles.getOrNull(i) ?: continue
+            if (a.unread) out.add(a.id)
+        }
+    }
+    return out.toList()
+}
+
 /** Durée maximale de la remontée animée : au-delà, on se pose tout en haut (voir [animateToTop]). */
 private const val TOP_REWIND_MS = 600L
 
@@ -1198,6 +1230,63 @@ private fun EndReachedEffect(lastVisibleIndex: () -> Int, total: Int, onEnd: (()
     }
 }
 
+/**
+ * Marque lus les articles non lus qui dépassent le seuil situé à environ un article du haut.
+ * Toute variation de la position les signale, y compris l'élan d'un glissement et la dernière
+ * image avant l'arrêt : l'ancienne session liée au geste en ratait une partie dès que le doigt
+ * se levait. Les boutons haut/bas suspendent ce suivi ([enabled] à faux) le temps de leur
+ * déplacement, pour ne rien marquer sur un saut. Les envois sont regroupés par 120 ms et le
+ * reliquat part à la sortie.
+ */
+@Composable
+private fun AutoReadOnScroll(
+    enabled: Boolean,
+    scan: (Int) -> ScrollScan?,
+    onMark: (List<String>) -> Unit
+) {
+    var linePx by remember { mutableIntStateOf(0) }
+    val scanNow by rememberUpdatedState(scan)
+    val markNow by rememberUpdatedState(onMark)
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
+        var initialized = false
+        var prev = emptySet<String>()
+        val pending = LinkedHashSet<String>()
+        var flush: Job? = null
+        try {
+            kotlinx.coroutines.coroutineScope {
+                snapshotFlow { scanNow(linePx) }.collect { res ->
+                    if (res == null) return@collect
+                    if (linePx == 0 && res.linePx > 0) linePx = res.linePx
+                    val current = res.ids.toHashSet()
+                    // Première image (ouverture, réactivation) : simple prise de repère, les
+                    // articles déjà au-dessus du seuil ne sont pas marqués rétroactivement.
+                    if (!initialized) {
+                        initialized = true
+                        prev = current
+                        return@collect
+                    }
+                    val fresh = current.filter { it !in prev }
+                    if (fresh.isNotEmpty()) {
+                        pending += fresh
+                        if (flush == null || !flush!!.isActive) {
+                            flush = launch {
+                                delay(120)
+                                val batch = pending.toList()
+                                pending.clear()
+                                if (batch.isNotEmpty()) markNow(batch)
+                            }
+                        }
+                    }
+                    prev = current
+                }
+            }
+        } finally {
+            if (pending.isNotEmpty()) markNow(pending.toList())
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ArticleList(
@@ -1236,7 +1325,9 @@ fun ArticleList(
     val titleSp by vm.titleFont.collectAsState()
     val dateSp by vm.dateFont.collectAsState()
     val compactThreeLines by vm.compactThreeLines.collectAsState()
+    val readOnScroll by vm.readOnScroll.collectAsState()
     val feeds = remember(vm.subs) { vm.subs.associateBy { it.id } }
+    val articleIndexById = remember(articles) { articles.withIndex().associate { (i, a) -> a.id to i } }
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val sendScope = rememberCoroutineScope()
@@ -1266,6 +1357,8 @@ fun ArticleList(
     if (mode == "magazine") {
         val gridState = rememberLazyGridState()
         val scope = rememberCoroutineScope()
+        // Vrai pendant un saut programmé (boutons haut/bas) : ces déplacements ne marquent rien.
+        var autoReadPaused by remember { mutableStateOf(false) }
         EndReachedEffect(
             { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 },
             articles.size, onEndReached
@@ -1298,31 +1391,56 @@ fun ArticleList(
             ) {
                 items(articles, key = { it.id }) { a -> row(a) }
             }
+            AutoReadOnScroll(
+                enabled = readOnScroll && !autoReadPaused,
+                scan = { linePx ->
+                    val vis = gridState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                        if (item.index !in articles.indices) null
+                        else Triple(item.index, item.offset.y + item.size.height, item.size.height)
+                    }
+                    if (vis.isEmpty()) null else {
+                        val line = if (linePx > 0) linePx else vis.minBy { it.first }.third
+                        ScrollScan(line, pastLineIds(articles, vis.map { it.first to it.second }, line))
+                    }
+                },
+                onMark = { vm.markScrolledRead(it) }
+            )
             if (articles.size > 3) {
                 ScrollJumpOverlay(
-                    onTop = { scope.launch { gridState.animateToTop() } },
+                    onTop = {
+                        scope.launch {
+                            autoReadPaused = true
+                            try { gridState.animateToTop() } finally { delay(120); autoReadPaused = false }
+                        }
+                    },
                     onBottom = {
                         scope.launch {
-                            // Le plus ancien non lu du flux entier : les pages qui peuvent en
-                            // contenir un sont chargées avant de calculer l'arrêt.
-                            if (stopAtUnread) loadUntilReadBoundary(
-                                { articlesNow.size },
-                                { articlesNow.lastOrNull() },
-                                hasUnreadOlder,
-                                { endReachedNow?.invoke() }
-                            )
-                            val info = gridState.layoutInfo
-                            val last = (info.totalItemsCount - 1).coerceAtLeast(0)
-                            val target = downTarget(
-                                gridState.firstVisibleItemIndex, unreadStopNow, last,
-                                info.visibleItemsInfo.size, stopAtUnread
-                            )
-                            // L'arrêt sur le dernier non-lu est la fin du flux quand rien de lu ne
-                            // suit : on va alors jusqu'au dernier article du périmètre, en
-                            // chargeant les pages (voir scrollToEnd), pas jusqu'à celle chargée.
-                            val toEnd = target >= last || unreadStopNow < 0 || unreadStopNow >= last
-                            if (toEnd && onEndReached != null) gridState.scrollToEnd()
-                            else gridState.animateToItem(target)
+                            autoReadPaused = true
+                            try {
+                                // Le plus ancien non lu du flux entier : les pages qui peuvent en
+                                // contenir un sont chargées avant de calculer l'arrêt.
+                                if (stopAtUnread) loadUntilReadBoundary(
+                                    { articlesNow.size },
+                                    { articlesNow.lastOrNull() },
+                                    hasUnreadOlder,
+                                    { endReachedNow?.invoke() }
+                                )
+                                val info = gridState.layoutInfo
+                                val last = (info.totalItemsCount - 1).coerceAtLeast(0)
+                                val target = downTarget(
+                                    gridState.firstVisibleItemIndex, unreadStopNow, last,
+                                    info.visibleItemsInfo.size, stopAtUnread
+                                )
+                                // L'arrêt sur le dernier non-lu est la fin du flux quand rien de lu ne
+                                // suit : on va alors jusqu'au dernier article du périmètre, en
+                                // chargeant les pages (voir scrollToEnd), pas jusqu'à celle chargée.
+                                val toEnd = target >= last || unreadStopNow < 0 || unreadStopNow >= last
+                                if (toEnd && onEndReached != null) gridState.scrollToEnd()
+                                else gridState.animateToItem(target)
+                            } finally {
+                                delay(120)
+                                autoReadPaused = false
+                            }
                         }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -1344,6 +1462,8 @@ fun ArticleList(
         }
         val listState = rememberLazyListState()
         val scope = rememberCoroutineScope()
+        // Vrai pendant un saut programmé (boutons haut/bas) : ces déplacements ne marquent rien.
+        var autoReadPaused by remember { mutableStateOf(false) }
         EndReachedEffect(
             { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 },
             grouped.size, onEndReached
@@ -1389,31 +1509,58 @@ fun ArticleList(
                     }
                 }
             }
+            AutoReadOnScroll(
+                enabled = readOnScroll && !autoReadPaused,
+                scan = { linePx ->
+                    val vis = listState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                        val key = item.key as? String ?: return@mapNotNull null
+                        if (!key.startsWith("art-")) return@mapNotNull null
+                        val idx = articleIndexById[key.removePrefix("art-")] ?: return@mapNotNull null
+                        Triple(idx, item.offset + item.size, item.size)
+                    }
+                    if (vis.isEmpty()) null else {
+                        val line = if (linePx > 0) linePx else vis.minBy { it.first }.third
+                        ScrollScan(line, pastLineIds(articles, vis.map { it.first to it.second }, line))
+                    }
+                },
+                onMark = { vm.markScrolledRead(it) }
+            )
             if (articles.size > 3) {
                 ScrollJumpOverlay(
-                    onTop = { scope.launch { listState.animateToTop() } },
+                    onTop = {
+                        scope.launch {
+                            autoReadPaused = true
+                            try { listState.animateToTop() } finally { delay(120); autoReadPaused = false }
+                        }
+                    },
                     onBottom = {
                         scope.launch {
-                            // Voir la branche magazine : pages chargées jusqu'à connaître le plus
-                            // ancien non lu du périmètre.
-                            if (stopAtUnread) loadUntilReadBoundary(
-                                { articlesNow.size },
-                                { articlesNow.lastOrNull() },
-                                hasUnreadOlder,
-                                { endReachedNow?.invoke() }
-                            )
-                            val info = listState.layoutInfo
-                            val last = (info.totalItemsCount - 1).coerceAtLeast(0)
-                            val target = downTarget(
-                                listState.firstVisibleItemIndex, unreadStopNow, last,
-                                info.visibleItemsInfo.size, stopAtUnread
-                            )
-                            // L'arrêt sur le dernier non-lu est la fin du flux quand rien de lu ne
-                            // suit : on va alors jusqu'au dernier article du périmètre, en
-                            // chargeant les pages (voir scrollToEnd), pas jusqu'à celle chargée.
-                            val toEnd = target >= last || unreadStopNow < 0 || unreadStopNow >= last
-                            if (toEnd && onEndReached != null) listState.scrollToEnd()
-                            else listState.animateToItem(target)
+                            autoReadPaused = true
+                            try {
+                                // Voir la branche magazine : pages chargées jusqu'à connaître le plus
+                                // ancien non lu du périmètre.
+                                if (stopAtUnread) loadUntilReadBoundary(
+                                    { articlesNow.size },
+                                    { articlesNow.lastOrNull() },
+                                    hasUnreadOlder,
+                                    { endReachedNow?.invoke() }
+                                )
+                                val info = listState.layoutInfo
+                                val last = (info.totalItemsCount - 1).coerceAtLeast(0)
+                                val target = downTarget(
+                                    listState.firstVisibleItemIndex, unreadStopNow, last,
+                                    info.visibleItemsInfo.size, stopAtUnread
+                                )
+                                // L'arrêt sur le dernier non-lu est la fin du flux quand rien de lu ne
+                                // suit : on va alors jusqu'au dernier article du périmètre, en
+                                // chargeant les pages (voir scrollToEnd), pas jusqu'à celle chargée.
+                                val toEnd = target >= last || unreadStopNow < 0 || unreadStopNow >= last
+                                if (toEnd && onEndReached != null) listState.scrollToEnd()
+                                else listState.animateToItem(target)
+                            } finally {
+                                delay(120)
+                                autoReadPaused = false
+                            }
                         }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)

@@ -166,6 +166,7 @@
     <string name="ui_glissement_d_un_article_vers_la_gauche">Scorrimento di un articolo verso sinistra</string>
     <string name="ui_glissement_d_un_article_vers_la_droite">Scorrimento di un articolo verso destra</string>
     <string name="ui_favicon_miniature_marque_lu_non_lu">Favicon/miniatura indica letto/non letto</string>
+    <string name="ui_marquer_lu_au_defilement">Segna letto scorrendo</string>
     <string name="ui_synchroniser_au_lancement">Sincronizza all\'avvio</string>
     <string name="ui_garder_non_lu_au_dela_des_31_jours">Mantieni non letto oltre i 31 giorni</string>
     <string name="ui_wi_fi_uniquement">Solo Wi-Fi</string>
@@ -445,7 +446,7 @@
     <string name="about_6_title">Immagini: grande formato senza riscaricare</string>
     <string name="about_6_body">Toccare un\'immagine dell\'articolo la apre a schermo intero (pizzica per lo zoom, tocca per chiudere). PressIA mostra la copia già scaricata — la miniatura conservata dalla sincronizzazione, o l\'immagine del corpo servita dalla cache su disco: aprire un\'immagine non chiede nulla di nuovo alla rete.</string>
     <string name="about_7_title">Viste: compatta, elenco, scheda, rivista</string>
-    <string name="about_7_body">Quattro presentazioni a scelta nelle impostazioni. L\'occhio mostra solo i non letti, memorizzato per feed e per cartella; i pulsanti su/giù corrono lungo l\'elenco, e il pulsante giù si ferma prima all\'ultimo non letto semplice prima di arrivare in fondo (tranne Preferiti e Read later).</string>
+    <string name="about_7_body">Quattro presentazioni a scelta nelle impostazioni. L\'occhio mostra solo i non letti, memorizzato per feed e per cartella; i pulsanti su/giù corrono lungo l\'elenco, e il pulsante giù si ferma prima all\'ultimo non letto semplice prima di arrivare in fondo (tranne Preferiti e Read later). L\'impostazione « Segna letto scorrendo » segna un articolo come letto appena supera la soglia vicino alla cima di una lista scorrendo col dito: preferiti e « Read later » compresi, gli spostamenti con i pulsanti non segnano nulla.</string>
     <string name="about_8_title">Riferimenti a schermo: contatori e ritorno</string>
     <string name="about_8_body">Il titolo di un elenco annuncia tra parentesi il numero di articoli non letti del suo perimetro — « Tutti gli articoli (12) », una cartella, un feed — come « Home (n) », e niente quando è tutto letto. Nell\'elenco di una cartella o di un feed, il trascinamento verso destra mostra un\'icona Home fin dall\'inizio del gesto e riporta alla home al rilascio; uno sfioramento non fa nulla.</string>
     <string name="about_9_title">Pressione lunga: marcature di gruppo</string>
@@ -513,6 +514,7 @@
     <string name="settings_desc_26">Seleziona quelle da mettere in evidenza come icone nella barra; le altre restano nel menu ⋮ in alto a destra. Le frecce stabiliscono l\'ordine delle icone.</string>
     <string name="settings_desc_27">L\'estratto segue la velocità e il tono impostati. « Automatico » lascia che il motore scelga la sua voce per la lingua dell\'applicazione.</string>
     <string name="settings_desc_28">Questo motore non elenca alcuna voce per questa lingua; si applica « Automatico ».</string>
+    <string name="settings_desc_29">Scorrendo una lista con il dito, un articolo non letto passa a letto appena il suo bordo inferiore supera la soglia vicino alla parte superiore (circa un articolo sotto il bordo). Preferiti e « Read later » compresi; gli articoli saltati dai pulsanti non vengono segnati.</string>
     <string name="settings_voice_auto_name">Automatico — %1$s</string>
     <string name="settings_voice_auto_for">Automatico: il motore sceglie la sua voce per la lingua dell\'applicazione (%1$s); l\'elenco permette di imporne un\'altra.</string>
     <string name="settings_voice_list_help">L\'elenco mostra le voci installate per la lingua dell\'applicazione, con la loro qualità e se passano dalla rete. « Automatico » lascia scegliere al motore per questa lingua.</string>
