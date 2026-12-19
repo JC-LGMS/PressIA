@@ -340,6 +340,10 @@ manuel avec un vrai message reste la règle quand l'utilisateur le demande.
 
 ### Publication d'une release
 
+**Ne jamais `git push` ni créer de release GitHub sans que l'utilisateur le demande
+explicitement** — à chaque fois : un commit ou une release précédemment demandés ne valent pas
+accord pour la suite.
+
 **Chaque push qui livre du code s'accompagne d'une release GitHub** (`v<versionName>`) :
 `assembleRelease` (R8), puis `gh release create v1.30
 app/build/outputs/apk/release/PressIA-1.30-release-<date>.apk --title "PressIA 1.30"
