@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en en, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_EN: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|09:12|Correctifs d'audit : flux partagés, file et lecture" to ChangelogTranslation(
+    "Audit fixes: shared feeds, queue and reading",
+    "- Shared feeds: reads, stars and “mark all read” go to every account following the feed (tracked followers, source account per article); deleting an account keeps its twin's pending actions.\n- Bulk marking: search, duplicates and rules no longer touch favourites or “Read later”; local “mark all read” stays a single query; an expired account is no longer called.\n- Sync: the automatic backup follows feed additions, “Read later” no longer re-downloads a service with no change, and creating an empty Feedly folder cancels its move if the move back fails.\n- UI: the YouTube player no longer exposes its bridge to other sites, scrolling batches its refreshes, shared images get a unique name and the Instapaper dialog asks for one session only.\n- Tests: shared-feed tracking, 12→13 migration, folder operations and image pass.\n- Audit follow-ups: removing a star goes to every account of the same service following the feed, reconciliation reads shared feeds followed by the account, a partial unsubscribe cleans the removed account's followers and queue, clearing the cache waits for a running sync and the share folder keeps only one image."
+    ),
     "2026-12-19|01:35|Marquer lu au défilement des listes" to ChangelogTranslation(
     "Mark read on scroll in lists",
     "A new “Mark read on scroll” setting (Article lists, off by default) marks as read every unread article that passes a threshold about one article below the top when scrolling a list with a finger, favorites and “Read later” included; the magazine view follows the same rule and nothing is drawn on screen. Moves made with the top/bottom buttons mark nothing, and the state reaches the accounts like an ordinary read."

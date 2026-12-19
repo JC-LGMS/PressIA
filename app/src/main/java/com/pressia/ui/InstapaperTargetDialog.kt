@@ -49,8 +49,9 @@ fun InstapaperTargetDialog(vm: PressVM, articleId: String, articleTitle: String,
     var tagSearch by remember(articleId) { mutableStateOf("") }
 
     LaunchedEffect(articleId) {
-        folders = vm.instapaperFolders()
-        tags = vm.instapaperTags().sortedBy { it.name.lowercase() }
+        val sess = vm.instapaperSession()
+        folders = sess?.folders.orEmpty()
+        tags = sess?.tags.orEmpty().sortedBy { it.name.lowercase() }
         loaded = true
     }
 

@@ -4,6 +4,10 @@ package com.pressia.ui
 
 /** Entrées du journal en pt, chargées à la première ouverture dans cette langue. */
 internal val CHANGELOG_PT: Map<String, ChangelogTranslation> = mapOf(
+    "2026-12-19|09:12|Correctifs d'audit : flux partagés, file et lecture" to ChangelogTranslation(
+    "Correções de auditoria: feeds partilhados, fila e leitura",
+    "- Feeds partilhados: leituras, estrelas e «marcar tudo como lido» vão para cada conta que segue o feed (seguidores memorizados, conta de origem por artigo); apagar uma conta conserva as ações pendentes do gémeo.\n- Marcações em massa: pesquisa, duplicados e regras já não tocam favoritos nem «Read later»; «marcar tudo como lido» local continua uma única consulta; uma conta expirada já não é chamada.\n- Sincronização: a cópia automática acompanha a adição de um feed, «Read later» já não volta a descarregar um serviço sem alterações e criar uma pasta Feedly vazia cancela o movimento se o regresso falhar.\n- Interface: o leitor YouTube já não expõe a sua ponte a outros sites, o deslizar agrupa as atualizações, as imagens partilhadas têm um nome único e o diálogo Instapaper pede apenas uma sessão.\n- Testes: acompanhamento de feeds partilhados, migração 12→13, operações de pastas e passagem de imagens.\n- Verificações de auditoria: retirar uma estrela vai para cada conta do mesmo serviço que segue o feed, a reconciliação lê os feeds partilhados seguidos pela conta, uma desinscrição parcial limpa seguidores e fila da conta retirada, limpar a cache espera pelo fim de uma sincronização e a pasta de partilha guarda apenas uma imagem."
+    ),
     "2026-12-19|01:35|Marquer lu au défilement des listes" to ChangelogTranslation(
     "Marcar lido ao deslizar nas listas",
     "Um novo ajuste « Marcar lido ao deslizar » (Listas de artigos, desligado por omissão) marca como lido cada artigo não lido que ultrapassa um limiar situado a cerca de um artigo do topo ao deslizar uma lista com o dedo, incluindo favoritos e « Read later »; a vista revista segue a mesma regra e nada é desenhado no ecrã. Os saltos pelos botões cima/baixo não marcam nada, e o estado chega às contas como uma leitura normal."

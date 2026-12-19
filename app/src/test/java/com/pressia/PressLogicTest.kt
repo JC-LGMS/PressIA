@@ -1949,6 +1949,42 @@ class PressLogicTest {
         assertEquals(5, legacy.sortOrder)
     }
 
+    @Test fun `flux partage - abonnes fusionnes, retires et comptes`() {
+        val merged = com.pressia.data.mergeFeedFollowers("a\nb", "c", "b", "")
+        assertEquals(listOf("a", "b", "c"), com.pressia.data.parseFeedFollowers(merged))
+        assertEquals("a\nc", com.pressia.data.removeFeedFollower(merged, "b"))
+        val accounts = listOf(
+            com.pressia.data.CloudAccount("feedly#a", "feedly", "t1", userId = "u1"),
+            com.pressia.data.CloudAccount("feedly#b", "feedly", "t2", userId = "u2"),
+            com.pressia.data.CloudAccount("inoreader#c", "inoreader", "t3", userId = "u3")
+        )
+        val sub = com.pressia.data.local.SubscriptionEntity(
+            id = "feed/x", title = "X", provider = "feedly#a", followers = "feedly#a\nfeedly#b\ninoreader#c"
+        )
+        assertEquals(listOf("feedly#a", "feedly#b", "inoreader#c"),
+            com.pressia.data.feedFollowerAccounts(sub, accounts).map { it.id })
+        val rows = com.pressia.data.markAllReadRows(
+            listOf("feed/x"), emptyList(), mapOf("feed/x" to listOf("feedly#a", "feedly#b"))
+        )
+        assertEquals(listOf("feedly#a", "feedly#b"), rows.map { it.accountId })
+        assertEquals(listOf("feed/x", "feed/x"), rows.map { it.feedId })
+    }
+
+    @Test fun `etoile d un flux partage vise le compte source`() {
+        val feedlyA = com.pressia.data.CloudAccount("feedly#a", "feedly", "t1", userId = "u1")
+        val inoB = com.pressia.data.CloudAccount("inoreader#b", "inoreader", "t2", userId = "u2")
+        val accounts = listOf(feedlyA, inoB)
+        val target = com.pressia.data.laterActionTargetForArticle(
+            "inoreader#b", "feedly#a", false, "", accounts
+        )
+        assertEquals(inoB, target)
+        // Une marque déjà portée par un autre service reste chez lui.
+        val kept = com.pressia.data.laterActionTargetForArticle(
+            "feedly#a", "feedly#a", true, "inoreader", accounts
+        )
+        assertEquals(inoB, kept)
+    }
+
     @Test fun `registre de comptes aller-retour`() {
         val accounts = listOf(
             com.pressia.data.CloudAccount("feedly#aa", "feedly", "t1", "moi@ex.com"),
@@ -3091,30 +3127,44 @@ class PressLogicTest {
         assertEquals(feedly2, laterActionTarget("feedly#b", true, "feedly", listOf(feedly, feedly2)))
     }
 
-    @Test fun `destination d une etoile en lot - route et service`() {
-        // Application des règles : l'étoile est posée en lot, mais la route d'envoi et le
-        // service restent ceux de `setStarred` (voir `laterActionTarget`).
-        val feedly = com.pressia.data.CloudAccount("feedly#a", "feedly", "t1")
-        val ino = com.pressia.data.CloudAccount("inoreader#b", "inoreader", "t2")
-        val accounts = listOf(feedly, ino)
-        // Flux du compte visé : la route est le flux.
+    @Test fun `retrait d etoile partage vise tous les comptes du service`() {
+        val feedlyA = com.pressia.data.CloudAccount("feedly#a", "feedly", "t1")
+        val feedlyB = com.pressia.data.CloudAccount("feedly#b", "feedly", "t2")
+        val ino = com.pressia.data.CloudAccount("inoreader#c", "inoreader", "t3")
+        val accounts = listOf(feedlyA, feedlyB, ino)
+        // Flux partagé suivi par les deux comptes Feedly : le retrait part chez les deux.
         assertEquals(
-            com.pressia.data.StarTarget("feed/1", "feedly"),
-            com.pressia.data.starTargetFor("feed/1", "feedly#a", false, "", accounts)
+            listOf(feedlyA, feedlyB),
+            com.pressia.data.starActionTargets(
+                feedlyA, "feedly#a", "feedly#a\nfeedly#b", accounts
+            )
         )
-        // Marquage porté par l'autre service (flux partagé) : la route est le compte.
+        // Flux non suivi (tableau d'un compte) : tous les comptes du service.
         assertEquals(
-            com.pressia.data.StarTarget("inoreader#b", "inoreader"),
-            com.pressia.data.starTargetFor("feed/1", "feedly#a", true, "inoreader", accounts)
+            listOf(feedlyA, feedlyB),
+            com.pressia.data.starActionTargets(feedlyB, null, "", accounts)
         )
-        // Flux non suivi (tableau d'un compte) : identifiant du compte en route.
+        // Un flux sans compte (ou un service sans « Read later ») ne vise personne.
+        val local = com.pressia.data.CloudAccount("local", "local", "t")
         assertEquals(
-            com.pressia.data.StarTarget("inoreader#b", "inoreader"),
-            com.pressia.data.starTargetFor("feed/9", null, false, "inoreader", accounts)
+            emptyList<com.pressia.data.CloudAccount>(),
+            com.pressia.data.starActionTargets(local, "local", "", listOf(local))
         )
-        // Flux local, ou aucune provenance connue : étoile locale.
-        assertNull(com.pressia.data.starTargetFor("feed/1", "local", false, "", accounts))
-        assertNull(com.pressia.data.starTargetFor("feed/1", null, false, "", accounts))
+    }
+
+    @Test fun `la fusion garde le compte source de la ligne existante`() {
+        val prev = com.pressia.data.local.ArticleFlags(
+            id = "a1", starred = false, laterSaved = false, imageCached = false,
+            sourceAccount = "feedly#a"
+        )
+        val incoming = com.pressia.data.local.ArticleEntity(
+            id = "a1", feedId = "feed/x", title = "T", url = "https://x.invalid/1",
+            sourceAccount = "feedly#b"
+        )
+        assertEquals(
+            "feedly#a",
+            com.pressia.data.mergeIncomingArticle(incoming, prev, keepRead = false).sourceAccount
+        )
     }
 
     @Test fun `deplacement feedly garde les autres collections`() {

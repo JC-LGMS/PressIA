@@ -1512,8 +1512,11 @@ private suspend fun shareUri(ctx: android.content.Context, url: String): android
                 }
         }.getOrNull()
         if (bytes == null || bytes.isEmpty()) return@withContext null
-        val file = java.io.File(java.io.File(ctx.cacheDir, "partage").apply { mkdirs() },
-            "image." + imageExtension(bytes))
+        val name = ThumbStore.thumbFileName(url, imageExtension(bytes))
+        val dir = java.io.File(ctx.cacheDir, "partage").apply { mkdirs() }
+        // Un seul fichier partagé à la fois : les anciens (nom haché compris) ne servent plus.
+        dir.listFiles()?.forEach { it.delete() }
+        val file = java.io.File(dir, name)
         if (runCatching { file.writeBytes(bytes) }.isFailure) return@withContext null
         runCatching {
             androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", file)

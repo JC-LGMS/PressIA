@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Vérifie que la chaîne complète des migrations Room (v1 → v12) s'exécute et conserve les
+ * Vérifie que la chaîne complète des migrations Room (v1 → v13) s'exécute et conserve les
  * données. Les tests ordinaires partent d'une base neuve : une faute SQL dans une migration ne
  * se voyait qu'à la mise à jour réelle d'un utilisateur.
  */
@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class DatabaseMigrationTest {
 
     @Test
-    fun la_chaine_des_migrations_conserve_les_articles_et_cree_le_schema_v12() {
+    fun la_chaine_des_migrations_conserve_les_articles_et_cree_le_schema_v13() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-v1-test.db"
         ctx.deleteDatabase(name)
@@ -116,6 +116,22 @@ class DatabaseMigrationTest {
                 assertTrue(c.moveToFirst())
                 assertEquals(0, c.getInt(0))
                 assertEquals("", c.getString(1))
+            }
+            sql.query(
+                "SELECT `followers` FROM `subscriptions` WHERE `id` = 'f1'"
+            ).use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("", c.getString(0))
+            }
+            sql.query(
+                "SELECT `sourceAccount` FROM `articles` WHERE `id` = 'a1'"
+            ).use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("", c.getString(0))
+            }
+            sql.query("SELECT COUNT(*) FROM `sync_queue`").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
             }
             sql.query("SELECT COUNT(*) FROM `reading_events` WHERE `articleId` = 'a1'").use { c ->
                 assertTrue(c.moveToFirst())

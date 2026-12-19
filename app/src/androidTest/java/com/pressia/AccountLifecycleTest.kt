@@ -69,6 +69,29 @@ class AccountLifecycleTest : AppTest() {
             ) else emptyList()
     }
 
+    /** Feedly qui note les appels de lecture / retrait reçus par jeton (un par compte). */
+    private class RecordingFeedly : FeedProvider {
+        override val id = "feedly"
+        val reads = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, List<String>>>()
+        val unsaves = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, List<String>>>()
+        override suspend fun categories(token: String?): List<CategoryEntity> = emptyList()
+        override suspend fun subscriptions(token: String?): List<SubscriptionEntity> = emptyList()
+        override suspend fun stream(
+            token: String?, feedId: String?, categoryId: String?, max: Int,
+            continuation: String?, newerThanMs: Long?
+        ): StreamPage = StreamPage(emptyList())
+        override suspend fun markRead(token: String?, articleIds: List<String>) {
+            reads += token to articleIds
+        }
+        override suspend fun markUnread(token: String?, articleIds: List<String>) {}
+        override suspend fun markAllRead(token: String?, feedIds: List<String>) {}
+        override suspend fun markSaved(token: String?, articleIds: List<String>) {}
+        override suspend fun markUnsaved(token: String?, articleIds: List<String>) {
+            unsaves += token to articleIds
+        }
+        override suspend fun removeSubscription(token: String?, feedId: String) {}
+    }
+
     private suspend fun prepare(prefs: Prefs, starred: Boolean = true) {
         prefs.set(Prefs.MAX_ITEMS, 5000)
         prefs.set(Prefs.HISTORY_MONTHS, 0)
@@ -334,4 +357,219 @@ class AccountLifecycleTest : AppTest() {
             }
         }
     }
+    /**
+     * Un flux suivi par deux comptes du même service : lire ou retirer une étoile doit partir
+     * vers chaque compte (même flux => même identifiant d'article), et vider la file.
+     */
+    @Test
+    fun flux_partage_pousse_chaque_action_a_chaque_compte() = runBlocking {
+        withTimeout(180_000) {
+            val second = CloudAccount("feedly#bb", "feedly", "t2", "Compte B", "u2")
+            val prefs = Prefs(ctx)
+            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(feedAccount, second))))
+            prefs.set(Prefs.PROVIDER, feedAccount.provider)
+            prefs.set(Prefs.TOKEN, feedAccount.token)
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.upsertSubscriptions(
+                    listOf(
+                        SubscriptionEntity(
+                            id = feedId, title = "Partagé", url = "https://shared.invalid/rss",
+                            provider = feedAccount.id,
+                            followers = feedAccount.id + "\n" + second.id
+                        )
+                    )
+                )
+                dao.upsertArticles(
+                    listOf(
+                        ArticleEntity(
+                            id = "a1", feedId = feedId, title = "Un",
+                            url = "https://shared.invalid/1", published = 1_000L,
+                            sourceAccount = feedAccount.id
+                        ),
+                        ArticleEntity(
+                            id = "a2", feedId = feedId, title = "Deux",
+                            url = "https://shared.invalid/2", published = 2_000L,
+                            sourceAccount = feedAccount.id,
+                            laterSaved = true, laterProvider = "feedly"
+                        )
+                    )
+                )
+                val fake = RecordingFeedly()
+                val repo = PressRepository(ctx, db, prefs, feedly = fake)
+
+                repo.setRead("a1", false)
+                assertEquals(
+                    "chaque compte reçoit la lecture",
+                    setOf("t1", "t2"), fake.reads.map { it.first }.toSet()
+                )
+                assertTrue("chaque compte reçoit l'article lu", fake.reads.all { "a1" in it.second })
+                assertTrue("la file est vidée", dao.pendingSyncExcept(emptyList(), 1).isEmpty())
+
+                repo.setStarred("a2", false)
+                assertFalse("l'étoile locale est retirée", dao.article("a2")?.laterSaved == true)
+                assertEquals(
+                    "chaque compte reçoit le retrait",
+                    setOf("t1", "t2"), fake.unsaves.map { it.first }.toSet()
+                )
+                assertTrue("chaque compte reçoit l'article retiré", fake.unsaves.all { "a2" in it.second })
+                assertTrue("la file est vidée", dao.pendingSyncExcept(emptyList(), 1).isEmpty())
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /** La réconciliation d'un compte doit voir aussi les flux qu'il suit via `followers`. */
+    @Test
+    fun reconciliation_voit_les_flux_partages_suivis() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.upsertSubscriptions(
+                    listOf(
+                        SubscriptionEntity(
+                            id = feedId, title = "Partagé", url = "https://shared.invalid/rss",
+                            provider = feedAccount.id,
+                            followers = feedAccount.id + "\n" + otherAccount.id
+                        )
+                    )
+                )
+                dao.upsertArticles(
+                    listOf(
+                        ArticleEntity(
+                            id = "a1", feedId = feedId, title = "Un",
+                            url = "https://shared.invalid/1", published = 1_000L
+                        )
+                    )
+                )
+                assertEquals(
+                    listOf("a1"),
+                    dao.unreadStatesOfProvider(otherAccount.id).map { it.id }
+                )
+                assertEquals(
+                    listOf("a1"),
+                    dao.readStatesByIds(otherAccount.id, listOf("a1")).map { it.id }
+                )
+                assertTrue(
+                    "un compte étranger ne voit rien",
+                    dao.unreadStatesOfProvider("inoreader#zz").isEmpty()
+                )
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /**
+     * Les comptes expirés sont exclus de la file par leur identifiant : un flux partagé possédé
+     * par un compte expiré ne doit pas cacher les lignes du compte survivant.
+     */
+    @Test
+    fun file_ignore_le_compte_expire_sans_cacher_le_survivant() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.enqueueAll(
+                    listOf(
+                        SyncActionEntity(articleId = "a1", feedId = feedId, kind = "read"),
+                        SyncActionEntity(
+                            articleId = "a1", feedId = feedId, kind = "read",
+                            accountId = otherAccount.id
+                        ),
+                        SyncActionEntity(
+                            articleId = "a2", feedId = feedId, kind = "read",
+                            accountId = feedAccount.id
+                        )
+                    )
+                )
+                val page = dao.pendingSyncExcept(listOf(feedId, feedAccount.id), 0)
+                assertEquals(
+                    listOf(otherAccount.id),
+                    page.map { it.accountId }
+                )
+                assertEquals(3, dao.pendingSyncExcept(emptyList(), 1).size)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /** Retirer un flux d'un seul compte nettoie les abonnés et les actions en file de ce compte. */
+    @Test
+    fun desabonnement_partiel_nettoie_abonnes_et_file_du_compte_retire() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prefs.set(Prefs.ACCOUNTS, TokenVault.seal(AccountStore.encode(listOf(feedAccount, otherAccount))))
+            prefs.set(Prefs.PROVIDER, feedAccount.provider)
+            prefs.set(Prefs.TOKEN, feedAccount.token)
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.upsertSubscriptions(
+                    listOf(
+                        SubscriptionEntity(
+                            id = feedId, title = "Partagé", url = "https://shared.invalid/rss",
+                            provider = feedAccount.id,
+                            followers = feedAccount.id + "\n" + otherAccount.id
+                        )
+                    )
+                )
+                dao.upsertArticles(
+                    listOf(
+                        ArticleEntity(
+                            id = "a1", feedId = feedId, title = "Un",
+                            url = "https://shared.invalid/1", published = 1_000L
+                        )
+                    )
+                )
+                dao.enqueueAll(
+                    listOf(
+                        SyncActionEntity(
+                            articleId = "a1", feedId = feedId, kind = "read",
+                            accountId = feedAccount.id
+                        ),
+                        SyncActionEntity(
+                            articleId = "a1", feedId = feedId, kind = "read",
+                            accountId = otherAccount.id
+                        )
+                    )
+                )
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = RecordingFeedly(),
+                    inoreader = FakeInoreader(followed = true)
+                )
+                val ok = repo.withSyncLock {
+                    repo.deleteFeed(
+                        feedId,
+                        from = listOf(PressRepository.FeedFollower(feedAccount.id, feedId)),
+                        survivorId = otherAccount.id
+                    )
+                }
+                assertTrue("le retrait demandé réussit", ok)
+                val row = dao.subscription(feedId)!!
+                assertEquals("le flux est confié au survivant", otherAccount.id, row.provider)
+                assertEquals(
+                    "le compte retiré n'est plus abonné",
+                    listOf(otherAccount.id),
+                    com.pressia.data.parseFeedFollowers(row.followers)
+                )
+                val pending = dao.pendingSyncExcept(emptyList(), 1)
+                assertTrue(
+                    "les actions du compte retiré partent",
+                    pending.none { it.accountId == feedAccount.id }
+                )
+                assertEquals(listOf(otherAccount.id), pending.map { it.accountId })
+            } finally {
+                db.close()
+            }
+        }
+    }
+
 }

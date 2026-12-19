@@ -40,7 +40,9 @@ data class SubscriptionEntity(
     val iconUrl: String? = null,
     val unreadCount: Int = 0,
     val provider: String = "local",
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    /** Comptes qui suivent ce flux (identifiants de compte, un par ligne) ; un flux partagé a plusieurs entrées. */
+    val followers: String = ""
 )
 
 /** Article mis en cache pour lecture hors-ligne. */
@@ -93,7 +95,9 @@ data class ArticleEntity(
      * `subscriptions`, or la ligne disparaît quand le flux est supprimé — les favoris d'un flux
      * désabonné perdaient alors leur provenance. Cette copie la conserve.
      */
-    val feedTitle: String = ""
+    val feedTitle: String = "",
+    /** Compte qui a écrit cette ligne (sert à router les actions d'un flux partagé). */
+    val sourceAccount: String = ""
 )
 
 /** File de synchronisation bidirectionnelle : actions offline à pousser. */
@@ -113,7 +117,9 @@ data class SyncActionEntity(
     // Colonne héritée du compteur d'essais supprimé (une ligne définitivement refusée est
     // maintenant retirée tout de suite). Conservée pour ne pas imposer une migration : plus
     // personne ne la lit ni ne l'écrit.
-    val tries: Int = 0
+    val tries: Int = 0,
+    /** Compte visé quand un flux est suivi par plusieurs comptes (route explicite). */
+    val accountId: String? = null
 )
 
 /** Ligne de file réduite aux actions lu/non-lu (voir `undoneReadRows`). */
@@ -121,7 +127,8 @@ data class QueuedAction(
     val rowId: Long,
     val articleId: String,
     val kind: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val feedId: String? = null
 )
 
 /** Évènement de lecture pour les stats. */
@@ -349,7 +356,7 @@ interface PressDao {
      * retéléchargé à chaque fois).
      */
     @SuppressWarnings(androidx.room.RoomWarnings.CURSOR_MISMATCH)
-    @Query("SELECT id, starred, laterSaved, laterProvider, imageCached, unread, readAt, imageUrl, feedTitle, fullFetched, highlighted FROM articles WHERE id IN (:ids)")
+    @Query("SELECT id, starred, laterSaved, laterProvider, imageCached, unread, readAt, imageUrl, feedTitle, fullFetched, highlighted, sourceAccount FROM articles WHERE id IN (:ids)")
     suspend fun flagsOf(ids: List<String>): List<ArticleFlags>
     /**
      * Corps HTML des seuls articles déjà extraits (Readability), relu à part : `flagsOf` ne
@@ -431,7 +438,7 @@ interface PressDao {
     @Query("SELECT COUNT(*) FROM articles WHERE unread = 1 AND starred = 0 AND laterSaved = 0 AND feedId IN (:feedIds)")
     suspend fun feedsMarkableCount(feedIds: List<String>): Int
     /** Flux de chaque article (file de sync à l'unité, comme `setRead`). */
-    @Query("SELECT id, feedId FROM articles WHERE id IN (:ids)")
+    @Query("SELECT id, feedId, sourceAccount FROM articles WHERE id IN (:ids)")
     suspend fun feedOfIds(ids: List<String>): List<ArticleFeed>
     /**
      * Réconciliation du lu/non-lu distant : non-lus locaux des flux d'un compte, pour les
@@ -439,14 +446,14 @@ interface PressDao {
      * pour écarter les articles plus vieux que la fenêtre d'auto-lecture du service
      * (voir `beyondAutoRead`).
      */
-    @Query("SELECT a.id AS id, a.unread AS unread, a.published AS published FROM articles a JOIN subscriptions s ON s.id = a.feedId WHERE s.provider = :provider AND a.unread = 1")
+    @Query("SELECT a.id AS id, a.unread AS unread, a.published AS published FROM articles a JOIN subscriptions s ON s.id = a.feedId WHERE (s.provider = :provider OR instr(char(10) || s.followers || char(10), char(10) || :provider || char(10)) > 0) AND a.unread = 1")
     suspend fun unreadStatesOfProvider(provider: String): List<ReconcileState>
     /**
      * États locaux des **seules** entrées demandées : la réconciliation complète lit les non-lus
      * du compte une fois ([unreadStatesOfProvider]) puis ces états par paquet, au lieu de
      * recharger tous les non-lus à chaque paquet.
      */
-    @Query("SELECT a.id AS id, a.unread AS unread, a.published AS published FROM articles a JOIN subscriptions s ON s.id = a.feedId WHERE s.provider = :provider AND a.id IN (:ids)")
+    @Query("SELECT a.id AS id, a.unread AS unread, a.published AS published FROM articles a JOIN subscriptions s ON s.id = a.feedId WHERE (s.provider = :provider OR instr(char(10) || s.followers || char(10), char(10) || :provider || char(10)) > 0) AND a.id IN (:ids)")
     suspend fun readStatesByIds(provider: String, ids: List<String>): List<ReconcileState>
     @Query("UPDATE articles SET unread = 0, readAt = :now WHERE id IN (:ids)")
     suspend fun markIdsRead(ids: List<String>, now: Long)
@@ -458,7 +465,7 @@ interface PressDao {
     @Query("UPDATE articles SET highlighted = 0 WHERE highlighted = 1")
     suspend fun clearHighlighted()
     /** Filtres des règles : n'agir que sur ce qui n'est pas déjà dans l'état voulu (pas de poussée inutile). */
-    @Query("SELECT id FROM articles WHERE id IN (:ids) AND unread = 1")
+    @Query("SELECT id FROM articles WHERE id IN (:ids) AND unread = 1 AND starred = 0 AND laterSaved = 0")
     suspend fun unreadIdsOf(ids: List<String>): List<String>
     @Query("SELECT id FROM articles WHERE id IN (:ids) AND starred = 0 AND laterSaved = 0")
     suspend fun unstarredIdsOf(ids: List<String>): List<String>
@@ -661,7 +668,7 @@ interface PressDao {
      * en mémoire.
      */
     @Query(
-        "SELECT id, title, feedId, feedTitle, published, unread, titleHash FROM articles " +
+        "SELECT id, title, feedId, feedTitle, published, unread, titleHash, starred, laterSaved FROM articles " +
             "WHERE unread = 1 AND titleHash != '' AND titleHash IN (" +
             "SELECT titleHash FROM articles WHERE unread = 1 AND titleHash != '' " +
             "GROUP BY titleHash HAVING COUNT(*) > 1) ORDER BY published DESC, id DESC"
@@ -699,7 +706,7 @@ interface PressDao {
      */
     // `rowId` départage deux lignes de la même milliseconde : l'ordre de la file (et donc
     // l'ordre des actions d'un même article) doit rester celui de l'insertion.
-    @Query("SELECT * FROM sync_queue WHERE (:skipEmpty = 1 OR COALESCE(feedId, '') NOT IN (:skipFeeds)) ORDER BY createdAt, rowId LIMIT 100")
+    @Query("SELECT * FROM sync_queue WHERE (:skipEmpty = 1 OR (COALESCE(accountId, '') NOT IN (:skipFeeds) AND (COALESCE(accountId, '') != '' OR COALESCE(feedId, '') NOT IN (:skipFeeds)))) ORDER BY createdAt, rowId LIMIT 100")
     suspend fun pendingSyncExcept(skipFeeds: List<String>, skipEmpty: Int): List<SyncActionEntity>
     /** La file montante contient-elle au moins une ligne ? (`SELECT *` limité à 100 pour un booléen). */
     @Query("SELECT EXISTS(SELECT 1 FROM sync_queue)")
@@ -716,7 +723,7 @@ interface PressDao {
      * File lu/non-lu depuis une borne : un « unread » plus ancien que la page poussée ne peut
      * pas la défaire (voir `undoneReadRows`), inutile de relire toute la file à chaque page.
      */
-    @Query("SELECT rowId, articleId, kind, createdAt FROM sync_queue WHERE kind IN ('read', 'unread') AND createdAt >= :since")
+    @Query("SELECT rowId, articleId, kind, createdAt, feedId FROM sync_queue WHERE kind IN ('read', 'unread') AND createdAt >= :since")
     suspend fun pendingReadUnreadSince(since: Long): List<QueuedAction>
     /** Un marquage de masse attend d'être poussé ? (toute la file, même remarque.) */
     @Query("SELECT COUNT(*) FROM sync_queue WHERE kind = 'markAllRead'")
@@ -727,7 +734,7 @@ interface PressDao {
      * replongée du tableau, la **dernière** action par article l'emporte, y compris une
      * étoile posée pendant le téléchargement (lue après l'import, pas avant).
      */
-    @Query("SELECT rowId, articleId, kind, createdAt FROM sync_queue WHERE kind IN ('save','unsave') ORDER BY createdAt, rowId")
+    @Query("SELECT rowId, articleId, kind, createdAt, feedId FROM sync_queue WHERE kind IN ('save','unsave') ORDER BY createdAt, rowId")
     suspend fun pendingLaterActions(): List<QueuedAction>
     /** Retire plusieurs lignes d'un coup (une requête par paquet au lieu d'une par ligne). */
     @Query("DELETE FROM sync_queue WHERE rowId IN (:rowIds)")
@@ -737,6 +744,9 @@ interface PressDao {
      * liste vide (`IN ()` invalide) — l'appelant garde le cas courant. */
     @Query("DELETE FROM sync_queue WHERE feedId IN (:feedIds)")
     suspend fun deleteQueueOfFeeds(feedIds: List<String>): Int
+    /** Actions en file d'un compte retiré d'un flux : lignes de flux ou actions sur ses articles. */
+    @Query("DELETE FROM sync_queue WHERE COALESCE(accountId, '') IN (:accountIds) AND (feedId = :feedId OR articleId IN (SELECT id FROM articles WHERE feedId = :feedId))")
+    suspend fun deleteQueuedAccountActionsOfFeed(feedId: String, accountIds: List<String>): Int
     @Query("DELETE FROM sync_queue")
     suspend fun clearQueue()
 
@@ -882,7 +892,9 @@ data class DuplicateRow(
     val feedTitle: String,
     val published: Long,
     val unread: Boolean,
-    val titleHash: String
+    val titleHash: String,
+    val starred: Boolean = false,
+    val laterSaved: Boolean = false
 )
 /** Article dont les images restent à récupérer (voir [PressDao.articlesPendingImages]). */
 data class PendingArticleImages(
@@ -945,7 +957,8 @@ data class ArticleFlags(
     val fullFetched: Boolean = false,
     val content: String? = null,
     /** Surbrillance des règles, conservée à travers la resynchronisation (recalculée ensuite). */
-    val highlighted: Boolean = false
+    val highlighted: Boolean = false,
+    val sourceAccount: String = ""
 )
 
 /**
@@ -955,7 +968,7 @@ data class ArticleFlags(
  */
 data class ReconcileState(val id: String, val unread: Boolean, val published: Long = 0L)
 /** Flux d'articles connus (file de sync à l'unité, voir `markArticlesRead`). */
-data class ArticleFeed(val id: String, val feedId: String)
+data class ArticleFeed(val id: String, val feedId: String, val sourceAccount: String = "")
 
 /**
  * Plafond du HTML gardé par article (corps du flux ou extraction Readability), en caractères.
@@ -984,7 +997,7 @@ fun capArticleHtml(html: String?): String? =
  */
 internal const val ARTICLE_LIST_COLUMNS =
     "id, feedId, title, author, url, '' AS summary, '' AS content, imageUrl, published, " +
-        "unread, starred, laterSaved, fullFetched, imageCached, titleHash, readAt, feedTitle, laterProvider, highlighted"
+        "unread, starred, laterSaved, fullFetched, imageCached, titleHash, readAt, feedTitle, laterProvider, highlighted, sourceAccount"
 
 /**
  * Index de recherche FTS4, **à contenu externe** (les textes ne sont pas dupliqués : l'index
@@ -1030,7 +1043,7 @@ val ARTICLE_FTS_CALLBACK = object : RoomDatabase.Callback() {
 
 @Database(
     entities = [CategoryEntity::class, SubscriptionEntity::class, ArticleEntity::class, SyncActionEntity::class, ReadingEventEntity::class, ExtractEventEntity::class],
-    version = 12, exportSchema = true
+    version = 13, exportSchema = true
 )
 abstract class PressDatabase : RoomDatabase() {
     abstract fun dao(): PressDao
@@ -1177,11 +1190,21 @@ abstract class PressDatabase : RoomDatabase() {
             }
         }
 
+        /** v12 -> v13 : suivi des comptes d'un flux partage (followers), compte d'origine de
+         *  l'article (sourceAccount) et route de compte explicite dans la file (accountId). */
+        val MIGRATION_12_13 = object : androidx.room.migration.Migration(12, 13) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `followers` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `articles` ADD COLUMN `sourceAccount` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sync_queue` ADD COLUMN `accountId` TEXT")
+            }
+        }
+
         /** Toutes les migrations dans l'ordre, pour l'ouverture et les tests de migration. */
         val ALL_MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-            MIGRATION_11_12
+            MIGRATION_11_12, MIGRATION_12_13
         )
     }
 }

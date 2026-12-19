@@ -64,14 +64,16 @@ internal fun preserveSharedFeedOwner(
         // Ancienne base : propriétaire écrit avec le seul nom du service (« feedly »).
         (!existing.provider.contains('#') && providerBase(existing.provider) == providerBase(accountId))
     )
+    val followers = mergeFeedFollowers(existing?.followers, existing?.provider, accountId)
     if (existing != null && !sameOwner) {
         return incoming.copy(
             sortOrder = sortOrder,
             provider = existing.provider,
-            categoryId = existing.categoryId
+            categoryId = existing.categoryId,
+            followers = followers
         )
     }
-    return incoming.copy(sortOrder = sortOrder)
+    return incoming.copy(sortOrder = sortOrder, followers = followers)
 }
 
 /**
@@ -145,7 +147,7 @@ class PressRepository(
         accountService = accountService,
         // L'écriture d'articles garde le verrou du dépôt (`articlesMutex`) : c'est lui qui
         // sérialise la synchro et les gestes de l'utilisateur.
-        storeArticles = { list, cutoff -> storeArticles(list, keepReadBeforeMs = cutoff) },
+        storeArticles = { list, cutoff, src -> storeArticles(list, keepReadBeforeMs = cutoff, sourceAccount = src.orEmpty()) },
         cutoffFor = { cutoffFor(it) },
         // La clé est l'identifiant du compte, pas son libellé de service : deux comptes
         // Inoreader en 429 ne doivent pas s'écraser dans la table.
@@ -295,6 +297,14 @@ class PressRepository(
         val survivor = remaining.firstOrNull {
             it.service == providerBase(accountId) && it.id != accountId
         }
+        // Un flux réaffecté à un jumeau du même service garde ses actions en file : les
+        // identifiants d'articles sont les mêmes et le jumeau les acceptera (suivi confirmé par
+        // la liste `followers`). Pour un autre service, les identifiants diffèrent : on purge.
+        val queueKeep = if (survivor != null) {
+            dao.subscriptions()
+                .filter { it.provider == accountId && parseFeedFollowers(it.followers).contains(survivor.id) }
+                .map { it.id }.toSet()
+        } else emptySet()
         if (survivor != null) {
             dao.reassignSubscriptions(accountId, survivor.id)
         } else {
@@ -365,6 +375,10 @@ class PressRepository(
             // variante **sûre** épargne les favoris et le « Read later » d'un flux non suivi —
             // ceux d'un autre compte, notamment, ne doivent pas disparaître avec celui-ci.
             dao.deleteUnsavedOrphanArticles()
+            dao.subscriptions().filter { parseFeedFollowers(it.followers).contains(accountId) }
+                .forEach { row ->
+                    dao.upsertSubscriptions(listOf(row.copy(followers = removeFeedFollower(row.followers, accountId))))
+                }
         }
         // La base est propre : retirer le compte du registre (et ses alertes) maintenant.
         accountService.remove(accountId)
@@ -373,7 +387,8 @@ class PressRepository(
         // (au plus leurs lectures s'affichent sous « Flux supprimé »). Seule la file montante
         // du compte part avec lui — y compris les lignes « par compte » du marquage global,
         // qui portent son identifiant dans `feedId`.
-        (feedsBefore + accountId).distinct().chunked(500).forEach { dao.deleteQueueOfFeeds(it) }
+        ((feedsBefore.filterNot { it in queueKeep }) + accountId).distinct()
+            .chunked(500).forEach { dao.deleteQueueOfFeeds(it) }
 
         // Deux comptes du même service : le marquage est rangé par service, si bien que
         // `clearLaterOrphans` ci-dessus a pu retirer du survivant une marque d'article non
@@ -721,11 +736,17 @@ class PressRepository(
             val a = dao.feedOfIds(listOf(id)).firstOrNull() ?: return@withLock false
             dao.setRead(id, unread, if (!unread) System.currentTimeMillis() else null)
             // Sans aucun compte connecté, la file montante n'a aucun sens : l'état reste local.
-            // Un article de flux local n'a pas de compte à qui pousser non plus.
-            if (accountService.all().isNotEmpty() && !isLocalProvider(dao.subscription(a.feedId)?.provider)) {
-                dao.enqueue(SyncActionEntity(articleId = id, feedId = a.feedId, kind = if (unread) "unread" else "read"))
-                true
-            } else false
+            // Un flux partagé produit une ligne par compte qui le suit (même identifiant d'article
+            // pour deux comptes du même service) ; un flux local n'en produit aucune.
+            val accounts = accountService.all()
+            if (accounts.isEmpty()) false else {
+                val targets = articleTargetAccounts(dao.subscription(a.feedId), a.sourceAccount, accounts)
+                val kind = if (unread) "unread" else "read"
+                targets.forEach { acc ->
+                    dao.enqueue(SyncActionEntity(articleId = id, feedId = a.feedId, kind = kind, accountId = acc.id))
+                }
+                targets.isNotEmpty()
+            }
         }
         // Hors du verrou : la poussée fait du réseau (toute la file peut partir d'ici) et
         // retenait sinon `storeArticles` et le marquage des images pendant des secondes.
@@ -747,13 +768,13 @@ class PressRepository(
         val queued = articlesMutex.withLock {
             val a = dao.feedOfIds(listOf(id)).firstOrNull() ?: return@withLock false
             val accounts = accountService.all()
-            val owner = dao.subscription(a.feedId)?.provider
+            val sub = dao.subscription(a.feedId)
+            val owner = sub?.provider
             val flags = dao.flagsOf(listOf(id)).firstOrNull()
-            // Le compte visé par l'étoile : le service qui porte déjà le marquage s'il y en
-            // a un (flux partagé : le retrait doit partir chez lui), sinon le compte du flux.
-            // Voir `laterActionTarget`.
-            val target = laterActionTarget(
-                owner, flags?.laterSaved == true, flags?.laterProvider.orEmpty(), accounts
+            // Le compte visé par l'étoile : le compte qui a écrit cette ligne (sourceAccount) quand
+            // son service suit « Read later », sinon la règle historique `laterActionTarget`.
+            val target = laterActionTargetForArticle(
+                a.sourceAccount, owner, flags?.laterSaved == true, flags?.laterProvider.orEmpty(), accounts
             )
             if (target != null && providerUsesSaved(target.id)) {
                 // Pas de favori local pour ces comptes (leur étoile = « Read later »), mais on
@@ -768,9 +789,20 @@ class PressRepository(
                 // Le flux reste la cible quand l'étoile va à son compte ; sinon la ligne porte
                 // l'identifiant du compte, seul moyen pour `accountFor` de savoir à qui
                 // l'action s'adresse (flux non suivi, ou autre service sur un flux partagé).
+                // Un retrait part vers tous les comptes du service qui peuvent porter la marque
+                // (flux partagé, ou tableau d'un flux non suivi) : sinon la replongée la remet.
                 val ownerAccount = owner?.let { o -> accounts.firstOrNull { sameAccount(it.id, o) } }
-                val route = if (ownerAccount?.id == target.id) a.feedId else target.id
-                dao.enqueue(SyncActionEntity(articleId = id, feedId = route, kind = if (starred) "save" else "unsave"))
+                val targets = if (starred) listOf(target)
+                else starActionTargets(target, owner, sub?.followers, accounts).ifEmpty { listOf(target) }
+                targets.forEach { acc ->
+                    val route = if (ownerAccount?.id == acc.id) a.feedId else acc.id
+                    dao.enqueue(
+                        SyncActionEntity(
+                            articleId = id, feedId = route,
+                            kind = if (starred) "save" else "unsave", accountId = acc.id
+                        )
+                    )
+                }
                 true
             } else {
                 dao.setStarred(id, starred)
@@ -796,29 +828,38 @@ class PressRepository(
         var queued = 0
         articlesMutex.withLock {
             val accounts = accountService.all()
-            val feeds = ids.chunked(500).flatMap { dao.feedOfIds(it) }.associate { it.id to it.feedId }
+            val articleFeeds = ids.chunked(500).flatMap { dao.feedOfIds(it) }.associateBy { it.id }
+            val feeds = articleFeeds.mapValues { it.value.feedId }
+            val sources = articleFeeds.mapValues { it.value.sourceAccount }
             val owners = dao.subscriptions().associate { it.id to it.provider }
             val flags = ids.chunked(500).flatMap { dao.flagsOf(it) }.associateBy { it.id }
             val local = ArrayList<String>()
-            // Route d'envoi (flux de son compte, ou identifiant du compte) + service → articles.
-            val cloud = LinkedHashMap<StarTarget, MutableList<String>>()
+            // Route d'envoi (flux de son compte, ou identifiant du compte) + service + compte → articles.
+            val cloud = LinkedHashMap<Pair<StarTarget, String>, MutableList<String>>()
             ids.forEach { id ->
                 val feedId = feeds[id] ?: return@forEach
                 val f = flags[id]
-                val target = starTargetFor(
-                    feedId, owners[feedId], f?.laterSaved == true, f?.laterProvider.orEmpty(), accounts
+                val targetAcc = laterActionTargetForArticle(
+                    sources[id], owners[feedId], f?.laterSaved == true, f?.laterProvider.orEmpty(), accounts
                 )
+                val target = targetAcc?.takeIf { providerUsesSaved(it.id) }?.let { acc ->
+                    val ownerAccount = owners[feedId]?.let { o -> accounts.firstOrNull { sameAccount(it.id, o) } }
+                    val route = if (ownerAccount?.id == acc.id) feedId else acc.id
+                    StarTarget(route, providerBase(acc.id)) to acc.id
+                }
                 if (target == null) local += id else cloud.getOrPut(target) { ArrayList() } += id
             }
             local.chunked(500).forEach { dao.markStarred(it) }
-            cloud.forEach { (target, list) ->
+            cloud.forEach { (targetKey, list) ->
+                val target = targetKey.first
+                val accountId = targetKey.second
                 list.chunked(500).forEach { chunk ->
                     // Même règle que `setStarred` : pas de favori local pour ces comptes.
                     dao.unmarkStarred(chunk)
                     dao.markLaterSaved(chunk)
                     dao.setLaterProvider(chunk, target.service)
                     dao.enqueueAll(chunk.map {
-                        SyncActionEntity(articleId = it, feedId = target.route, kind = "save")
+                        SyncActionEntity(articleId = it, feedId = target.route, kind = "save", accountId = accountId)
                     })
                 }
                 queued += list.size
@@ -863,12 +904,17 @@ class PressRepository(
                     // Les flux locaux sont déjà marqués en SQL : inutile de les enfiler, et un
                     // dossier mixte local + cloud garde ainsi le marquage de masse.
                     val rows = when {
-                        feedIds.isEmpty() -> markAllReadRows(emptyList(), accountIds)
+                        feedIds.isEmpty() -> if (accountIds.isEmpty()) emptyList() else markAllReadRows(emptyList(), accountIds)
                         else -> {
-                            val cloudFeeds = feedIds.filter { id ->
-                                dao.subscription(id)?.provider?.let { !isLocalProvider(it) } == true
+                            val subsById = dao.subscriptions().associateBy { it.id }
+                            val cloudFeeds = feedIds.filter { id -> subsById[id]?.provider?.let { !isLocalProvider(it) } == true }
+                            if (cloudFeeds.isEmpty()) emptyList() else {
+                                val accts = accountService.all()
+                                val followersByFeed = cloudFeeds.associateWith { fid ->
+                                    feedFollowerAccounts(subsById[fid], accts).map { it.id }
+                                }.filterValues { it.isNotEmpty() }
+                                markAllReadRows(cloudFeeds, emptyList(), followersByFeed)
                             }
-                            if (cloudFeeds.isEmpty()) emptyList() else markAllReadRows(cloudFeeds, emptyList())
                         }
                     }
                     if (rows.isNotEmpty()) dao.enqueueAll(rows)
@@ -918,7 +964,7 @@ class PressRepository(
     private suspend fun bulkMarkAllReadAvailable(feedIds: List<String>): Boolean {
         val accounts = accountService.all()
         if (feedIds.isEmpty()) {
-            return accounts.isNotEmpty() && accounts.map { it.service }.distinct()
+            return accounts.isEmpty() || accounts.map { it.service }.distinct()
                 .all { providerFor(it).bulkMarkAllRead }
         }
         val services = feedIds.mapNotNull { dao.subscription(it)?.provider }
@@ -960,11 +1006,15 @@ class PressRepository(
      */
     suspend fun markArticlesRead(ids: List<String>) = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext
+        // Les marquages groupés (règles, recherche, doublons, menu) ne touchent jamais un favori
+        // ni un « Read later » : même règle que `markAllRead`.
+        val markable = ids.chunked(500).flatMap { dao.unreadIdsOf(it) }
+        if (markable.isEmpty()) return@withContext
         val now = System.currentTimeMillis()
         // Mise à jour et mise en file sous le verrou des articles : `storeArticles` lit les
         // drapeaux puis remplace la ligne entière, et un marquage glissé entre les deux serait
         // perdu (irréparable pour un flux local). La poussée reste dehors : elle fait du réseau.
-        val rows = articlesMutex.withLock { markReadLocked(ids, now) }
+        val rows = articlesMutex.withLock { markReadLocked(markable, now) }
         scheduleWidgetRefresh()
         if (rows > 0) pushWithProgress(rows)
     }
@@ -977,10 +1027,11 @@ class PressRepository(
     suspend fun markScrolledRead(ids: List<String>): Int = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext 0
         val now = System.currentTimeMillis()
-        val rows = articlesMutex.withLock { markReadLocked(ids, now) }
-        scheduleWidgetRefresh()
-        rows
+        articlesMutex.withLock { markReadLocked(ids, now) }
     }
+
+    /** Rafraîchit les widgets maintenant (appel différé après un défilement groupé). */
+    suspend fun refreshWidgetsNow() = scheduleWidgetRefresh()
 
     /**
      * Corps de [markArticlesRead] et du repli de [markAllRead], **verrou des articles déjà
@@ -989,20 +1040,29 @@ class PressRepository(
     private suspend fun markReadLocked(ids: List<String>, now: Long): Int {
         if (ids.isEmpty()) return 0
         ids.chunked(500).forEach { dao.markIdsRead(it, now) }
-        if (accountService.all().isEmpty()) return 0
+        return queueReadActions(ids, "read")
+    }
+
+    /** Enfile une action lu/non-lu vers chaque compte qui suit le flux de l'article. */
+    private suspend fun queueReadActions(ids: List<String>, kind: String): Int {
+        val accounts = accountService.all()
+        if (accounts.isEmpty()) return 0
         // Les articles des flux locaux restent purement locaux : inutile de les enfiler,
         // `pushPage` les jetterait ensuite (des milliers de lignes pour rien).
-        val providers = dao.subscriptions().associate { it.id to it.provider }
-        val actions = ids.chunked(500).flatMap { chunk ->
-            val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
-            chunk.mapNotNull { id ->
-                val feedId = feeds[id].orEmpty()
-                if (isLocalProvider(providers[feedId])) null
-                else SyncActionEntity(articleId = id, feedId = feedId, kind = "read")
+        val subs = dao.subscriptions().associateBy { it.id }
+        var queued = 0
+        ids.chunked(500).forEach { chunk ->
+            val actions = ArrayList<SyncActionEntity>()
+            dao.feedOfIds(chunk).forEach { a ->
+                val sub = subs[a.feedId]
+                articleTargetAccounts(sub, a.sourceAccount, accounts).forEach { acc ->
+                    actions += SyncActionEntity(articleId = a.id, feedId = a.feedId, kind = kind, accountId = acc.id)
+                }
             }
+            if (actions.isNotEmpty()) dao.enqueueAll(actions)
+            queued += actions.size
         }
-        dao.enqueueAll(actions)
-        return actions.size
+        return queued
     }
     /**
      * Inverse de [markArticlesRead] (bouton « Annuler » après un marquage groupé) : les
@@ -1014,19 +1074,7 @@ class PressRepository(
         // Même verrou que [markArticlesRead] (voir sa remarque).
         val rows = articlesMutex.withLock {
             ids.chunked(500).forEach { dao.markIdsUnread(it) }
-            if (accountService.all().isEmpty()) 0 else {
-                val providers = dao.subscriptions().associate { it.id to it.provider }
-                val actions = ids.chunked(500).flatMap { chunk ->
-                    val feeds = dao.feedOfIds(chunk).associate { it.id to it.feedId }
-                    chunk.mapNotNull { id ->
-                        val feedId = feeds[id].orEmpty()
-                        if (isLocalProvider(providers[feedId])) null
-                        else SyncActionEntity(articleId = id, feedId = feedId, kind = "unread")
-                    }
-                }
-                dao.enqueueAll(actions)
-                actions.size
-            }
+            queueReadActions(ids, "unread")
         }
         scheduleWidgetRefresh()
         if (rows > 0) pushWithProgress(rows)
@@ -1649,7 +1697,9 @@ class PressRepository(
             val keep = (prefsData[Prefs.MAX_ITEMS] ?: 1000).coerceAtLeast(1)
             val cutoff = historyCutoffMs(System.currentTimeMillis(), prefsData[Prefs.HISTORY_MONTHS] ?: Prefs.HISTORY_MONTHS_DEFAULT)
             val counts = dao.quotaCounts().associate { it.feedId to it.c }.toMutableMap()
-            val subs = dao.subscriptions().filter { sameAccount(it.provider, account.id) }
+            val subs = dao.subscriptions().filter {
+                sameAccount(it.provider, account.id) || parseFeedFollowers(it.followers).contains(account.id)
+            }
             // Compteurs déjà remontés par le backfill si joignables : pas de 3e appel au même
             // endpoint (sinon `provisionHistory` les récupère lui-même, avec son nouvel essai).
             // Fenêtre serveur comme le backfill : à 1 mois, Feedly coupe côté serveur.
@@ -1952,7 +2002,7 @@ class PressRepository(
             if (feedId != null) {
                 // Périmètre restreint : le flux seul, comme avant (ni dossiers ni compteurs).
                 val only = p.stream(account.token, feedId, null, max)
-                val added = storeArticles(only.articles, keepReadBeforeMs = cutoffFor(p.id))
+                val added = storeArticles(only.articles, keepReadBeforeMs = cutoffFor(p.id), sourceAccount = account.id)
                 // Le jeton a parlé : la session est bonne, on oublie une éventuelle alerte.
                 accountService.clearExpired(account.id)
                 return added
@@ -2016,7 +2066,7 @@ class PressRepository(
                     "abonnements vides côté service alors que $knownSubs sont connus — passe refusée"
                 )
             }
-            var added = storeArticles(page.articles, keepReadBeforeMs = cutoffFor(p.id))
+            var added = storeArticles(page.articles, keepReadBeforeMs = cutoffFor(p.id), sourceAccount = account.id)
             val subIds = subs.map { it.id }.toSet()
             val serverUnread = rawCounts?.filterKeys { it in subIds }
             android.util.Log.i(
@@ -2039,9 +2089,13 @@ class PressRepository(
                 val current = dao.subscriptions()
                 val ranks = current.associate { it.id to it.sortOrder }
                 val owners = current.associateBy { it.id }
+                val subIds = subs.map { it.id }.toSet()
+                val otherFollowedBefore = current.filter {
+                    it.provider != account.id && parseFeedFollowers(it.followers).contains(account.id)
+                }
                 val gone = removedFeeds(
                     current.filter { sameAccount(it.provider, account.id) }.map { it.id }.toSet(),
-                    subs.map { it.id }.toSet()
+                    subIds
                 )
                 // Remplacement atomique : une coupure entre l'effacement et la réinsertion laissait
                 // le compte sans abonnements (et leurs articles sans flux).
@@ -2054,6 +2108,10 @@ class PressRepository(
                         // flux et renvoyait le désabonnement au seul dernier synchronisé.
                         preserveSharedFeedOwner(s, owners[s.id], account.id, ranks[s.id] ?: 0)
                     })
+                    otherFollowedBefore.filter { it.id !in subIds }.forEach { row ->
+                        val cleaned = row.copy(followers = removeFeedFollower(row.followers, account.id))
+                        if (cleaned.followers != row.followers) dao.upsertSubscriptions(listOf(cleaned))
+                    }
                 }
                 // Flux désabonnés côté compte : leurs articles partent avec eux (sinon orphelins
                 // visibles partout : global, non-lus, favoris), avec leurs HTML extraits
@@ -2082,7 +2140,10 @@ class PressRepository(
                         val row = owners[id]
                         when (val keeper = feedKeeper(followed.map { it.first to it.second?.contains(key) })) {
                             is FeedKeeper.Account -> row?.let {
-                                dao.upsertSubscriptions(listOf(it.copy(provider = keeper.accountId)))
+                                val followers = mergeFeedFollowers(
+                                    removeFeedFollower(it.followers, account.id), keeper.accountId
+                                )
+                                dao.upsertSubscriptions(listOf(it.copy(provider = keeper.accountId, followers = followers)))
                             }
                             FeedKeeper.Unknown -> {
                                 // La ligne a été effacée par `clearSubscriptionsOf` : on la
@@ -2326,6 +2387,10 @@ class PressRepository(
             val current = dao.subscriptions()
             val ranks = current.associate { it.id to it.sortOrder }
             val owners = current.associateBy { it.id }
+            val subIds = subs.map { it.id }.toSet()
+            val otherFollowedBefore = current.filter {
+                it.provider != account.id && parseFeedFollowers(it.followers).contains(account.id)
+            }
             // Effacement et réinsertion dans une seule transaction : un processus tué entre
             // les deux laissait le compte sans abonnements (même motif que `syncAccount`).
             db.withTransaction {
@@ -2335,6 +2400,10 @@ class PressRepository(
                     // propriétaire (sinon désabonnement et dossiers basculent au mauvais compte).
                     preserveSharedFeedOwner(s, owners[s.id], account.id, ranks[s.id] ?: 0)
                 })
+                otherFollowedBefore.filter { it.id !in subIds }.forEach { row ->
+                    val cleaned = row.copy(followers = removeFeedFollower(row.followers, account.id))
+                    if (cleaned.followers != row.followers) dao.upsertSubscriptions(listOf(cleaned))
+                }
             }
             // Les flux sont connus dès maintenant : l'accueil les affiche sans attendre les
             // milliers d'articles qui suivent.
@@ -2476,7 +2545,8 @@ class PressRepository(
             added += storeArticles(
                 capByQuota(fresh, counts, known, keep),
                 keepReadBeforeMs = cutoffFor(p.id),
-                pendingReads = pendingReads
+                pendingReads = pendingReads,
+                sourceAccount = account.id
             )
             seen += page.articles.size
             if (feedSaturated(counts[feedId] ?: 0, keep, mine.any { it.id in known })) break
@@ -2584,7 +2654,8 @@ class PressRepository(
             added += storeArticles(
                 capByQuota(fresh, counts, known, keep),
                 keepReadBeforeMs = cutoffFor(p.id),
-                pendingReads = pendingReads
+                pendingReads = pendingReads,
+                sourceAccount = account.id
             )
             seen += page.articles.size
             onProgress?.invoke(seen)
@@ -2619,9 +2690,10 @@ class PressRepository(
         articles: List<ArticleEntity>,
         keepRead: Boolean = false,
         keepReadBeforeMs: Long? = null,
-        pendingReads: Set<String>? = null
+        pendingReads: Set<String>? = null,
+        sourceAccount: String = ""
     ): Int = articlesMutex.withLock {
-        storeArticlesLocked(articles, keepRead, keepReadBeforeMs, pendingReads)
+        storeArticlesLocked(articles, keepRead, keepReadBeforeMs, pendingReads, sourceAccount)
     }
 
     /** Corps de [storeArticles], verrou des articles déjà pris. */
@@ -2629,7 +2701,8 @@ class PressRepository(
         articles: List<ArticleEntity>,
         keepRead: Boolean,
         keepReadBeforeMs: Long?,
-        pendingReads: Set<String>?
+        pendingReads: Set<String>?,
+        sourceAccount: String = ""
     ): Int {
         if (articles.isEmpty()) return 0
         val known = HashSet<String>()
@@ -2659,7 +2732,11 @@ class PressRepository(
         // Le HTML est plafonné à l'écriture : une ligne plus grosse que la fenêtre de curseur
         // d'Android (~2 Mo) rend la liste d'articles illisible (crash « CursorWindow »).
         val capped = tagged.map { a ->
-            a.copy(summary = capArticleHtml(a.summary), content = capArticleHtml(a.content))
+            a.copy(
+                summary = capArticleHtml(a.summary),
+                content = capArticleHtml(a.content),
+                sourceAccount = a.sourceAccount.ifBlank { sourceAccount }
+            )
         }
         // Lectures encore dans la file montante : la descente ne doit pas les défaire (voir
         // mergeIncomingArticle). Un appelant qui écrit en boucle (paginations) la lit une fois
@@ -2953,7 +3030,7 @@ class PressRepository(
             // « non lu » sortent de la file (le serveur n'a jamais vu le lu) — voir
             // [undoneReadRows]. Ce qui est déjà parti garde son « non lu » et sera corrigé.
             val undone = undoneReadRows(
-                pending.map { QueuedAction(it.rowId, it.articleId, it.kind, it.createdAt) },
+                pending.map { QueuedAction(it.rowId, it.articleId, it.kind, it.createdAt, it.feedId) },
                 // Borné au haut de page : un « unread » plus ancien qu'elle ne peut pas la
                 // défaire, relire toute la file à chaque page coûtait des dizaines de milliers
                 // de lignes sur un marquage groupé.
@@ -3009,7 +3086,9 @@ class PressRepository(
         // ligne, et une page de 100 lignes d'un même flux faisait 100 requêtes identiques.
         val accountCache = HashMap<String, CloudAccount?>()
         suspend fun accountOf(a: SyncActionEntity): CloudAccount? {
-            val key = a.feedId ?: a.articleId
+            // La route explicite d'un flux partagé distingue deux comptes qui portent le même
+            // feedId : sans elle ici, toutes leurs lignes partaient vers le premier résolu.
+            val key = a.accountId.orEmpty() + "|" + (a.feedId ?: a.articleId)
             if (accountCache.containsKey(key)) return accountCache[key]
             return accountFor(a, accounts).also { accountCache[key] = it }
         }
@@ -3108,38 +3187,53 @@ class PressRepository(
                     // l'utilisateur venait de marquer lus.
                     "markAllRead" -> {
                         val push = markAllReadPush(run, accounts.map { it.id }.toSet())
-                        // Un compte déjà marqué expiré répondrait 401 : le viser garderait la
-                        // ligne en file à chaque passe (« envoi des modifications » sans fin).
-                        // On sert les comptes joignables et on retire la ligne ; si **tous**
-                        // sont expirés, elle attend la reconnexion sans aucun appel réseau.
+                        // Un compte déjà marqué expiré répondrait 401 : sa ligne reste en file
+                        // pour la reconnexion, sans aucun appel réseau.
                         val expired = accountService.expired()
                         val targets = markAllReadTargets(push, accounts, expired)
-                        if (push.nothing) drop(run)
-                        else if (push.global && targets.isEmpty()) {
-                            // Rien à joindre : la ligne reste (le bandeau « session expirée »
-                            // est déjà affiché). Le compte la recevra à sa reconnexion.
-                        } else runCatching {
-                            if (push.feedIds.isNotEmpty()) p.markAllRead(account.token, push.feedIds)
-                            // « Tout le compte » : une ligne **globale** vise tous les comptes
-                            // cloud joignables ; une ligne **par compte** ne vise que lui.
-                            // Un échec reporte la ligne entière — le marquage est idempotent,
-                            // les comptes déjà servis le seront à nouveau sans dommage.
-                            targets.forEach { acc ->
-                                runCatching { providerFor(acc.provider).markAllReadGlobal(acc.token) }
-                                    .onSuccess { accountService.clearExpired(acc.id) }
-                                    .onFailure { e ->
-                                        if (e is CancellationException) throw e
-                                        noteRateLimit(e, acc.id, acc.label)
-                                        if (isAuthFailure(e)) accountService.markExpired(acc.id)
-                                        throw e
+                        suspend fun serveGlobal(acc: CloudAccount) = runCatching {
+                            providerFor(acc.provider).markAllReadGlobal(acc.token)
+                        }.onSuccess { accountService.clearExpired(acc.id) }
+                            .onFailure { e ->
+                                if (e is CancellationException) throw e
+                                noteRateLimit(e, acc.id, acc.label)
+                                if (isAuthFailure(e)) accountService.markExpired(acc.id)
+                                throw e
+                            }
+                        when {
+                            push.nothing -> drop(run)
+                            push.accountId != null -> {
+                                val target = accounts.firstOrNull { it.id == push.accountId }
+                                if (target == null) drop(run)
+                                else if (target.id in expired) {
+                                    // Rien à joindre : la ligne attend la reconnexion.
+                                } else runCatching { serveGlobal(target) }
+                                    .onSuccess { drop(run) }
+                                    .onFailure {
+                                        if (it is CancellationException) throw it
+                                        postpone(run, it)
                                     }
                             }
-                        }
-                            .onSuccess { drop(run) }
-                            .onFailure {
-                                if (it is CancellationException) throw it
-                                postpone(run, it)
+                            push.global && targets.isEmpty() -> {
+                                // Comptes expirés : la ligne reste jusqu'à leur reconnexion.
                             }
+                            push.feedIds.isNotEmpty() && account.id in expired -> {
+                                // Ligne de flux d'un compte expiré : pas d'appel, on la garde.
+                            }
+                            else -> runCatching {
+                                if (push.feedIds.isNotEmpty()) p.markAllRead(account.token, push.feedIds)
+                                // « Tout le compte » : une ligne **globale** vise tous les comptes
+                                // cloud joignables ; une ligne **par compte** ne vise que lui.
+                                // Un échec reporte la ligne entière — le marquage est idempotent,
+                                // les comptes déjà servis le seront à nouveau sans dommage.
+                                targets.forEach { acc -> serveGlobal(acc) }
+                            }
+                                .onSuccess { drop(run) }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    postpone(run, it)
+                                }
+                        }
                     }
                     // Sorte inconnue (file d'une version plus récente) : rien à pousser, on la
                     // vide pour ne pas bloquer celles qui suivent.
@@ -3158,6 +3252,10 @@ class PressRepository(
      * identifiants d'articles qu'il ne connaît pas (rejet, ligne en échec à chaque synchro).
      */
     private suspend fun accountFor(action: SyncActionEntity, accounts: List<CloudAccount>): CloudAccount? {
+        // Route explicite d'un flux partagé (une ligne par compte abonné).
+        action.accountId?.takeIf { it.isNotBlank() }?.let { id ->
+            return accounts.firstOrNull { it.id == id }
+        }
         // Action d'un tableau « Read later » d'un flux non suivi : la ligne porte l'identifiant
         // du compte à la place d'un flux (il n'y a pas d'abonnement pour le retrouver).
         action.feedId?.let { f -> accounts.firstOrNull { it.id == f }?.let { return it } }
@@ -3176,6 +3274,35 @@ class PressRepository(
     }
 
     /** Vide la file de synchronisation (bascule cloud → RSS local). */
+    /** Comptes auxquels une action sur [feedId] doit partir (flux partagé : tous les abonnés). */
+    private fun articleTargetAccounts(
+        sub: SubscriptionEntity?, sourceAccount: String, accounts: List<CloudAccount>
+    ): List<CloudAccount> {
+        if (sub == null || isLocalProvider(sub.provider)) return emptyList()
+        val followers = feedFollowerAccounts(sub, accounts)
+        val src = sourceAccount.trim().takeIf { it.isNotBlank() }
+            ?.let { id -> accounts.firstOrNull { it.id == id } }
+        if (src != null) {
+            val base = providerBase(src.id)
+            if (base == "miniflux" || base == "newsblur") return listOf(src)
+            if (base == "freshrss") {
+                val server = freshrssAuth(src.token)?.baseUrl
+                val same = followers.filter { it.service == "freshrss" && freshrssAuth(it.token)?.baseUrl == server }
+                return (listOf(src) + same).distinctBy { it.id }
+            }
+            val same = followers.filter { it.service == base || providerBase(it.id) == base }
+            return (listOf(src) + same).distinctBy { it.id }
+        }
+        val owner = accounts.firstOrNull { sameAccount(it.id, sub.provider) }
+        if (owner != null) {
+            val base = providerBase(owner.id)
+            val same = if (base == "miniflux" || base == "newsblur" || base == "freshrss") emptyList()
+            else followers.filter { it.service == base || providerBase(it.id) == base }
+            return (listOf(owner) + same).distinctBy { it.id }
+        }
+        return followers
+    }
+
     suspend fun purgeQueue() = withContext(Dispatchers.IO) {
         android.util.Log.i("PressIA", "file montante vidée (RSS local)")
         dao.clearQueue()
@@ -3239,17 +3366,19 @@ class PressRepository(
      * (voir [faviconsDue]) ; [refreshFavicons] la refait tout de suite sans attendre.
      * Les contenus extraits repartent de l'extrait RSS au prochain double-tap.
      */
-    suspend fun clearImages() = withContext(Dispatchers.IO) {
-        ThumbStore.clear(ctx)
-        dao.resetThumbsCached()
-        dao.clearFullContents()
-        runCatching { coil.Coil.imageLoader(ctx).diskCache?.clear() }
-        // Le cache vidé emporte les favicons : la passe redevient due, sans attendre le délai
-        // d'une nouvelle tentative (voir `faviconsDue`).
-        prefs.set(Prefs.FAVICONS_AT, 0L)
-        prefs.set(Prefs.FAVICONS_FEEDS, "")
-        // La prochaine passe images relèvera de nouveau les fichiers manquants.
-        images.resetAudit()
+    suspend fun clearImages() = withSyncLock {
+        withContext(Dispatchers.IO) {
+            ThumbStore.clear(ctx)
+            dao.resetThumbsCached()
+            dao.clearFullContents()
+            runCatching { coil.Coil.imageLoader(ctx).diskCache?.clear() }
+            // Le cache vidé emporte les favicons : la passe redevient due, sans attendre le délai
+            // d'une nouvelle tentative (voir `faviconsDue`).
+            prefs.set(Prefs.FAVICONS_AT, 0L)
+            prefs.set(Prefs.FAVICONS_FEEDS, "")
+            // La prochaine passe images relèvera de nouveau les fichiers manquants.
+            images.resetAudit()
+        }
     }
 
     // Favicons : la passe vit dans `FaviconService` ; `refreshFavicons` reste ici (il prend
@@ -3306,7 +3435,8 @@ class PressRepository(
         groupDuplicates(dao.unreadDuplicates().map {
             ArticleEntity(
                 id = it.id, feedId = it.feedId, title = it.title, feedTitle = it.feedTitle,
-                published = it.published, unread = it.unread, titleHash = it.titleHash
+                published = it.published, unread = it.unread, titleHash = it.titleHash,
+                starred = it.starred, laterSaved = it.laterSaved
             )
         })
     }
@@ -3612,7 +3742,17 @@ class PressRepository(
         if (survivorId != null && accounts.any { it.id == survivorId }) {
             // Un autre compte le suit encore : garder la ligne (et son contenu) en la lui
             // confiant. Sa propre passe rétablira le dossier si besoin.
-            dao.upsertSubscriptions(listOf(sub.copy(provider = survivorId)))
+            val removed = from.map { it.accountId }.filter { it != survivorId }.distinct()
+            val followers = mergeFeedFollowers(
+                removed.fold(sub.followers) { raw, id -> removeFeedFollower(raw, id) },
+                survivorId
+            )
+            dao.upsertSubscriptions(
+                listOf(sub.copy(provider = survivorId, followers = followers))
+            )
+            removed.chunked(500).forEach { ids ->
+                dao.deleteQueuedAccountActionsOfFeed(feedId, ids)
+            }
             return@withContext true
         }
         purgeFeed(feedId, onStep)
@@ -3816,6 +3956,9 @@ fun mergeIncomingArticle(
         // Même raison pour la source : l'article garde le titre de son flux même si celui-ci a
         // été supprimé depuis (les favoris d'un flux désabonné gardent leur provenance).
         feedTitle = incoming.feedTitle.ifBlank { prev.feedTitle },
+        // Le compte d'origine reste celui qui a créé la ligne : le faire suivre le compte en
+        // cours de synchro ferait changer la cible de l'étoile d'un flux partagé à chaque passe.
+        sourceAccount = prev.sourceAccount.ifBlank { incoming.sourceAccount },
         // L'article complet extrait par Readability survit à la resynchronisation : sans cela
         // chaque passe rendait le petit extrait du flux et l'extraction (le HTML, sa taille en
         // base) était à refaire à la prochaine ouverture.

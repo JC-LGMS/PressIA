@@ -70,6 +70,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.77",
+        listOf(
+            ChangelogItem(
+                "2026-12-19",
+                "Correctifs d'audit : flux partagés, file et lecture",
+                "- Flux partagé : lectures, étoiles et « tout marquer lu » partent vers chaque compte qui suit le flux (suivi mémorisé, compte d'origine par article) ; supprimer un compte garde les actions en attente du jumeau.\n- Marquages de masse : recherche, doublons et règles ne touchent plus favoris ni « Read later » ; « tout marquer lu » local reste une requête unique ; un compte expiré n'est plus appelé.\n- Synchro : la copie automatique suit l'ajout d'un flux, « Read later » ne retélécharge plus un service sans changement, et la création d'un dossier vide Feedly annule son déplacement si le retour échoue.\n- Interface : le lecteur YouTube n'expose plus son pont aux autres sites, le défilement groupe ses rafraîchissements, les images partagées ont un nom unique et le dialogue Instapaper ne demande qu'une session.\n- Tests : suivi des flux partagés, migration 12→13, opérations de dossiers et passe images.\n- Contrôles de l'audit : le retrait d'une étoile part vers tous les comptes du même service qui suivent le flux, la réconciliation lit les flux partagés suivis par le compte, un désabonnement partiel nettoie les abonnés et la file du compte retiré, vider le cache attend la fin d'une synchro et le dossier de partage ne garde qu'une image.",
+                time = "09:12"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.76",
         listOf(
             ChangelogItem(

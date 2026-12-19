@@ -4,6 +4,7 @@ package com.pressia.data
 
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.QueuedAction
+import com.pressia.data.local.SubscriptionEntity
 import com.pressia.data.local.SyncActionEntity
 import com.pressia.data.remote.laterActionTarget
 import com.pressia.data.remote.providerUsesSaved
@@ -335,6 +336,24 @@ fun markAllReadPush(
     )
 }
 
+/** Identifiants des comptes qui suivent un flux (lignes de [SubscriptionEntity.followers] + propriétaire). */
+fun parseFeedFollowers(raw: String?): List<String> =
+    raw.orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+
+fun mergeFeedFollowers(existing: String?, vararg ids: String?): String =
+    (parseFeedFollowers(existing) + ids.mapNotNull { it?.trim() }.filter { it.isNotBlank() })
+        .distinct().joinToString("\n")
+
+fun removeFeedFollower(raw: String?, accountId: String): String =
+    parseFeedFollowers(raw).filterNot { it == accountId }.joinToString("\n")
+
+/** Comptes qui suivent [sub] : au moins son propriétaire, plus les jumeaux notés dans `followers`. */
+fun feedFollowerAccounts(sub: SubscriptionEntity?, accounts: List<CloudAccount>): List<CloudAccount> {
+    if (sub == null || isLocalProvider(sub.provider)) return emptyList()
+    val ids = parseFeedFollowers(sub.followers).toSet() + sub.provider
+    return accounts.filter { it.id in ids }
+}
+
 /**
  * Lignes de file d'un « tout marquer lu ».
  *
@@ -352,9 +371,22 @@ fun markAllReadPush(
  * Pure et testée : sans compte cloud, la ligne globale reste **une seule ligne** (elle ne
  * visait que des flux locaux, dont l'état de lecture est local).
  */
-fun markAllReadRows(feedIds: List<String>, accountIds: List<String>): List<SyncActionEntity> {
-    if (feedIds.isNotEmpty())
-        return feedIds.map { SyncActionEntity(articleId = "", feedId = it, kind = "markAllRead") }
+fun markAllReadRows(
+    feedIds: List<String>,
+    accountIds: List<String>,
+    followersByFeed: Map<String, List<String>> = emptyMap()
+): List<SyncActionEntity> {
+    if (feedIds.isNotEmpty()) {
+        val rows = ArrayList<SyncActionEntity>()
+        feedIds.forEach { fid ->
+            val followers = followersByFeed[fid].orEmpty().distinct()
+            if (followers.isEmpty()) rows += SyncActionEntity(articleId = "", feedId = fid, kind = "markAllRead")
+            else followers.forEach { accId ->
+                rows += SyncActionEntity(articleId = "", feedId = fid, kind = "markAllRead", accountId = accId)
+            }
+        }
+        return rows
+    }
     if (accountIds.isEmpty())
         return listOf(SyncActionEntity(articleId = "", kind = "markAllRead"))
     return accountIds.map { SyncActionEntity(articleId = "", feedId = it, kind = "markAllRead") }
@@ -461,28 +493,54 @@ fun markAllReadTargets(
 }
 
 /**
- * Destination d'une étoile posée sur un article : le **service** qui porte le marquage et la
- * **route** d'envoi (le flux quand il appartient à ce compte, sinon l'identifiant du compte —
- * seul moyen pour `accountFor` de savoir à qui l'action s'adresse). `null` = étoile locale
- * (flux RSS, ou compte sans « Read later »).
- *
- * Pure et testée : c'est la décision de `setStarred`, réutilisée par l'application des règles
- * en lot (`starArticles`).
+ * Compte sur lequel une étoile posée sur CET article doit agir : le compte qui a écrit la
+ * ligne (sourceAccount) quand son service suit « Read later » et que la marque n'appartient pas
+ * déjà à un autre service, sinon la règle historique [laterActionTarget]. Corrige les flux
+ * partagés où l'article vient d'un autre compte que le propriétaire de la ligne.
  */
-data class StarTarget(val route: String, val service: String)
-
-fun starTargetFor(
-    feedId: String,
-    feedOwner: String?,
+fun laterActionTargetForArticle(
+    sourceAccountId: String?,
+    feedOwnerId: String?,
     laterSaved: Boolean,
     laterProvider: String,
     accounts: List<CloudAccount>
-): StarTarget? {
-    val target = laterActionTarget(feedOwner, laterSaved, laterProvider, accounts) ?: return null
-    if (!providerUsesSaved(target.id)) return null
-    val ownerAccount = feedOwner?.let { o -> accounts.firstOrNull { sameAccount(it.id, o) } }
-    val route = if (ownerAccount?.id == target.id) feedId else target.id
-    return StarTarget(route, providerBase(target.id))
+): CloudAccount? {
+    val src = sourceAccountId?.trim().orEmpty().takeIf { it.isNotBlank() }
+        ?.let { id -> accounts.firstOrNull { it.id == id } }
+    if (src != null && providerUsesSaved(src.id) &&
+        (!laterSaved || laterProvider.isBlank() || providerBase(src.id) == laterProvider)
+    ) return src
+    return laterActionTarget(feedOwnerId, laterSaved, laterProvider, accounts)
+}
+
+/**
+ * Destination d'une étoile posée sur un article : le **service** qui porte le marquage et la
+ * **route** d'envoi (le flux quand il appartient à ce compte, sinon l'identifiant du compte —
+ * seul moyen pour `accountFor` de savoir à qui l'action s'adresse).
+ */
+data class StarTarget(val route: String, val service: String)
+
+/**
+ * Comptes à qui un **retrait** d'étoile doit partir sur un flux partagé : le compte principal,
+ * plus les comptes du même service qui suivent le flux (ou, si le flux n'est plus suivi, tous
+ * ceux du service). Une marque « Read later » posée ou importée sur l'un ou l'autre des comptes
+ * du service doit être retirée partout, sinon la replongée du tableau la remet. Pure, testée.
+ */
+fun starActionTargets(
+    primary: CloudAccount,
+    feedOwnerId: String?,
+    feedFollowers: String?,
+    accounts: List<CloudAccount>
+): List<CloudAccount> {
+    if (!providerUsesSaved(primary.id)) return emptyList()
+    val base = providerBase(primary.id)
+    val same = accounts.filter { providerUsesSaved(it.id) && providerBase(it.id) == base }
+    val followed = same.filter {
+        sameAccount(it.id, feedOwnerId) || parseFeedFollowers(feedFollowers).contains(it.id)
+    }
+    val pool = followed.ifEmpty { same }
+    val wanted = (listOf(primary) + pool).map { it.id }.toSet()
+    return (accounts + primary).filter { it.id in wanted }.distinctBy { it.id }
 }
 
 /**

@@ -1138,8 +1138,20 @@ fun YoutubePlayer(
                                 ): Boolean {
                                     if (!request.isForMainFrame) return false
                                     val url = request.url?.toString() ?: return false
-                                    if (!youtubeWatchNavigation(url)) return false
-                                    openUrl(view.context, url)
+                                    if (youtubeWatchNavigation(url)) {
+                                        openUrl(view.context, url)
+                                        return true
+                                    }
+                                    // Le pont JavaScript reste réservé aux pages YouTube : toute
+                                    // autre destination sort de l'application. (La page peut
+                                    // s'ouvrir dans une autre application sans le pont.)
+                                    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+                                        ?.lowercase()?.removePrefix("www.").orEmpty()
+                                    val allowed = host == "youtube.com" || host.endsWith(".youtube.com") ||
+                                        host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") ||
+                                        host == "youtu.be"
+                                    if (allowed) return false
+                                    if (isWebUrl(url)) openUrl(view.context, url)
                                     return true
                                 }
                                 override fun onPageFinished(view: android.webkit.WebView, url: String) {

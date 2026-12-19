@@ -173,14 +173,25 @@ class FolderService(
         val id = newFolderId(account.provider, account.userId, name) ?: return null
         val feed = dao.subscriptions().firstOrNull { it.provider == provider } ?: return null
         val target = CategoryEntity(id = id, label = name, provider = provider)
+        val oldCategory = dao.categories().firstOrNull { it.id == feed.categoryId }
         if (!pushMove(feed, target)) return null
         // Retour du flux à sa place ; le déplacement part du dossier où on vient de le ranger
         // (l'ancien `feed.categoryId` est périmé : Feedly garderait alors le nouveau dossier en
-        // plus de l'ancien). S'il échoue, la synchronisation suivante le replacera.
-        pushMove(
-            feed.copy(categoryId = target.id),
-            dao.categories().firstOrNull { it.id == feed.categoryId }
-        )
+        // plus de l'ancien).
+        val back = pushMove(feed.copy(categoryId = target.id), oldCategory)
+        if (!back) {
+            // Le flux est resté dans le dossier créé chez Feedly : on retire ce dossier plutôt
+            // que de laisser un dossier « vide » contenir un flux à la synchro suivante. Feedly
+            // laisse alors le flux sans dossier : on le remet dans son dossier d'origine.
+            val removed = runCatching {
+                provider(account.provider).deleteCategory(account.token, target, listOf(feed.id))
+                true
+            }.getOrDefault(false)
+            if (removed && oldCategory != null && !pushMove(feed.copy(categoryId = null), oldCategory)) {
+                android.util.Log.w("PressIA", "dossier ${target.id} supprimé, flux ${feed.id} laissé sans dossier")
+            }
+            return null
+        }
         dao.insertCategory(target)
         return id
     }
@@ -237,7 +248,9 @@ class FolderService(
                                 accounts().firstOrNull { it.id == doneCat.provider }?.let { done ->
                                     // L'état distant est déjà au nouveau nom : c'est de lui qu'on repart.
                                     val current = doneCat.copy(id = newId ?: doneCat.id, label = name)
-                                    pushRename(done, current, doneFeeds, doneCat.label)
+                                    if (!pushRename(done, current, doneFeeds, doneCat.label)) {
+                                        android.util.Log.w("PressIA", "retour arrière du renommage refusé par ${done.provider}")
+                                    }
                                 }
                             }
                         }
@@ -308,7 +321,10 @@ class FolderService(
             if (!isLocalProvider(cat.provider)) {
                 val account = accounts().firstOrNull { it.id == cat.provider }
                     ?: return@withContext false
-                if (!pushDelete(account, cat, feeds)) return@withContext false
+                if (!pushDelete(account, cat, feeds)) {
+                    android.util.Log.w("PressIA", "suppression de dossier interrompue : ${cat.id}")
+                    return@withContext false
+                }
             }
             targets += cat to feeds
         }

@@ -5,6 +5,7 @@ package com.pressia.data
 import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.PressDao
 import com.pressia.data.local.Prefs
+import com.pressia.data.local.QueuedAction
 import com.pressia.data.remote.FeedProvider
 import com.pressia.data.remote.IdSet
 import com.pressia.data.remote.readLaterHash
@@ -35,7 +36,7 @@ class ReadLaterService(
     private val prefs: Prefs,
     private val providerFor: (String?) -> FeedProvider,
     private val accountService: AccountService,
-    private val storeArticles: suspend (List<ArticleEntity>, Long?) -> Int,
+    private val storeArticles: suspend (List<ArticleEntity>, Long?, String?) -> Int,
     private val cutoffFor: suspend (String) -> Long?,
     private val noteRateLimit: (Throwable, String, String) -> Unit,
     private val pokeLists: () -> Unit
@@ -75,7 +76,8 @@ class ReadLaterService(
         // Une étoile encore en file interdit le saut par empreinte : le serveur n'est pas à jour
         // de ce geste. La file est relue **avant** pour cette décision seulement.
         val idSets = HashMap<String, IdSet?>()
-        var allUnchanged = dao.pendingLaterActions().isEmpty()
+        val pending = dao.pendingLaterActions()
+        var allUnchanged = pending.none { pendingTargetsGroup(it, group) }
         // Voie légère d'abord : mêmes IDs qu'au dernier import (liste complète, rien en attente)
         // = rien à redescendre — ni contenus, ni stockage, ni miniatures. Un appel IDs réussi
         // prouve la session.
@@ -139,7 +141,7 @@ class ReadLaterService(
         var added = 0
         for (account in group) {
             val items = tables[account.id].orEmpty()
-            added += storeArticles(items, cutoffFor(provider.id))
+            added += storeArticles(items, cutoffFor(provider.id), account.id)
             // Le tableau redescendu est marqué de son service : c'est ce qui sépare
             // « À lire plus tard - Feedly » de celui d'Inoreader dans les Favoris.
             // Paquets de 500 : un tableau de plusieurs milliers d'identifiants dépasse la limite
@@ -152,11 +154,20 @@ class ReadLaterService(
         // Étoiles posées ou retirées pendant la replongée : la file est relue **après** l'import
         // (une étoile arrivée pendant le téléchargement n'était pas dans la liste lue au début),
         // et appliquée dans l'ordre : la dernière action par article gagne.
-        dao.pendingLaterActions().forEach { a ->
+        dao.pendingLaterActions().filter { pendingTargetsGroup(it, group) }.forEach { a ->
             if (a.kind == "save") dao.markLaterSaved(listOf(a.articleId))
             else dao.unmarkLaterSaved(listOf(a.articleId))
         }
         return added
+    }
+
+    /** Une action « Read later » en attente vise-t-elle ce groupe de comptes (même service) ? */
+    private suspend fun pendingTargetsGroup(a: QueuedAction, group: List<CloudAccount>): Boolean {
+        val route = a.feedId
+        if (route.isNullOrBlank()) return true
+        if (group.any { it.id == route }) return true
+        val provider = dao.subscription(route)?.provider ?: return false
+        return group.any { sameAccount(provider, it.id) || providerBase(provider) == it.service }
     }
 
     /**

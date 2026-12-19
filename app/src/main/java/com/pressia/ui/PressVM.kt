@@ -1090,6 +1090,7 @@ class PressVM(val repo: PressRepository) : ViewModel() {
                                     throw e
                                 } catch (_: Exception) {
                                 }
+                                repo.writeAutoBackup()
                             }
                             val n = repo.countArticlesOfFeed(link)
                             messages += if (n > 0) repo.appCtx.appString(R.string.add_ok, where, n)
@@ -1629,6 +1630,8 @@ class PressVM(val repo: PressRepository) : ViewModel() {
      * d'annulation ni de barre), mais garde les lignes visibles et fait suivre recherche,
      * doublons et compteurs comme [setRead].
      */
+    private var scrollRefreshJob: Job? = null
+
     fun markScrolledRead(ids: List<String>) = viewModelScope.launch {
         if (ids.isEmpty()) return@launch
         keep(ids)
@@ -1642,10 +1645,17 @@ class PressVM(val repo: PressRepository) : ViewModel() {
             android.util.Log.w("PressIA", "lecture au défilement non enregistrée : ${e.message}")
             return@launch
         }
-        if (dupsActive) dups = repo.duplicateGroups()
-        if (searchRan && searchUnreadOnly) reloadSearch()
-        refreshUnreadCounts()
         if (queued > 0) launch(kotlinx.coroutines.Dispatchers.IO) { repo.schedulePush() }
+        // Un seul rafraîchissement différé pour tout le défilement : widgets, compteurs,
+        // doublons et recherche n'ont pas besoin de suivre chaque lot de 120 ms.
+        scrollRefreshJob?.cancel()
+        scrollRefreshJob = viewModelScope.launch {
+            delay(600)
+            try { repo.refreshWidgetsNow() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+            refreshUnreadCounts()
+            if (dupsActive) dups = repo.duplicateGroups()
+            if (searchRan && searchUnreadOnly) reloadSearch()
+        }
     }
 
     // ----- Écran Recherche -----
@@ -2018,7 +2028,9 @@ class PressVM(val repo: PressRepository) : ViewModel() {
 
     /** Marque comme lus tous les doublons sauf le plus récent de chaque groupe. */
     fun markAllDupsRead() = viewModelScope.launch {
-        val ids = dups.flatMap { group -> group.drop(1).map { it.id } }
+        val ids = dups.flatMap { group ->
+            group.drop(1).filter { !it.starred && !it.laterSaved }.map { it.id }
+        }
         if (ids.isEmpty()) return@launch
         // Même mécanique que « tout marquer lu » : l'annulation est proposée avant l'écriture,
         // sinon le marquage de masse de l'écran Doublons était le seul sans retour possible.
@@ -2204,41 +2216,24 @@ class PressVM(val repo: PressRepository) : ViewModel() {
         return ok
     }
 
-    /** Dossiers du compte Instapaper (liste d'accueil exclue : c'est le choix « Accueil »). */
-    suspend fun instapaperFolders(): List<com.pressia.data.remote.InstapaperWeb.Folder> {
-        val s = try {
+    /** Session web Instapaper (dossiers + tags + clé), une seule requête pour tout le dialogue. */
+    suspend fun instapaperSession(): com.pressia.data.remote.InstapaperWeb.Session? {
+        val current = try {
             com.pressia.data.remote.InstapaperWeb.session()
         } catch (_: Exception) { null }
-        if (s != null) return s.folders
-        if (!withWebSession()) return emptyList()
+        if (current != null) return current
+        if (!withWebSession()) return null
         return try {
-            com.pressia.data.remote.InstapaperWeb.session()?.folders.orEmpty()
-        } catch (_: Exception) { emptyList() }
-    }
-
-    /** Tags du compte, les plus utilisés d'abord. */
-    suspend fun instapaperTags(): List<com.pressia.data.remote.InstapaperWeb.Tag> {
-        val s = try {
             com.pressia.data.remote.InstapaperWeb.session()
         } catch (_: Exception) { null }
-        if (s != null) return s.tags
-        if (!withWebSession()) return emptyList()
-        return try {
-            com.pressia.data.remote.InstapaperWeb.session()?.tags.orEmpty()
-        } catch (_: Exception) { emptyList() }
     }
 
     /** Crée un dossier Instapaper, null si refusé (titre déjà pris). */
     suspend fun createInstapaperFolder(title: String): com.pressia.data.remote.InstapaperWeb.Folder? {
         if (title.isBlank()) return null
-        val s = try {
-            com.pressia.data.remote.InstapaperWeb.session()
-        } catch (_: Exception) { null }
-        val sess = s ?: if (!withWebSession()) return null else try {
-            com.pressia.data.remote.InstapaperWeb.session()
-        } catch (_: Exception) { null }
+        val sess = instapaperSession() ?: return null
         val key = com.pressia.data.remote.InstapaperWeb.formKey(
-            com.pressia.data.remote.InstapaperWeb.cookieHeader(), sess?.formKey
+            com.pressia.data.remote.InstapaperWeb.cookieHeader(), sess.formKey
         )
         return try {
             com.pressia.data.remote.InstapaperWeb.createFolder(title.trim(), key)

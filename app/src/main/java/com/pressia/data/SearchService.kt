@@ -100,7 +100,7 @@ class SearchService(
                 catIds.joinToString(",") { "?" } + "))"
             args.addAll(catIds)
         }
-        if (unreadOnly) conditions += "unread = 1"
+        if (unreadOnly) conditions += "unread = 1 AND starred = 0 AND laterSaved = 0"
         if (newerThanMs != null && newerThanMs > 0) {
             conditions += "published > ?"
             args += newerThanMs
