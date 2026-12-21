@@ -2,80 +2,42 @@
 
 **Français** · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md)
 
-Lecteur RSS/Atom 100 % Jetpack Compose, hors-ligne d'abord : Feedly, Inoreader,
+Lecteur RSS/Atom hors-ligne : Feedly, Inoreader,
 FreshRSS, Miniflux, NewsBlur ou flux locaux, avec dossiers, lu/non-lu, favoris, article complet et
 images conservés sur l'appareil.
 
 ## Ce que fait l'application
 
-- **Comptes** : Feedly et Inoreader par leur page officielle intégrée (jeton de
-  session ou cookie repris automatiquement), FreshRSS par l'adresse du serveur
-  avec identifiant et mot de passe, Miniflux par l'adresse du serveur avec
-  identifiant et mot de passe (ou une clé d'API), NewsBlur par identifiant et mot
-  de passe, et des flux RSS/Atom saisis à la main, sans compte. Plusieurs comptes
-  coexistent sans se confondre.
-- **Dossiers** : fusionnés (même nom chez tous les comptes) ou séparés (un
-  dossier par compte). Créer, renommer ou supprimer un dossier part chez le
-  compte qui le porte ; l'application le crée chez lui au premier flux rangé
-  dedans, et affiche le compte sous chaque dossier au déplacement. « Monter » et
-  « Descendre » réordonnent l'écran, dossier fusionné compris, et l'ordre part
-  chez Feedly (Inoreader n'a pas d'ordre de dossiers).
-- **Flux** : une icône « + » (Accueil, menu d'un dossier, Comptes) ajoute un
-  flux — local, ou chez le compte choisi : l'abonnement part au compte avant
-  d'être écrit sur l'appareil, et un refus ne laisse rien. « Se désabonner » le
-  retire aussi du compte, efface ses articles et ses images, et s'annonce dans le
-  bandeau du bas, étape par étape. L'URL d'une vidéo ou d'un Short YouTube ajoute
-  le flux de sa chaîne, celle d'un tweet celui de son compte X.
-- **Lecture** : quatre vues (liste, carte, magazine, compacte - le titre de la
-  compacte peut passer sur trois lignes), quatre tailles de
-  police, thème clair/sombre/AMOLED et apparence automatique selon la lumière
-  ambiante. La barre d'état prend la couleur du fond ou reste noire (noire par
-  défaut quand le téléphone a des boutons de navigation). Un article ouvert est
-  conservé hors-ligne (extrait du flux, images).
-- **Sélection** : le texte d'un article se sélectionne (appui long) et le menu
-  propose « Rechercher dans l'application » (bibliothèque locale, dans le flux de
-  l'article), « Rechercher sur Internet » ou « Traduire ».
-- **Article complet** : extraction Readability maison (Jsoup) au double-tap,
-  conservée en base et préservée par les resynchronisations.
-- **Vidéos** : YouTube lu dans l'article (lecteur intégré, plein écran de
-  l'application, titre sous le lecteur) ; un flux de chaîne YouTube affiche sa
-  vidéo en tête de l'article et sa description en paragraphes (liens et hashtags
-  cliquables) ; un fichier vidéo d'un flux se lit dans la page.
-- **Écouter un article** : le bouton casque lit le titre et le texte à voix haute ;
-  lecture et pause, article précédent et suivant se commandent depuis le volet des
-  notifications et l'écran verrouillé (carte média du système), un appui sur la
-  notification rouvre l'article lu. Pas de service de premier plan : la lecture
-  s'arrête si Android ferme l'application.
-- **Règles** : une recherche enregistrée applique automatiquement ses actions
-  (marquer lu, favori, surbrillance) après chaque synchronisation ; elle signale
-  les nouveaux articles par un bandeau dans l'application ou une notification
-  système qui ouvre sa recherche d'un appui (Android 13+ demande la permission).
-- **Recherche locale** (titre, auteur, ou texte), **doublons** (titre normalisé,
-  groupés, « tout sauf le plus récent »), **statistiques de lecture**
-  (ouvertures, temps par flux, activité par jour, passés en lu sans ouvrir — le
-  temps ne compte que l'application au premier plan).
-- **Hors-ligne** : file montante des lus/étoiles poussée au retour du réseau,
-  images et miniatures téléchargées sous plafond, réglages « Wi-Fi uniquement »,
-  quota par flux et durée d'historique.
-- **Synchro en arrière-plan** (option, coupée par défaut) : une passe toutes les
-  X heures (1 à 24), application fermée — mêmes articles, images et « Read
-  later » que le bouton, sans rien afficher sauf si « Me notifier les nouveaux
-  articles » est activé : une notification système annonce alors les nouveaux
-  articles reçus (Android 13+ demande la permission). Android décide du moment
-  exact ; « Wi-Fi uniquement » devient une contrainte, la passe attend alors le
-  réseau.
-- **Sauvegarde** : export/import JSON par sections (réglages, stats, comptes,
-  favoris et lus, jetons seulement si demandés), import plafonné à 20 Mo, OPML
-  pour les flux locaux (charset du fichier respecté), et copie automatique
-  silencieuse pour la sauvegarde Google du téléphone. Les jetons des comptes sont
-  chiffrés sur l'appareil par le Keystore Android : une sauvegarde restaurée sur
-  un autre appareil ne peut pas les déchiffrer et les comptes sont à reconnecter.
-- **Widgets d'écran** : grand widget des derniers articles non lus (tout, une
-  règle, un flux ou un dossier, ou depuis 1/3/6/12/24 h), défilant, et petit
-  compteur de non-lus ; apparence réglable (opacité, couleurs, tailles, arrondi 0
-  à 60 dp, titres sur 1 à 3 lignes), titre libre, actualisation par une vraie
-  synchronisation en arrière-plan ; leurs configurations voyagent dans la
-  section Options de la sauvegarde.
+- **Comptes** : Feedly, Inoreader, FreshRSS, Miniflux, NewsBlur et flux RSS/Atom locaux ; plusieurs comptes à la fois.
+- **Dossiers et flux** : créer, renommer, déplacer ou supprimer dossiers et abonnements ; une URL de vidéo YouTube ou de tweet suit sa chaîne ou son compte.
+- **Lecture** : quatre présentations, tailles de texte réglables, thèmes clair, sombre, AMOLED ou automatique ; lus/non-lus, favoris et « Read later » suivent les comptes ; textes et images conservés hors-ligne.
+- **Article complet** : extrait de la page complète à la demande, conservé et préservé à la synchronisation.
+- **Sélection et recherche** : sélectionner un texte pour chercher dans l'application, sur Internet ou le traduire ; recherche locale, doublons et statistiques de lecture.
+- **Vidéos** : lecteur YouTube intégré avec plein écran, vidéo en tête des articles de chaînes YouTube et fichiers vidéo des flux.
+- **Écoute** : lecture à voix haute, commandes depuis le volet des notifications et l'écran verrouillé.
+- **Règles** : appliquent automatiquement marquage lu, favori ou surlignage à une recherche enregistrée et signalent les nouveaux articles.
+- **Confort de liste** : marquage lu au défilement, bouton « descendre » jusqu'au dernier non-lu, glissements et actions rapides configurables.
+- **Synchronisation en arrière-plan** : optionnelle, à l'intervalle choisi, avec notification des nouveaux articles.
+- **Sauvegarde** : export/import par sections, OPML pour les flux locaux et copie automatique dans la sauvegarde Google.
+- **Widgets** : derniers articles non lus et compteur de non-lus, avec apparence et titre réglables.
+
+### En détail
+
+À l'usage : les dossiers peuvent être fusionnés entre comptes ou séparés, et leur ordre part chez Feedly ; l'ajout ou le retrait d'un flux s'applique aussi au compte choisi, et l'URL d'une vidéo YouTube ou d'un tweet ajoute le flux de sa chaîne ou de son compte X.
+
+Un article ouvert garde son extrait et ses images hors-ligne ; la sélection de texte propose « Rechercher dans l'application », « Rechercher sur Internet » ou « Traduire », et le double-tap extrait l'article complet, conservé et préservé par les resynchronisations.
+
+Les vidéos YouTube se lisent dans l'article avec plein écran et titre ; la lecture à voix haute se commande depuis le volet des notifications et l'écran verrouillé (pas de service de premier plan).
+
+Les règles appliquent marquage lu, favori ou surbrillance et signalent les nouveaux articles par bandeau ou notification.
+
+La recherche porte sur titre, auteur ou texte, avec doublons et statistiques de lecture (temps compté seulement au premier plan).
+
+Hors-ligne, la file des lus et étoiles part au retour du réseau ; la synchro de fond optionnelle (1 à 24 h, Wi-Fi uniquement) peut notifier les nouveaux articles.
+
+La sauvegarde exporte/importe par sections en JSON (20 Mo maximum, jetons optionnels), en OPML pour les flux locaux, avec copie automatique pour la sauvegarde Google ; les jetons des comptes sont chiffrés par le Keystore Android et à reconnecter sur un autre appareil.
+
+Les widgets affichent les derniers non-lus (tout, une règle, un flux ou dossier, ou depuis 1/3/6/12/24 h) ou un compteur de non-lus, avec apparence et titre réglables et actualisation par une vraie synchronisation en arrière-plan.
 
 ## Structure
 
@@ -84,7 +46,7 @@ images conservés sur l'appareil.
 - `data/remote` : contrat `FeedProvider` et ses implémentations
   (`FeedlyProvider`, `InoreaderProvider` — FreshRSS en hérite —, `MinifluxProvider`,
   `NewsBlurProvider`, `LocalProvider`), services Retrofit (`CloudApis.kt`), analyseur
-  RSS/Atom (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  RSS/Atom (`LocalRssFetcher.kt`).
 - `data` : `PressRepository` (synchro descendante et montante, file montante, rétention,
   application des règles), comptes (`AccountService.kt`, `Accounts.kt`), « Read later »
   (`ReadLaterService.kt`), dossiers (`FolderService.kt`), recherche (`SearchService.kt`),
@@ -103,34 +65,6 @@ images conservés sur l'appareil.
 Aucune vue XML pour les articles : les quatre présentations sont des branches
 d'un même composable (`ArticleRow`) ; seuls les widgets d'écran ont leurs
 gabarits XML (`res/layout/widget_*.xml`).
-
-## Comptes
-
-**Feedly** : « Se connecter avec Feedly » ouvre la page officielle dans une
-WebView ; le jeton de session est repris et vérifié, sans identifiant
-d'application à créer.
-
-**Inoreader** : même principe (page du site, cookie `al`), ou la connexion OAuth
-si vous déclarez votre propre application (`pressia://oauth/inoreader`).
-L'API exige aussi l'« authentification applicative » (`AppId`/`AppKey`), fournie
-par défaut avec celles de l'extension officielle et remplaçables dans Comptes.
-
-**FreshRSS** : adresse du serveur (API Google Reader active), identifiant et mot
-de passe. Un serveur en HTTP simple se saisit avec `http://`.
-
-**Miniflux** : adresse du serveur (API native active), identifiant et mot de passe —
-une clé d'API est créée dans le compte et seule celle-ci est conservée —, ou une clé
-d'API collée dans le champ du mot de passe avec l'identifiant laissé vide. Un serveur
-en HTTP simple se saisit avec `http://`.
-
-**NewsBlur** : identifiant et mot de passe ; seul le cookie de session rendu par le
-service est conservé.
-
-**Limites de ces deux services** : chez Miniflux, un flux reste toujours dans un
-dossier (« Flux sans dossier » est refusé ; supprimer un dossier déplace d'abord ses
-flux vers un autre dossier, et est refusé si c'est le dernier) ; chez NewsBlur, les
-sous-dossiers sont affichés au premier niveau et la suppression d'un dossier qui en
-contient est refusée. Un même flux suivi par plusieurs comptes reste une seule ligne.
 
 ## Langue
 

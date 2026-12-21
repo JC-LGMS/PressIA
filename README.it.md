@@ -1,6 +1,6 @@
 # PressIA - lettore RSS Android moderno, successore di Press
 
-Lettore RSS/Atom al 100 % Jetpack Compose, offline-first: Feedly, Inoreader,
+Lettore RSS/Atom offline: Feedly, Inoreader,
 FreshRSS, Miniflux, NewsBlur o feed locali, con cartelle, letto/non letto, preferiti, articolo
 completo e immagini conservati sul dispositivo.
 
@@ -8,73 +8,36 @@ completo e immagini conservati sul dispositivo.
 
 ## Cosa fa l'applicazione
 
-- **Account**: Feedly e Inoreader attraverso la loro pagina ufficiale incorporata
-  (token di sessione o cookie recuperati automaticamente), FreshRSS attraverso
-  l'indirizzo del server con nome utente e password, Miniflux attraverso
-  l'indirizzo del server con nome utente e password (o una chiave API), NewsBlur
-  con nome utente e password, e feed RSS/Atom inseriti a mano, senza account. Più
-  account convivono senza confondersi.
-- **Cartelle**: unite (stesso nome su tutti gli account) o separate (una cartella
-  per account). Creare, rinominare o eliminare una cartella va all'account che la
-  possiede; l'app la crea lì con il primo feed inserito dentro, e mostra l'account
-  sotto ogni cartella durante lo spostamento. «Sposta su» e «Sposta giù» riordinano
-  lo schermo, cartella unita compresa, e l'ordine va a Feedly (Inoreader non ha un
-  ordine delle cartelle).
-- **Feed**: un'icona «+» (Home, menu di una cartella, Account) aggiunge un feed —
-  locale, o sull'account scelto: l'iscrizione va all'account prima di essere
-  scritta sul dispositivo, e un rifiuto non lascia nulla. «Annulla l'iscrizione» lo
-  rimuove anche dall'account, elimina i suoi articoli e le sue immagini, e lo
-  riferisce nel banner in basso, passo dopo passo. L'URL di un video o Short di
-  YouTube aggiunge il feed del suo canale, quella di un tweet quello del suo account X.
-- **Lettura**: quattro viste (elenco, scheda, rivista, compatta — il titolo
-  compatto può occupare tre righe), quattro dimensioni del testo, tema
-  chiaro/scuro/AMOLED e aspetto automatico in base alla luce ambientale. La barra
-  di stato prende il colore dello sfondo o resta nera (nera per impostazione
-  predefinita quando il telefono ha i pulsanti di navigazione). Un articolo aperto
-  resta offline (estratto del feed, immagini).
-- **Selezione**: il testo dell'articolo si può selezionare (pressione prolungata)
-  e il menu offre «Cerca nell'app» (libreria locale, nel feed dell'articolo),
-  «Cerca sul web» o «Traduci».
-- **Articolo completo**: estrazione Readability interna (Jsoup) con doppio tocco,
-  conservata nel database e preservata tra le risincronizzazioni.
-- **Video**: YouTube riprodotto dentro l'articolo (lettore incorporato, schermo
-  intero dell'app, titolo sotto il lettore); un feed di canale YouTube mostra il
-  suo video in cima all'articolo e la descrizione in paragrafi (link e hashtag
-  cliccabili); un file video di un feed si riproduce nella pagina.
-- **Ascoltare un articolo**: il pulsante delle cuffie legge ad alta voce titolo e
-  testo; riproduci e pausa, articolo precedente e successivo si comandano dal
-  pannello delle notifiche e dalla schermata di blocco (scheda multimediale del
-  sistema), toccando la notifica si riapre l'articolo letto. Nessun servizio in
-  primo piano: la lettura si ferma se Android chiude l'app.
-- **Regole**: una ricerca salvata applica automaticamente le sue azioni (segna
-  letto, preferito, evidenzia) dopo ogni sincronizzazione; segnala i nuovi articoli
-  con un banner nell'app o una notifica di sistema che, toccata, apre la sua ricerca
-  (Android 13+ chiede il permesso).
-- **Ricerca locale** (titolo, autore o testo), **duplicati** (titolo normalizzato,
-  raggruppati, «tutti tranne il più recente»), **statistiche di lettura**
-  (aperture, tempo per feed, attività per giorno, segnati come letti senza
-  aprire — conta solo il tempo dell'app in primo piano).
-- **Offline**: coda in uscita di letture e stelline inviate quando torna la rete,
-  immagini e miniature scaricate sotto un limite, impostazioni «solo Wi-Fi», quota
-  per feed e durata della cronologia.
-- **Sincronizzazione in background** (opzione, disattivata per impostazione
-  predefinita): una passata ogni X ore (da 1 a 24), ad app chiusa — stessi
-  articoli, immagini e «Leggi più tardi» del pulsante, senza mostrare nulla tranne
-  se «Avvisami dei nuovi articoli» è attivo: una notifica di sistema annuncia allora
-  i nuovi articoli ricevuti (Android 13+ chiede il permesso). Android decide il
-  momento esatto; «solo Wi-Fi» diventa un vincolo e la passata aspetta la rete.
-- **Backup**: esportazione e importazione JSON per sezione (impostazioni,
-  statistiche, account, preferiti e letti, token solo se richiesto), importazione
-  limitata a 20 MB, OPML per i feed locali (charset del file rispettato) e copia
-  automatica silenziosa per il backup Google del telefono. I token degli account
-  sono cifrati sul dispositivo dal Keystore di Android: un backup ripristinato su
-  un altro dispositivo non può decifrarli e gli account vanno ricollegati.
-- **Widget per schermata**: widget grande scorrevole con gli ultimi articoli non
-  letti (tutto, una regola, un feed o cartella, o delle ultime 1/3/6/12/24 h) e
-  piccolo contatore di non letti; aspetto regolabile (opacità, colori,
-  dimensioni, arrotondamento da 0 a 60 dp, titoli su 1 a 3 righe), titolo libero,
-  aggiornamento tramite una vera sincronizzazione in background; le loro
-  configurazioni viaggiano nella sezione Opzioni del backup.
+- **Account**: Feedly, Inoreader, FreshRSS, Miniflux, NewsBlur e feed RSS/Atom locali; più account insieme.
+- **Cartelle e feed**: creare, rinominare, spostare o eliminare cartelle e iscrizioni; un URL di video YouTube o di tweet segue il suo canale o account.
+- **Lettura**: quattro viste, dimensioni del testo regolabili, temi chiaro, scuro, AMOLED o automatico; letto/non letto, preferiti e « Read later » seguono gli account; testi e immagini conservati offline.
+- **Articolo completo**: pagina completa estratta su richiesta, conservata e mantenuta nelle sincronizzazioni.
+- **Selezione e ricerca**: selezionare testo per cercare nell'app, sul web o tradurlo; ricerca locale, duplicati e statistiche di lettura.
+- **Video**: lettore YouTube integrato con schermo intero, video in cima agli articoli dei canali YouTube e file video dei feed.
+- **Ascolto**: lettura ad alta voce, comandi dal pannello delle notifiche e dalla schermata di blocco.
+- **Regole**: segnano automaticamente letto, preferito o evidenziato da una ricerca salvata e avvisano dei nuovi articoli.
+- **Comodità delle liste**: segna letto scorrendo, pulsante «giù» fino all'ultimo non letto, scorrimenti e azioni rapide configurabili.
+- **Sincronizzazione in background**: facoltativa, all'intervallo scelto, con notifica dei nuovi articoli.
+- **Backup**: esportazione/importazione per sezioni, OPML per i feed locali e copia automatica nel backup di Google.
+- **Widget**: ultimi articoli non letti e contatore dei non letti, con aspetto e titolo regolabili.
+
+### In dettaglio
+
+All'uso: le cartelle possono essere unite tra account o separate, e il loro ordine va a Feedly; aggiungere o togliere un feed vale anche per l'account scelto, e l'URL di un video YouTube o di un tweet aggiunge il feed del suo canale o account.
+
+Un articolo aperto conserva estratto e immagini offline; selezionando il testo si può «Cercare nell'app», «Cercare sul web» o «Tradurre», e il doppio tocco estrae l'articolo completo, conservato e mantenuto nelle risincronizzazioni.
+
+I video YouTube si riproducono nell'articolo con schermo intero e titolo; la lettura ad alta voce si controlla dal pannello delle notifiche e dalla schermata di blocco (nessun servizio in primo piano).
+
+Le regole segnano letto, preferito o evidenziato e annunciano i nuovi articoli con avviso o notifica.
+
+La ricerca copre titolo, autore o testo, con duplicati e statistiche di lettura (tempo contato solo in primo piano).
+
+Offline, la coda di letti e preferiti parte al ritorno della rete; la sincronizzazione in background opzionale (1-24 h, solo Wi-Fi) può avvisare dei nuovi articoli.
+
+Il backup esporta/importa per sezioni in JSON (max 20 MB, token opzionali), OPML per i feed locali, con copia automatica per il backup Google; i token degli account sono cifrati dal Keystore Android e vanno ricollegati su un altro dispositivo.
+
+I widget mostrano gli ultimi non letti (tutti, una regola, un feed o cartella, o dalle ultime 1/3/6/12/24 h) o un contatore di non letti, con aspetto e titolo regolabili e aggiornamento tramite una vera sincronizzazione in background.
 
 ## Struttura
 
@@ -83,7 +46,7 @@ completo e immagini conservati sul dispositivo.
 - `data/remote`: contratto `FeedProvider` e le sue implementazioni
   (`FeedlyProvider`, `InoreaderProvider` — FreshRSS eredita da essa —,
   `MinifluxProvider`, `NewsBlurProvider`, `LocalProvider`), servizi Retrofit
-  (`CloudApis.kt`), parser RSS/Atom (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  (`CloudApis.kt`), parser RSS/Atom (`LocalRssFetcher.kt`).
 - `data`: `PressRepository` (sincronizzazione in discesa e in salita, coda di
   invio, conservazione, applicazione delle regole), account (`AccountService.kt`,
   `Accounts.kt`), «Leggi più tardi» (`ReadLaterService.kt`), cartelle
@@ -107,33 +70,6 @@ completo e immagini conservati sul dispositivo.
 Nessuna vista XML per gli articoli: le quattro presentazioni sono rami dello
 stesso composable (`ArticleRow`); solo i widget per schermata usano layout XML
 (`res/layout/widget_*.xml`).
-
-## Account
-
-**Feedly**: «Accedi con Feedly» apre la pagina ufficiale in una WebView; il token
-di sessione viene recuperato e verificato, senza credenziali dell'app da creare.
-
-**Inoreader**: stesso principio (pagina del sito, cookie `al`), oppure accesso
-OAuth se dichiari un'app tua (`pressia://oauth/inoreader`). L'API richiede anche
-l'«autenticazione applicativa» (`AppId`/`AppKey`), fornita per impostazione
-predefinita con quelle dell'estensione ufficiale e sostituibile in Account.
-
-**FreshRSS**: indirizzo del server (API Google Reader abilitata), nome utente e
-password. Un server in HTTP semplice si inserisce con `http://`.
-
-**Miniflux**: indirizzo del server (API nativa attiva), nome utente e password —
-nell'account viene creata una chiave API e si conserva solo quella —, oppure una
-chiave API incollata nel campo password con il nome utente vuoto. Un server in HTTP
-semplice si inserisce con `http://`.
-
-**NewsBlur**: nome utente e password; si conserva solo il cookie di sessione
-restituito dal servizio.
-
-**Limiti di questi due servizi**: su Miniflux un feed resta sempre in una cartella
-(«Feed senza cartella» viene rifiutato; eliminare una cartella sposta prima i suoi
-feed in un'altra cartella, ed è rifiutato se è l'ultima); su NewsBlur le sottocartelle
-sono mostrate al primo livello e l'eliminazione di una cartella che ne contiene viene
-rifiutata. Un feed seguito da più account occupa una sola riga.
 
 ## Lingua
 

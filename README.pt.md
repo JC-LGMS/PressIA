@@ -1,6 +1,6 @@
 # PressIA - leitor RSS moderno para Android, sucessor do Press
 
-Leitor RSS/Atom 100 % Jetpack Compose, primeiro sem ligação: Feedly, Inoreader,
+Leitor RSS/Atom sem ligação: Feedly, Inoreader,
 FreshRSS, Miniflux, NewsBlur ou feeds locais, com pastas, lido/não lido, favoritos, artigo completo e
 imagens guardados no dispositivo.
 
@@ -8,72 +8,36 @@ imagens guardados no dispositivo.
 
 ## O que a aplicação faz
 
-- **Contas**: Feedly e Inoreader através da sua página oficial integrada (token de
-  sessão ou cookie recolhido automaticamente), FreshRSS através do endereço do
-  servidor com nome de utilizador e palavra-passe, Miniflux através do endereço do
-  servidor com nome de utilizador e palavra-passe (ou uma chave de API), NewsBlur
-  com nome de utilizador e palavra-passe, e feeds RSS/Atom introduzidos à mão, sem
-  conta. Várias contas coexistem sem se confundirem.
-- **Pastas**: fundidas (mesmo nome em todas as contas) ou separadas (uma pasta por
-  conta). Criar, renomear ou eliminar uma pasta vai para a conta que a possui; a
-  aplicação cria-a lá com o primeiro feed nela arrumado, e mostra a conta sob cada
-  pasta ao mover. "Subir" e "Descer" reordenam o ecrã, pasta fundida incluída, e a
-  ordem vai para o Feedly (o Inoreader não tem ordem de pastas).
-- **Feeds**: um ícone "+" (Início, menu de uma pasta, Contas) adiciona um feed -
-  local, ou na conta escolhida: a subscrição vai para a conta antes de ser escrita
-  no dispositivo, e uma recusa não deixa nada. "Anular subscrição" também o retira
-  da conta, apaga os seus artigos e imagens, e informa no banner inferior, passo a
-  passo. O URL de um vídeo ou Short do YouTube adiciona o feed do seu canal, e o de
-  um tweet o da sua conta X.
-- **Leitura**: quatro vistas (lista, cartão, revista, compacta - o título compacto
-  pode ocupar três linhas), quatro tamanhos de letra, tema claro/escuro/AMOLED e
-  aparência automática conforme a luz ambiente. A barra de estado assume a cor do
-  fundo ou fica preta (preta por defeito quando o telefone tem botões de navegação).
-  Um artigo aberto fica guardado sem ligação (excerto do feed, imagens).
-- **Seleção**: o texto de um artigo pode ser selecionado (toque longo) e o menu
-  oferece "Pesquisar na aplicação" (biblioteca local, no feed do artigo), "Pesquisar
-  na Internet" ou "Traduzir".
-- **Artigo completo**: extração Readability própria (Jsoup) com duplo toque,
-  guardada na base de dados e preservada entre sincronizações.
-- **Vídeos**: YouTube reproduzido dentro do artigo (leitor integrado, ecrã inteiro
-  da aplicação, título sob o leitor); um feed de canal do YouTube mostra o seu
-  vídeo no topo do artigo e a descrição em parágrafos (ligações e hashtags
-  clicáveis); um ficheiro de vídeo de um feed é reproduzido na página.
-- **Ouvir um artigo**: o botão dos auscultadores lê em voz alta o título e o texto;
-  reproduzir e pausar, artigo anterior e seguinte controlam-se a partir do painel
-  de notificações e do ecrã de bloqueio (cartão multimédia do sistema), tocar na
-  notificação reabre o artigo lido. Sem serviço em primeiro plano: a leitura para
-  se o Android fechar a aplicação.
-- **Regras**: uma pesquisa guardada aplica automaticamente as suas ações (marcar
-  lido, favorito, realce) após cada sincronização; assinala os artigos novos com
-  uma faixa na aplicação ou uma notificação do sistema que abre a sua pesquisa
-  quando tocada (Android 13+ pede a permissão).
-- **Pesquisa local** (título, autor ou texto), **duplicados** (título normalizado,
-  agrupados, "todos exceto os mais recentes"), **estatísticas de leitura**
-  (aberturas, tempo por feed, atividade por dia, passados a lido sem abrir - só
-  conta o tempo com a aplicação em primeiro plano).
-- **Sem ligação**: fila ascendente de leituras/estrelas enviada quando a rede
-  volta, imagens e miniaturas descarregadas sob um limite, regulações "Apenas
-  Wi-Fi", quota por feed e duração do histórico.
-- **Sincronização em segundo plano** (opção, desligada por defeito): uma passagem a
-  cada X horas (1 a 24), com a aplicação fechada - os mesmos artigos, imagens e
-  "Ler mais tarde" que o botão, sem mostrar nada a não ser que "Avisar-me de
-  artigos novos" esteja ligado: uma notificação do sistema anuncia então os artigos
-  novos recebidos (o Android 13+ pede a permissão). O Android decide o momento
-  exato; "Apenas Wi-Fi" torna-se uma restrição e a passagem espera então pela rede.
-- **Cópia de segurança**: exportação/importação JSON por secção (regulações,
-  estatísticas, contas, favoritos e lidos, tokens só se os pedires), importação
-  limitada a 20 MB, OPML para os feeds locais (charset do ficheiro respeitado), e
-  cópia automática silenciosa para a cópia de segurança Google do telefone. Os
-  tokens das contas são cifrados no dispositivo pelo Keystore do Android: uma
-  cópia de segurança restaurada noutro dispositivo não os consegue decifrar e as
-  contas têm de ser reconectadas.
-- **Widgets de ecrã**: widget grande com deslocamento dos últimos artigos não
-  lidos (tudo, uma regra, um feed ou pasta, ou desde há 1/3/6/12/24 h) e pequeno
-  contador de não lidos; aparência ajustável (opacidade, cores, tamanhos,
-  arredondamento de 0 a 60 dp, títulos em 1 a 3 linhas), título livre,
-  atualização através de uma verdadeira sincronização em segundo plano; as suas
-  configurações viajam na secção Opções da cópia de segurança.
+- **Contas**: Feedly, Inoreader, FreshRSS, Miniflux, NewsBlur e feeds RSS/Atom locais; várias contas ao mesmo tempo.
+- **Pastas e feeds**: criar, renomear, mover ou eliminar pastas e subscrições; um URL de vídeo do YouTube ou de tweet segue o seu canal ou conta.
+- **Leitura**: quatro vistas, tamanhos de texto ajustáveis, temas claro, escuro, AMOLED ou automático; lido/não lido, favoritos e « Read later » seguem as contas; textos e imagens guardados sem ligação.
+- **Artigo completo**: página completa extraída a pedido, guardada e preservada nas sincronizações.
+- **Seleção e pesquisa**: selecionar texto para pesquisar na aplicação, na Internet ou traduzir; pesquisa local, duplicados e estatísticas de leitura.
+- **Vídeos**: leitor YouTube integrado com ecrã inteiro, vídeo no início dos artigos de canais do YouTube e ficheiros de vídeo dos feeds.
+- **Ouvir**: leitura em voz alta, controlos a partir do painel de notificações e do ecrã bloqueado.
+- **Regras**: marcam automaticamente lido, favorito ou realçado a partir de uma pesquisa guardada e avisam de novos artigos.
+- **Conforto das listas**: marcar lido ao deslizar, botão «descer» até ao último não lido, gestos e ações rápidas configuráveis.
+- **Sincronização em segundo plano**: opcional, no intervalo escolhido, com notificação de novos artigos.
+- **Cópia de segurança**: exportação/importação por secções, OPML para feeds locais e cópia automática na cópia de segurança da Google.
+- **Widgets**: últimos artigos não lidos e contador de não lidos, com aspeto e título ajustáveis.
+
+### Em detalhe
+
+No dia a dia: as pastas podem ser fundidas entre contas ou separadas, e a sua ordem vai para o Feedly; adicionar ou remover um feed aplica-se também à conta escolhida, e o URL de um vídeo do YouTube ou de um tweet adiciona o feed do seu canal ou conta.
+
+Um artigo aberto guarda o extrato e as imagens sem ligação; ao selecionar texto surgem «Pesquisar na aplicação», «Pesquisar na Internet» ou «Traduzir», e o duplo toque extrai o artigo completo, guardado e preservado nas ressincronizações.
+
+Os vídeos do YouTube reproduzem-se no artigo com ecrã inteiro e título; a leitura em voz alta controla-se a partir do painel de notificações e do ecrã bloqueado (sem serviço em primeiro plano).
+
+As regras marcam lido, favorito ou realçado e avisam de novos artigos com aviso ou notificação.
+
+A pesquisa abrange título, autor ou texto, com duplicados e estatísticas de leitura (tempo contado apenas em primeiro plano).
+
+Sem ligação, a fila de lidos e favoritos parte quando a rede regressa; a sincronização em segundo plano opcional (1 a 24 h, só Wi-Fi) pode notificar novos artigos.
+
+A cópia de segurança exporta/importa por secções em JSON (máx. 20 MB, tokens opcionais), OPML para feeds locais, com cópia automática para a cópia de segurança da Google; os tokens das contas são cifrados pelo Keystore Android e têm de ser reconectados noutro dispositivo.
+
+Os widgets mostram os últimos não lidos (todos, uma regra, um feed ou pasta, ou desde há 1/3/6/12/24 h) ou um contador de não lidos, com aspeto e título ajustáveis e atualização através de uma sincronização real em segundo plano.
 
 ## Estrutura
 
@@ -82,7 +46,7 @@ imagens guardados no dispositivo.
 - `data/remote`: contrato `FeedProvider` e as suas implementações
   (`FeedlyProvider`, `InoreaderProvider` - o FreshRSS herda dele -,
   `MinifluxProvider`, `NewsBlurProvider`, `LocalProvider`), serviços Retrofit
-  (`CloudApis.kt`), analisador RSS/Atom (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  (`CloudApis.kt`), analisador RSS/Atom (`LocalRssFetcher.kt`).
 - `data`: `PressRepository` (sincronização descendente e ascendente, fila de envio,
   retenção, aplicação das regras), contas (`AccountService.kt`, `Accounts.kt`), "Ler
   mais tarde" (`ReadLaterService.kt`), pastas (`FolderService.kt`), pesquisa
@@ -106,33 +70,6 @@ imagens guardados no dispositivo.
 Sem vistas XML para os artigos: as quatro apresentações são ramos do mesmo
 composable (`ArticleRow`); só os widgets de ecrã usam modelos XML
 (`res/layout/widget_*.xml`).
-
-## Contas
-
-**Feedly**: "Iniciar sessão com o Feedly" abre a página oficial numa WebView; o
-token de sessão é recolhido e verificado, sem credenciais de aplicação a criar.
-
-**Inoreader**: mesmo princípio (página do site, cookie `al`), ou sessão OAuth se
-declarares a tua própria aplicação (`pressia://oauth/inoreader`). A API exige
-também "autenticação aplicativa" (`AppId`/`AppKey`), fornecida por defeito com as
-da extensão oficial e substituível em Contas.
-
-**FreshRSS**: endereço do servidor (API Google Reader ativada), nome de utilizador
-e palavra-passe. Um servidor HTTP simples introduz-se com `http://`.
-
-**Miniflux**: endereço do servidor (API nativa ativa), nome de utilizador e
-palavra-passe — na conta é criada uma chave de API e só essa é guardada —, ou uma
-chave de API colada no campo da palavra-passe com o nome de utilizador vazio. Um
-servidor HTTP simples introduz-se com `http://`.
-
-**NewsBlur**: nome de utilizador e palavra-passe; só o cookie de sessão devolvido
-pelo serviço é guardado.
-
-**Limites destes dois serviços**: no Miniflux, um feed fica sempre numa pasta («Feeds
-sem pasta» é recusado; eliminar uma pasta move primeiro os seus feeds para outra
-pasta, e é recusado se for a última); no NewsBlur, as subpastas são mostradas no
-primeiro nível e a eliminação de uma pasta que as contenha é recusada. Um mesmo feed
-seguido por várias contas fica numa só linha.
 
 ## Língua
 

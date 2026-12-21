@@ -1,6 +1,6 @@
 # PressIA - modern Android RSS reader, successor to Press
 
-100% Jetpack Compose, offline-first RSS/Atom reader: Feedly, Inoreader,
+Offline RSS/Atom reader: Feedly, Inoreader,
 FreshRSS, Miniflux, NewsBlur or local feeds, with folders, read/unread, favorites, full articles and
 images kept on the device.
 
@@ -8,72 +8,36 @@ images kept on the device.
 
 ## What the app does
 
-- **Accounts**: Feedly and Inoreader through their official embedded page (session
-  token or cookie picked up automatically), FreshRSS through the server address
-  with username and password, Miniflux through the server address with username
-  and password (or an API key), NewsBlur with username and password, and RSS/Atom
-  feeds entered by hand, without an account. Several accounts coexist without
-  being confused.
-- **Folders**: merged (same name across all accounts) or separate (one folder per
-  account). Creating, renaming or deleting a folder goes to the account that owns
-  it; the app creates it there with the first feed filed inside, and shows the
-  account under each folder when moving. "Move up" and "Move down" reorder the
-  screen, merged folder included, and the order goes to Feedly (Inoreader has no
-  folder order).
-- **Feeds**: a "+" icon (Home, folder menu, Accounts) adds a feed - local, or on
-  the chosen account: the subscription goes to the account before being written
-  on the device, and a refusal leaves nothing. "Unsubscribe" also removes it from
-  the account, deletes its articles and images, and reports in the bottom banner,
-  step by step. A YouTube video or Short URL adds its channel's feed, and a tweet
-  URL adds its X account's feed.
-- **Reading**: four views (list, card, magazine, compact - the compact title can
-  span three lines), four font sizes, light/dark/AMOLED theme and automatic
-  appearance based on ambient light. The status bar takes the background color or
-  stays black (black by default when the phone has navigation buttons). An opened
-  article is kept offline (feed excerpt, images).
-- **Selection**: article text can be selected (long press) and the menu offers
-  "Search in the app" (local library, in the article's feed), "Search the web" or
-  "Translate".
-- **Full article**: in-house Readability extraction (Jsoup) on double-tap, kept in
-  the database and preserved across resyncs.
-- **Videos**: YouTube played inside the article (embedded player, app full screen,
-  title below the player); a YouTube channel feed shows its video at the top of
-  the article and its description in paragraphs (clickable links and hashtags); a
-  video file from a feed plays in the page.
-- **Listen to an article**: the headphones button reads the title and text aloud;
-  play and pause, previous and next article are controlled from the notification
-  shade and the lock screen (system media card), tapping the notification reopens
-  the article being read. No foreground service: playback stops if Android closes
-  the app.
-- **Rules**: a saved search applies its actions automatically (mark read,
-  favorite, highlight) after each sync; it reports new articles with an in-app
-  banner or a system notification that opens its search when tapped (Android 13+
-  asks for the permission).
-- **Local search** (title, author, or text), **duplicates** (normalized title,
-  grouped, "all except the most recent"), **reading statistics** (opens, time per
-  feed, activity per day, marked read without opening - only foreground app time
-  counts).
-- **Offline**: outgoing queue of read/starred items pushed when the network
-  returns, images and thumbnails downloaded under a cap, "Wi-Fi only" settings,
-  per-feed quota and history duration.
-- **Background sync** (option, off by default): one pass every X hours (1 to 24),
-  app closed - same articles, images and "Read later" as the button, showing
-  nothing unless "Notify me of new articles" is on: a system notification then
-  reports the new articles received (Android 13+ asks for the permission). Android
-  decides the exact moment; "Wi-Fi only" becomes a constraint and the pass then
-  waits for the network.
-- **Backup**: JSON export/import by section (settings, stats, accounts, favorites
-  and read items, tokens only if requested), import capped at 20 MB, OPML for
-  local feeds (file charset respected), and silent automatic copy for the phone's
-  Google backup. Account tokens are encrypted on the device by the Android
-  Keystore: a backup restored on another device cannot decrypt them and accounts
-  must be reconnected.
-- **Home screen widgets**: a large scrolling widget of the latest unread articles
-  (all, a rule, a feed or folder, or from the last 1/3/6/12/24 h) and a small
-  unread counter; adjustable appearance (opacity, colours, sizes, 0 to 60 dp
-  corner radius, titles on 1 to 3 lines), free title, refresh through a real
-  background sync; their configurations travel in the Options section of the
-  backup.
+- **Accounts**: Feedly, Inoreader, FreshRSS, Miniflux, NewsBlur and local RSS/Atom feeds; several accounts at once.
+- **Folders and feeds**: create, rename, move or delete folders and subscriptions; a YouTube video or tweet URL follows its channel or account.
+- **Reading**: four views, adjustable text sizes, light, dark, AMOLED or automatic themes; read/unread, favorites and “Read later” follow the accounts; text and images kept offline.
+- **Full article**: full page extracted on demand, kept and preserved across syncs.
+- **Selection and search**: select text to search in the app, on the web or translate it; local search, duplicates and reading statistics.
+- **Videos**: built-in YouTube player with full screen, video at the top of YouTube channel articles and video files from feeds.
+- **Listening**: read aloud, controls from the notification shade and lock screen.
+- **Rules**: automatically mark read, favorite or highlight from a saved search and report new articles.
+- **List comfort**: mark read on scroll, “go to bottom” button down to the last unread, configurable swipes and quick actions.
+- **Background sync**: optional, at the chosen interval, with new-article notifications.
+- **Backup**: export/import by section, OPML for local feeds and automatic copy to Google backup.
+- **Widgets**: latest unread articles and unread counter, with adjustable appearance and title.
+
+### In more detail
+
+Day to day: folders can be merged across accounts or kept separate, and their order goes to Feedly; adding or removing a feed also applies to the chosen account, and a YouTube video or tweet URL adds its channel's or account's feed.
+
+An opened article keeps its excerpt and images offline; selecting text offers “Search in the app”, “Search the web” or “Translate”, and double-tap extracts the full article, kept and preserved across resyncs.
+
+YouTube videos play inside the article with full screen and title; read-aloud is controlled from the notification shade and lock screen (no foreground service).
+
+Rules apply mark read, favorite or highlight and report new articles by banner or notification.
+
+Search covers title, author or text, with duplicates and reading statistics (time counted only in the foreground).
+
+Offline, the read/star queue is pushed when the network returns; optional background sync (1 to 24 h, Wi-Fi only) can notify new articles.
+
+Backup exports/imports by section as JSON (20 MB max, optional tokens), OPML for local feeds, with automatic copy to Google backup; account tokens are encrypted by the Android Keystore and must be reconnected on another device.
+
+Widgets show the latest unread articles (all, a rule, a feed or folder, or from the last 1/3/6/12/24 h) or an unread counter, with adjustable appearance and title and refresh through a real background sync.
 
 ## Structure
 
@@ -82,7 +46,7 @@ images kept on the device.
 - `data/remote`: `FeedProvider` contract and its implementations
   (`FeedlyProvider`, `InoreaderProvider` - FreshRSS inherits from it -,
   `MinifluxProvider`, `NewsBlurProvider`, `LocalProvider`), Retrofit services
-  (`CloudApis.kt`), RSS/Atom parser (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  (`CloudApis.kt`), RSS/Atom parser (`LocalRssFetcher.kt`).
 - `data`: `PressRepository` (downward and upward sync, push queue, retention,
   rule application), accounts (`AccountService.kt`, `Accounts.kt`), "Read later"
   (`ReadLaterService.kt`), folders (`FolderService.kt`), search (`SearchService.kt`),
@@ -104,33 +68,6 @@ images kept on the device.
 No XML views for articles: the four article presentations are branches of the
 same composable (`ArticleRow`); only home screen widgets use XML layouts
 (`res/layout/widget_*.xml`).
-
-## Accounts
-
-**Feedly**: "Sign in with Feedly" opens the official page in a WebView; the
-session token is picked up and checked, with no app credentials to create.
-
-**Inoreader**: same principle (site page, `al` cookie), or OAuth sign-in if you
-declare your own app (`pressia://oauth/inoreader`). The API also requires
-"application authentication" (`AppId`/`AppKey`), provided by default with those of
-the official extension and replaceable in Accounts.
-
-**FreshRSS**: server address (Google Reader API enabled), username and password. A
-plain HTTP server is entered with `http://`.
-
-**Miniflux**: server address (native API enabled), username and password — an API
-key is created in the account and only that is kept —, or an API key pasted into the
-password field with the username left empty. A plain HTTP server is entered with
-`http://`.
-
-**NewsBlur**: username and password; only the session cookie returned by the service
-is kept.
-
-**Limits of these two services**: at Miniflux, a feed always stays in a folder
-(“Feeds without folder” is refused; deleting a folder first moves its feeds to
-another folder, and is refused if it is the last one); at NewsBlur, subfolders are
-shown at the first level and deleting a folder that contains some is refused. A feed
-followed by several accounts stays on a single row.
 
 ## Language
 

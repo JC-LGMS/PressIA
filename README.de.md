@@ -1,6 +1,6 @@
 # PressIA - moderner RSS-Reader für Android, Nachfolger von Press
 
-RSS/Atom-Reader zu 100 % mit Jetpack Compose, offline zuerst: Feedly, Inoreader,
+RSS/Atom-Reader offline: Feedly, Inoreader,
 FreshRSS, Miniflux, NewsBlur oder lokale Feeds, mit Ordnern, gelesen/ungelesen, Favoriten,
 vollständigen Artikeln und Bildern auf dem Gerät.
 
@@ -8,76 +8,36 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 
 ## Was die App macht
 
-- **Konten**: Feedly und Inoreader über ihre offizielle eingebettete Seite
-  (Sitzungstoken oder Cookie werden automatisch übernommen), FreshRSS über die
-  Serveradresse mit Benutzername und Passwort, Miniflux über die Serveradresse mit
-  Benutzername und Passwort (oder einen API-Schlüssel), NewsBlur mit Benutzername
-  und Passwort, und manuell eingegebene RSS/Atom-Feeds ohne Konto. Mehrere Konten
-  bestehen nebeneinander, ohne sich zu vermischen.
-- **Ordner**: zusammengeführt (gleicher Name in allen Konten) oder getrennt (ein
-  Ordner pro Konto). Erstellen, Umbenennen oder Löschen eines Ordners geht an das
-  Konto, dem er gehört; die App legt ihn dort mit dem ersten darin abgelegten Feed
-  an und zeigt beim Verschieben das Konto unter jedem Ordner. „Nach oben“ und
-  „Nach unten“ ordnen den Bildschirm neu, auch zusammengeführte Ordner, und die
-  Reihenfolge geht an Feedly (Inoreader hat keine Ordnerreihenfolge).
-- **Feeds**: Ein „+“-Symbol (Startseite, Ordnermenü, Konten) fügt einen Feed hinzu
-  — lokal oder im gewählten Konto: Das Abonnement geht an das Konto, bevor es auf
-  dem Gerät gespeichert wird, und eine Ablehnung hinterlässt nichts. „Abbestellen“
-  entfernt ihn auch aus dem Konto, löscht seine Artikel und Bilder und meldet es
-  Schritt für Schritt im unteren Banner. Die URL eines YouTube-Videos oder -Shorts
-  fügt den Feed seines Kanals hinzu, die eines Tweets den seines X-Kontos.
-- **Lesen**: vier Ansichten (Liste, Karte, Magazin, kompakt — der kompakte Titel
-  kann drei Zeilen umfassen), vier Schriftgrößen, helles/dunkles/AMOLED-Thema und
-  automatische Darstellung nach Umgebungslicht. Die Statusleiste nimmt die
-  Hintergrundfarbe an oder bleibt schwarz (standardmäßig schwarz, wenn das
-  Telefon Navigationstasten hat). Ein geöffneter Artikel bleibt offline erhalten
-  (Feed-Auszug, Bilder).
-- **Auswahl**: Artikeltext lässt sich auswählen (langes Drücken) und das Menü
-  bietet „In der App suchen“ (lokale Bibliothek, im Feed des Artikels), „Im
-  Internet suchen“ oder „Übersetzen“.
-- **Vollständiger Artikel**: eigene Readability-Extraktion (Jsoup) per Doppeltipp,
-  in der Datenbank gespeichert und bei Resynchronisierungen bewahrt.
-- **Videos**: YouTube wird im Artikel abgespielt (eingebetteter Player, Vollbild
-  der App, Titel unter dem Player); ein YouTube-Kanal-Feed zeigt sein Video oben im
-  Artikel und seine Beschreibung in Absätzen (anklickbare Links und Hashtags); eine
-  Videodatei aus einem Feed wird auf der Seite abgespielt.
-- **Artikel vorlesen**: Die Kopfhörer-Schaltfläche liest Titel und Text laut vor;
-  Wiedergabe und Pause, vorheriger und nächster Artikel lassen sich aus dem
-  Benachrichtigungsfeld und vom Sperrbildschirm steuern (System-Medienkarte), ein
-  Tipp auf die Benachrichtigung öffnet den gelesenen Artikel wieder. Kein Dienst im
-  Vordergrund: Das Vorlesen endet, wenn Android die App schließt.
-- **Regeln**: Eine gespeicherte Suche führt ihre Aktionen automatisch aus (als
-  gelesen markieren, Favorit, Hervorhebung) — nach jeder Synchronisierung; neue
-  Artikel meldet sie per Banner in der App oder Systembenachrichtigung, die per
-  Tipp ihre Suche öffnet (Android 13+ fragt nach der Berechtigung).
-- **Lokale Suche** (Titel, Autor oder Text), **Duplikate** (normalisierter Titel,
-  gruppiert, „alle außer dem neuesten“), **Lesestatistiken** (Aufrufe, Zeit pro
-  Feed, Aktivität pro Tag, als gelesen markiert ohne Öffnen — nur Zeit bei
-  geöffneter App zählt).
-- **Offline**: Warteschlange für gelesene/gesternte Artikel, die bei
-  Netzwiederkehr gesendet wird, Bilder und Vorschaubilder unter einem Limit
-  geladen, Einstellungen „Nur WLAN“, Kontingent pro Feed und Verlaufsdauer.
-- **Hintergrundsynchronisierung** (Option, standardmäßig aus): ein Durchlauf alle
-  X Stunden (1 bis 24) bei geschlossener App — dieselben Artikel, Bilder und
-  „Später lesen“ wie über die Schaltfläche, ohne etwas anzuzeigen, außer „Bei neuen
-  Artikeln benachrichtigen“ ist an: Eine Systembenachrichtigung meldet dann die neu
-  empfangenen Artikel (Android 13+ fragt nach der Berechtigung). Android
-  entscheidet den genauen Zeitpunkt; „Nur WLAN“ wird zur Bedingung, und der
-  Durchlauf wartet dann auf das Netz.
-- **Sicherung**: JSON-Export/-Import nach Abschnitten (Einstellungen, Statistiken,
-  Konten, Favoriten und gelesene Artikel, Tokens nur auf Wunsch), Import auf 20 MB
-  begrenzt, OPML für lokale Feeds (Zeichensatz der Datei respektiert) und stille
-  automatische Kopie für die Google-Sicherung des Telefons. Die Tokens der Konten
-  werden auf dem Gerät mit dem Android-Keystore verschlüsselt: eine auf einem
-  anderen Gerät wiederhergestellte Sicherung kann sie nicht entschlüsseln und die
-  Konten müssen neu verbunden werden.
-- **Startbildschirm-Widgets**: ein großes scrollbares Widget mit den neuesten
-  ungelesenen Artikeln (alle, eine Regel, ein Feed oder Ordner, oder seit
-  1/3/6/12/24 Std.) und ein kleiner Zähler für ungelesene Artikel; anpassbare
-  Darstellung (Deckkraft, Farben, Größen, Eckenrundung 0 bis 60 dp, Titel auf 1
-  bis 3 Zeilen), freier Titel, Aktualisierung über eine echte
-  Hintergrundsynchronisation; ihre Konfigurationen wandern im Abschnitt
-  „Optionen“ der Sicherung mit.
+- **Konten**: Feedly, Inoreader, FreshRSS, Miniflux, NewsBlur und lokale RSS/Atom-Feeds; mehrere Konten gleichzeitig.
+- **Ordner und Feeds**: Ordner und Abonnements erstellen, umbenennen, verschieben oder löschen; eine YouTube-Video- oder Tweet-URL folgt ihrem Kanal oder Konto.
+- **Lesen**: vier Ansichten, einstellbare Textgrößen, helles, dunkles, AMOLED- oder automatisches Thema; gelesen/ungelesen, Favoriten und „Später lesen“ folgen den Konten; Texte und Bilder offline aufbewahrt.
+- **Vollständiger Artikel**: ganze Seite auf Anfrage extrahiert, aufbewahrt und bei Synchronisierungen erhalten.
+- **Auswahl und Suche**: Text auswählen, um in der App, im Web zu suchen oder zu übersetzen; lokale Suche, Duplikate und Lesestatistiken.
+- **Videos**: integrierter YouTube-Player mit Vollbild, Video oben in Artikeln von YouTube-Kanälen und Videodateien aus Feeds.
+- **Hören**: Vorlesen, Steuerung über Benachrichtigungsleiste und Sperrbildschirm.
+- **Regeln**: markieren gespeicherte Suchen automatisch als gelesen, Favorit oder hervorgehoben und melden neue Artikel.
+- **Listenkomfort**: beim Scrollen als gelesen markieren, „nach unten“-Schaltfläche bis zum letzten ungelesenen Artikel, einstellbare Wischgesten und Schnellaktionen.
+- **Hintergrundsynchronisierung**: optional, im gewählten Intervall, mit Benachrichtigung neuer Artikel.
+- **Sicherung**: Export/Import nach Bereichen, OPML für lokale Feeds und automatische Kopie in die Google-Sicherung.
+- **Widgets**: neueste ungelesene Artikel und Zähler ungelesener Artikel, mit einstellbarem Aussehen und Titel.
+
+### Im Detail
+
+Im Alltag: Ordner können kontenübergreifend zusammengeführt oder getrennt werden, und ihre Reihenfolge geht an Feedly; Hinzufügen oder Entfernen eines Feeds gilt auch für das gewählte Konto, und eine YouTube-Video- oder Tweet-URL fügt den Feed des Kanals oder Kontos hinzu.
+
+Ein geöffneter Artikel behält Auszug und Bilder offline; bei markiertem Text stehen „In der App suchen“, „Im Web suchen“ oder „Übersetzen“ zur Wahl, und Doppeltippen extrahiert den vollständigen Artikel, der bei Synchronisierungen erhalten bleibt.
+
+YouTube-Videos laufen im Artikel mit Vollbild und Titel; Vorlesen wird über Benachrichtigungsleiste und Sperrbildschirm gesteuert (kein Vordergrunddienst).
+
+Regeln markieren als gelesen, Favorit oder hervorgehoben und melden neue Artikel per Hinweis oder Benachrichtigung.
+
+Die Suche umfasst Titel, Autor oder Text, dazu Duplikate und Lesestatistiken (Zeit nur im Vordergrund gezählt).
+
+Offline geht die Warteschlange für Gelesenes und Favoriten bei Netzrückkehr raus; optionale Hintergrundsynchronisierung (1 bis 24 h, nur WLAN) kann neue Artikel melden.
+
+Die Sicherung exportiert/importiert abschnittsweise als JSON (max. 20 MB, Tokens optional), OPML für lokale Feeds, mit automatischer Kopie für die Google-Sicherung; Kontotokens werden vom Android-Keystore verschlüsselt und müssen auf einem anderen Gerät neu verbunden werden.
+
+Widgets zeigen die neuesten ungelesenen Artikel (alle, eine Regel, ein Feed oder Ordner oder seit 1/3/6/12/24 h) oder einen Ungelesen-Zähler, mit einstellbarem Aussehen und Titel und Aktualisierung durch eine echte Hintergrundsynchronisierung.
 
 ## Struktur
 
@@ -86,7 +46,7 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 - `data/remote`: Vertrag `FeedProvider` und seine Implementierungen
   (`FeedlyProvider`, `InoreaderProvider` — FreshRSS erbt davon —,
   `MinifluxProvider`, `NewsBlurProvider`, `LocalProvider`), Retrofit-Dienste
-  (`CloudApis.kt`), RSS/Atom-Parser (`LocalRssFetcher.kt`), OAuth (`OAuth.kt`).
+  (`CloudApis.kt`), RSS/Atom-Parser (`LocalRssFetcher.kt`).
 - `data`: `PressRepository` (Abwärts- und Aufwärtssynchronisierung,
   Warteschlange, Aufbewahrung, Regelanwendung), Konten (`AccountService.kt`,
   `Accounts.kt`), „Später lesen“ (`ReadLaterService.kt`), Ordner
@@ -111,36 +71,6 @@ vollständigen Artikeln und Bildern auf dem Gerät.
 Keine XML-Views für Artikel: Die vier Artikeldarstellungen sind Zweige desselben
 Composables (`ArticleRow`); nur die Startbildschirm-Widgets nutzen XML-Layouts
 (`res/layout/widget_*.xml`).
-
-## Konten
-
-**Feedly**: „Mit Feedly anmelden“ öffnet die offizielle Seite in einer WebView;
-das Sitzungstoken wird übernommen und geprüft, ohne Anwendungsdaten anlegen zu
-müssen.
-
-**Inoreader**: dasselbe Prinzip (Seite der Website, `al`-Cookie) oder
-OAuth-Anmeldung, wenn du deine eigene App deklarierst
-(`pressia://oauth/inoreader`). Die API verlangt außerdem die
-„Anwendungsauthentifizierung“ (`AppId`/`AppKey`), standardmäßig von der offiziellen
-Erweiterung übernommen und in Konten ersetzbar.
-
-**FreshRSS**: Serveradresse (Google-Reader-API aktiv), Benutzername und Passwort.
-Ein reiner HTTP-Server wird mit `http://` eingegeben.
-
-**Miniflux**: Serveradresse (native API aktiv), Benutzername und Passwort — im Konto
-wird ein API-Schlüssel angelegt und nur dieser aufbewahrt —, oder ein API-Schlüssel
-im Passwortfeld bei leerem Benutzernamen. Ein reiner HTTP-Server wird mit `http://`
-eingegeben.
-
-**NewsBlur**: Benutzername und Passwort; nur das vom Dienst gelieferte
-Sitzungs-Cookie wird aufbewahrt.
-
-**Grenzen dieser beiden Dienste**: Bei Miniflux bleibt ein Feed immer in einem
-Ordner („Feeds ohne Ordner“ wird abgelehnt; das Löschen eines Ordners verschiebt
-seine Feeds zuerst in einen anderen Ordner und wird abgelehnt, wenn es der letzte
-ist); bei NewsBlur werden Unterordner auf der ersten Ebene angezeigt und das Löschen
-eines Ordners mit Unterordnern wird abgelehnt. Ein Feed, der von mehreren Konten
-abonniert wird, bleibt eine einzige Zeile.
 
 ## Sprache
 
