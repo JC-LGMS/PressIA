@@ -61,6 +61,16 @@ internal fun autoBackupReadSince(nowMs: Long, months: Int): Long =
  * Écriture par fichier temporaire : une copie tronquée (arrêt en pleine écriture) ne doit pas
  * remplacer la précédente, seule source des flux locaux.
  */
+/** Retire `lastRunAt` (`l`), avancé à chaque passe de règles, de l'empreinte de la copie. */
+internal fun rulesForSignature(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    return runCatching {
+        val arr = org.json.JSONArray(raw)
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.remove("l")
+        arr.toString()
+    }.getOrDefault(raw.orEmpty())
+}
+
 /**
  * Empreinte bon marché de ce que la copie emporterait, **avant** de le sérialiser.
  *
@@ -80,7 +90,7 @@ internal fun autoBackupSignature(
     categories: List<com.pressia.data.local.CategoryEntity>
 ): String {
     val text = buildString {
-        append(provider).append('\n').append(rules).append('\n')
+        append(provider).append('\n').append(rulesForSignature(rules)).append('\n')
         append(starred.c).append(':').append(starred.lenSum).append(':').append(starred.maxAt).append('\n')
         append(reads.c).append(':').append(reads.lenSum).append(':').append(reads.maxAt).append('\n')
         subscriptions.sortedBy { it.id }.forEach { s ->

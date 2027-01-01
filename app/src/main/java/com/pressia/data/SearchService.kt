@@ -45,8 +45,10 @@ class SearchService(
     suspend fun searchUnreadIds(
         q: String, feedId: String?, catId: String?, withBody: Boolean = false
     ): List<String> {
-        val query = searchQuery(q, feedId, catId, withBody, unreadOnly = true, 0, 0, idsOnly = true)
-            ?: return emptyList()
+        val query = searchQuery(
+            q, feedId, catId, withBody, unreadOnly = true, 0, 0, idsOnly = true,
+            markableOnly = true
+        ) ?: return emptyList()
         return dao.rawSearchIds(query)
     }
 
@@ -82,7 +84,7 @@ class SearchService(
     private suspend fun searchQuery(
         q: String, feedId: String?, catId: String?, withBody: Boolean,
         unreadOnly: Boolean, limit: Int, offset: Int, idsOnly: Boolean, countOnly: Boolean = false,
-        newerThanMs: Long? = null
+        newerThanMs: Long? = null, markableOnly: Boolean = false
     ): SimpleSQLiteQuery? {
         val tokens = ftsTokens(q)
         if (tokens.isEmpty()) return null
@@ -100,7 +102,8 @@ class SearchService(
                 catIds.joinToString(",") { "?" } + "))"
             args.addAll(catIds)
         }
-        if (unreadOnly) conditions += "unread = 1 AND starred = 0 AND laterSaved = 0"
+        if (unreadOnly) conditions += "unread = 1"
+        if (markableOnly) conditions += "starred = 0 AND laterSaved = 0"
         if (newerThanMs != null && newerThanMs > 0) {
             conditions += "published > ?"
             args += newerThanMs

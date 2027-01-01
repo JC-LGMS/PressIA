@@ -9,6 +9,7 @@ import com.pressia.data.local.ArticleEntity
 import com.pressia.data.local.Prefs
 import com.pressia.data.local.SubscriptionEntity
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +44,34 @@ class RulesApplyTest : AppTest() {
         repo.applyRules()
         val after = dao.flagsOf(listOf("a1", "a2")).associateBy { it.id }
         assertFalse("plus de règle, plus de surbrillance", after.getValue("a1").highlighted)
+        db.close()
+    }
+
+    @Test
+    fun recherche_non_lue_garde_les_favoris_mais_le_marquage_groupe_les_exclut() = runBlocking {
+        val prefs = Prefs(ctx)
+        val db = buildDatabase(ctx)
+        val repo = PressRepository(ctx, db, prefs)
+        val dao = db.dao()
+        dao.upsertSubscriptions(listOf(SubscriptionEntity(id = "f1", title = "Flux")))
+        dao.upsertArticles(
+            listOf(
+                ArticleEntity(id = "a1", feedId = "f1", title = "Alpha favori", starred = true),
+                ArticleEntity(id = "a2", feedId = "f1", title = "Alpha simple")
+            )
+        )
+        // L'œil « non-lus » de la recherche et le widget de règle voient le favori non lu.
+        assertEquals(
+            setOf("a1", "a2"),
+            repo.search("alpha", null, null, unreadOnly = true).map { it.id }.toSet()
+        )
+        assertEquals(2, repo.searchCount("alpha", null, null, unreadOnly = true))
+        // Le marquage de masse, lui, ne touche jamais le favori.
+        val markable = repo.searchUnreadIds("alpha", null, null)
+        assertEquals(listOf("a2"), markable)
+        repo.markArticlesRead(markable)
+        assertTrue("le favori reste non lu", dao.article("a1")?.unread == true)
+        assertFalse("l'article ordinaire est lu", dao.article("a2")?.unread == true)
         db.close()
     }
 }

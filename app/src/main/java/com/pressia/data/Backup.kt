@@ -385,6 +385,7 @@ suspend fun PressRepository.sauvegardeJson(
                         .put("id", s.id).put("title", s.title).put("url", s.url).put("siteUrl", s.siteUrl)
                         .put("categoryId", s.categoryId ?: JSONObject.NULL).put("iconUrl", s.iconUrl ?: JSONObject.NULL)
                         .put("provider", s.provider).put("sortOrder", s.sortOrder)
+                        .put("followers", s.followers)
                 )
             }
         })
@@ -513,8 +514,13 @@ suspend fun PressRepository.restaurationJson(
                     // casser l'import sur la clé étrangère - la synchro re-rattachera les flux
                     // des comptes, et le rattachement local manquant reste visible.
                     val known = dao.categories().map { it.id }.toSet()
+                    val existingFollowers = dao.subscriptions().associate { it.id to it.followers }
                     dao.upsertSubscriptions(subs.map { s ->
-                        if (s.categoryId != null && s.categoryId !in known) s.copy(categoryId = null) else s
+                        val withFollowers = mergeFeedFollowers(
+                            existingFollowers[s.id], *parseFeedFollowers(s.followers).toTypedArray()
+                        )
+                        (if (s.categoryId != null && s.categoryId !in known) s.copy(categoryId = null) else s)
+                            .copy(followers = withFollowers)
                     })
                 }
             }
@@ -719,7 +725,11 @@ fun importedSubscriptions(
     knownAccounts: Set<String>,
     remap: Map<String, String> = emptyMap()
 ): List<SubscriptionEntity> = subs
-    .map { s -> remap[s.provider]?.let { s.copy(provider = it) } ?: s }
+    .map { s ->
+        val provider = remap[s.provider] ?: s.provider
+        val followers = parseFeedFollowers(s.followers).map { remap[it] ?: it }
+        s.copy(provider = provider, followers = followers.joinToString("\n"))
+    }
     .filter { isLocalProvider(it.provider) || it.provider in knownAccounts }
 
 // ----- Conversions JSON -----
@@ -761,7 +771,8 @@ internal fun JSONArray.toSubscriptionList(): List<SubscriptionEntity> = (0 until
             categoryId = o.optString("categoryId").takeIf { s -> s.isNotBlank() && s != "null" },
             iconUrl = o.optString("iconUrl").takeIf { s -> s.isNotBlank() && s != "null" },
             provider = o.optString("provider", "local"),
-            sortOrder = o.optInt("sortOrder")
+            sortOrder = o.optInt("sortOrder"),
+            followers = o.optString("followers").takeIf { s -> s.isNotBlank() && s != "null" }.orEmpty()
         )
     }
 }

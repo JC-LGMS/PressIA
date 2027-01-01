@@ -8,8 +8,8 @@ import org.junit.Test
 import java.time.Instant
 
 /**
- * Dates d'un flux RSS local : un format non reconnu laisse `published = 0`, et l'article
- * repasse alors pour une nouveauté à chaque synchronisation.
+ * Dates d'un flux RSS local : un format non reconnu laisse `published = 0` au parsing ; le dépôt
+ * lui donne ensuite la date de sa première synchronisation, conservée aux passes suivantes.
  */
 class LocalFeedDateTest {
 
@@ -52,5 +52,17 @@ class LocalFeedDateTest {
         val bytes = xml.toByteArray(java.nio.charset.Charset.forName("ISO-8859-1"))
         val decoded = LocalRssFetcher.decodeFeed(bytes, headerCharset = null)
         assertEquals("Café", LocalRssFetcher.parse(decoded, "feed").single().title)
+    }
+
+    @Test fun `liens et images relatifs resolus contre l url du flux`() {
+        val xml = "<rss><channel><title>T</title><item><title>A</title>" +
+            "<link>/article/1</link>" +
+            "<enclosure url=\"/img/a.jpg\" type=\"image/jpeg\" />" +
+            "</item></channel></rss>"
+        val a = LocalRssFetcher.parse(xml, "https://exemple.fr/flux/rss.xml").single()
+        assertEquals("https://exemple.fr/article/1", a.url)
+        assertEquals("https://exemple.fr/img/a.jpg", a.imageUrl)
+        // Sans URL de base exploitable (identifiant nu), la valeur reste telle quelle.
+        assertEquals("/article/1", LocalRssFetcher.parse(xml, "feed").single().url)
     }
 }

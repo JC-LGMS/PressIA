@@ -7,6 +7,7 @@ import com.pressia.data.autoBackupSignature
 import com.pressia.data.backupSectionsIn
 import com.pressia.data.checkBackupFormat
 import com.pressia.data.restorablePrefs
+import com.pressia.data.toSubscriptionList
 import com.pressia.data.validImportedPref
 import com.pressia.data.local.CategoryEntity
 import com.pressia.data.local.Prefs
@@ -182,5 +183,37 @@ class BackupAuditTest {
                 PressDao.BackupSignature(2, 20, 5_000), subs, cats
             )
         )
+    }
+
+    @Test fun `empreinte copie ignore le lastRunAt des regles`() {
+        val subs = listOf(SubscriptionEntity("f1", "Flux", categoryId = "c1", provider = "local"))
+        val cats = listOf(CategoryEntity("c1", "Tech"))
+        fun sig(rules: String) = autoBackupSignature(
+            "local", rules, PressDao.BackupSignature(1, 10, 0),
+            PressDao.BackupSignature(2, 20, 5_000), subs, cats
+        )
+        val first = """[{"i":"r1","n":"A","q":"x","l":100}]"""
+        val second = """[{"i":"r1","n":"A","q":"x","l":999}]"""
+        val changed = """[{"i":"r1","n":"A","q":"y","l":100}]"""
+        assertEquals("le repère de passage des règles ne change pas la copie", sig(first), sig(second))
+        assertTrue("une règle modifiée change bien l'empreinte", sig(first) != sig(changed))
+    }
+
+    @Test fun `followers relus et remappes a l import`() {
+        val arr = JSONArray().put(
+            JSONObject()
+                .put("id", "feed/https://ex.fr/rss")
+                .put("title", "T")
+                .put("provider", "feedly#vieux")
+                .put("followers", "feedly#vieux\ninoreader#b")
+        )
+        val subs = arr.toSubscriptionList()
+        assertEquals("feedly#vieux\ninoreader#b", subs.single().followers)
+        val kept = com.pressia.data.importedSubscriptions(
+            subs,
+            knownAccounts = setOf("feedly#nouveau", "inoreader#b"),
+            remap = mapOf("feedly#vieux" to "feedly#nouveau")
+        )
+        assertEquals("feedly#nouveau\ninoreader#b", kept.single().followers)
     }
 }

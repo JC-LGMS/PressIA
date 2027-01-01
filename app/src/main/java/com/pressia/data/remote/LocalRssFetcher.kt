@@ -503,9 +503,25 @@ object LocalRssFetcher {
         return String(bytes, Charsets.UTF_8)
     }
 
+    private fun feedBaseUrl(feedId: String?): String =
+        feedId?.trim().orEmpty().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+
+    /** Résout une adresse relative contre le flux (ou la page de l'article) ; brute si impossible. */
+    private fun resolveFeedUrl(base: String, raw: String?): String {
+        val s = raw?.trim().orEmpty()
+        if (s.isEmpty() || base.isBlank()) return s
+        return try {
+            val u = java.net.URI(s)
+            if (u.isAbsolute) s else java.net.URI(base).resolve(u).toString()
+        } catch (_: Exception) {
+            s
+        }
+    }
+
     fun parseFeed(xml: String, feedId: String): ParsedFeed {
-        val doc = try { Jsoup.parse(xml, "", Parser.xmlParser()) } catch (_: Exception) { null }
-            ?: return ParsedFeed(emptyList(), null)
+        val doc = try {
+            Jsoup.parse(xml, feedBaseUrl(feedId), Parser.xmlParser())
+        } catch (_: Exception) { null } ?: return ParsedFeed(emptyList(), null)
         // Un seul document pour les articles et le titre : les analyser deux fois coûtait le
         // double du travail sur un gros flux (des mégaoctets de XML à chaque synchronisation).
         return ParsedFeed(parse(doc, feedId), feedTitle(doc))
@@ -513,7 +529,9 @@ object LocalRssFetcher {
 
     /** Articles d'un flux, sans le titre : décode et analyse le document une fois. */
     fun parse(xml: String, feedId: String): List<ArticleEntity> =
-        try { parse(Jsoup.parse(xml, "", Parser.xmlParser()), feedId) } catch (_: Exception) { emptyList() }
+        try {
+            parse(Jsoup.parse(xml, feedBaseUrl(feedId), Parser.xmlParser()), feedId)
+        } catch (_: Exception) { emptyList() }
 
     /**
      * Titre de la racine (`<feed>` en Atom, `<channel>` en RSS) — pas celui d'une entrée : c'est
@@ -532,6 +550,7 @@ object LocalRssFetcher {
     } catch (_: Exception) { null }
 
     private fun parse(doc: org.jsoup.nodes.Document, feedId: String): List<ArticleEntity> {
+        val baseUrl = doc.baseUri().ifBlank { feedBaseUrl(feedId) }
         return try {
             val items = doc.allElements.filter {
                 it.tagName().equals("item", ignoreCase = true) || it.tagName().equals("entry", ignoreCase = true)
@@ -551,7 +570,8 @@ object LocalRssFetcher {
                         "link" -> {
                             val rel = c.attr("rel").trim().lowercase()
                             val href = c.attr("href").trim()
-                            val candidate = href.ifBlank { c.text().trim() }
+                            val raw = href.ifBlank { c.text().trim() }
+                            val candidate = resolveFeedUrl(baseUrl, raw)
                             // Atom donne plusieurs `<link>` par entrée (self, enclosure,
                             // alternate) : la page de l'article est l'`alternate` (ou le lien
                             // sans `rel`). Le dernier du document gagnait et pointait ailleurs.
@@ -578,7 +598,7 @@ object LocalRssFetcher {
                         // gré de l'ordre du fichier.
                         "enclosure" ->
                             if (img == null && c.attr("type").startsWith("image") && c.hasAttr("url"))
-                                img = c.attr("url")
+                                img = resolveFeedUrl(baseUrl, c.attr("url"))
                     }
                 }
                 // Médias de l'entrée, où qu'ils soient : YouTube les niche dans `media:group`,
@@ -587,12 +607,13 @@ object LocalRssFetcher {
                 el.getAllElements().forEach { c ->
                     when (c.tagName().lowercase()) {
                         "media:thumbnail" ->
-                            if (img == null) c.attr("url").trim().takeIf { it.isNotBlank() }?.let { img = it }
+                            if (img == null) resolveFeedUrl(baseUrl, c.attr("url")).takeIf { it.isNotBlank() }?.let { img = it }
                         "media:content" -> if (img == null) {
-                            val u = c.attr("url").trim()
+                            val raw = c.attr("url").trim()
+                            val u = resolveFeedUrl(baseUrl, raw)
                             // `media:content` porte aussi la vidéo elle-même (YouTube y met un
                             // lecteur Flash) : seule une vraie image est retenue.
-                            if (u.isNotBlank() && looksLikeImage(c.attr("type"), u)) img = u
+                            if (raw.isNotBlank() && looksLikeImage(c.attr("type"), raw)) img = u
                         }
                         // Texte nu (YouTube) : `wholeText` garde les retours à la ligne, que
                         // `text()` écrasait en un seul paragraphe.
@@ -601,16 +622,18 @@ object LocalRssFetcher {
                         }
                     }
                 }
-                // Une entrée sans date reste **sans date** : la dater de maintenant à chaque
-                // synchronisation la faisait passer pour une nouveauté à chaque passe.
+                // Une entrée sans date garde `published = 0` ici : le dépôt lui donne la date de
+                // la première synchronisation, conservée ensuite (voir `storeArticles`), sinon
+                // elle passerait pour une nouveauté à chaque passe.
                 if (title.isBlank() && link.isBlank()) return@mapNotNull null
                 // Corps : le contenu complet quand il existe, sinon l'extrait du flux.
                 val body = full.ifBlank {
                     if (desc.isNotBlank()) desc else mediaDesc?.let(::mediaDescriptionHtml).orEmpty()
                 }
-                val image = img
-                    ?: IMG_SRC.find(body)?.groupValues?.getOrNull(1)
-                    ?: IMG_SRC.find(el.html())?.groupValues?.getOrNull(1)
+                val pageBase = link.ifBlank { baseUrl }
+                val image = img?.let { resolveFeedUrl(baseUrl, it) }
+                    ?: IMG_SRC.find(body)?.groupValues?.getOrNull(1)?.let { resolveFeedUrl(pageBase, it) }
+                    ?: IMG_SRC.find(el.html())?.groupValues?.getOrNull(1)?.let { resolveFeedUrl(pageBase, it) }
                 // Les titres RSS arrivent avec des entités HTML (« &nbsp; », « &amp; », …).
                 // Une entrée sans titre garde un titre **vide** : le libellé « sans titre » est
                 // une chaîne d'interface, résolue à l'affichage (`ArticleRow`), jamais en base —

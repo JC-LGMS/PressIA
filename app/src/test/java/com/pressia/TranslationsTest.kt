@@ -65,7 +65,7 @@ class TranslationsTest {
         "en" to setOf(
             "ui_menu", "ui_pressia", "ui_pause", "ui_app_id", "ui_app_key",
             "ui_al_ssid", "ui_tags", "ui_inoreader_app_id", "ui_inoreader_app_key",
-            "ui_instapaper", "nav_stats", "settings_favicons", "opt_view_magazine",
+            "ui_instapaper", "nav_stats", "opt_view_magazine",
             "feed_info_site", "opt_readability", "nav_journal", "about_version",
             "service_local", "image_clip_label", "changelog_version",
             "duration_hours", "duration_minutes", "duration_seconds"
@@ -73,7 +73,7 @@ class TranslationsTest {
         "es" to setOf(
             "ui_pressia", "ui_app_id", "ui_app_key", "ui_al_ssid",
             "ui_inoreader_app_id", "ui_inoreader_app_key", "ui_instapaper",
-            "settings_favicons", "opt_readability", "service_local", "service_rss_local",
+            "opt_readability", "service_local", "service_rss_local",
             "duration_hours", "duration_minutes", "duration_seconds"
         ),
         "it" to setOf(
@@ -84,12 +84,12 @@ class TranslationsTest {
         "pt" to setOf(
             "ui_menu", "ui_pressia", "ui_app_id", "ui_app_key", "ui_al_ssid",
             "ui_inoreader_app_id", "ui_inoreader_app_key", "ui_instapaper",
-            "settings_favicons", "feed_info_site", "opt_readability", "service_local",
+            "feed_info_site", "opt_readability", "service_local",
             "service_rss_local", "duration_hours", "duration_minutes", "duration_seconds"
         ),
         "de" to setOf(
             "ui_pressia", "ui_al_ssid", "ui_tags", "ui_instapaper",
-            "settings_favicons", "opt_view_list", "opt_readability", "nav_journal",
+            "opt_view_list", "opt_readability", "nav_journal",
             "about_version", "changelog_version"
         )
     )

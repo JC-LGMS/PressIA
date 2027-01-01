@@ -68,19 +68,53 @@ internal object TokenVault {
         }
     }
 
-    /** Déchiffre une valeur ; rend la valeur telle quelle si elle est encore en clair (ancienne
-     *  installation), et `null` si le chiffrement échoue (clé perdue : sauvegarde restaurée sur un
-     *  autre appareil) — l'appelant repart alors sans compte. */
-    fun reveal(stored: String?): String? {
-        if (stored.isNullOrEmpty() || !stored.startsWith(PREFIX)) return stored
-        return runCatching {
+    /** Résultat d'une lecture scellée : permet de distinguer une absence d'un échec. */
+    sealed interface Reveal {
+        data class Ok(val value: String?) : Reveal
+        /** [permanent] : clé perdue ou valeur abîmée ; sinon panne passagère du Keystore. */
+        data class Unreadable(val permanent: Boolean) : Reveal
+    }
+
+    /**
+     * Déchiffre une valeur en distinguant l'absence d'une valeur illisible. Un blob `v1:`
+     * illisible de façon permanente (clé perdue, sauvegarde d'un autre appareil, valeur abîmée)
+     * rend [Reveal.Unreadable.permanent] vrai ; une panne du Keystore reste réversible.
+     */
+    fun revealResult(stored: String?): Reveal {
+        if (stored.isNullOrEmpty() || !stored.startsWith(PREFIX)) return Reveal.Ok(stored)
+        return try {
             val bytes = Base64.getDecoder().decode(stored.removePrefix(PREFIX))
+            if (bytes.size < IV_BYTES + TAG_BITS / 8) return Reveal.Unreadable(permanent = true)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
                 Cipher.DECRYPT_MODE, key(),
                 GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES)
             )
-            String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8)
-        }.getOrNull()
+            Reveal.Ok(String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8))
+        } catch (e: Exception) {
+            android.util.Log.w("PressIA", "TokenVault : déchiffrement impossible", e)
+            Reveal.Unreadable(isPermanentFailure(e))
+        }
     }
+
+    private fun isPermanentFailure(e: Exception): Boolean {
+        if (e is javax.crypto.AEADBadTagException ||
+            e is javax.crypto.BadPaddingException ||
+            e is IllegalArgumentException ||
+            e is android.security.keystore.KeyPermanentlyInvalidatedException
+        ) return true
+        // Android 13+ : une erreur du Keystore sait dire si elle est passagère (classe absente avant).
+        if (e.javaClass.name == "android.security.KeyStoreException") {
+            val transient = runCatching {
+                e.javaClass.getMethod("isTransientFailure").invoke(e) as? Boolean
+            }.getOrNull()
+            return transient == false
+        }
+        return false
+    }
+
+    /** Déchiffre une valeur ; rend la valeur telle quelle si elle est encore en clair (ancienne
+     *  installation), et `null` si le chiffrement échoue (clé perdue : sauvegarde restaurée sur un
+     *  autre appareil) — l'appelant repart alors sans compte. */
+    fun reveal(stored: String?): String? = (revealResult(stored) as? Reveal.Ok)?.value
 }

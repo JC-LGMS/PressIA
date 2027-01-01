@@ -297,14 +297,6 @@ class PressRepository(
         val survivor = remaining.firstOrNull {
             it.service == providerBase(accountId) && it.id != accountId
         }
-        // Un flux réaffecté à un jumeau du même service garde ses actions en file : les
-        // identifiants d'articles sont les mêmes et le jumeau les acceptera (suivi confirmé par
-        // la liste `followers`). Pour un autre service, les identifiants diffèrent : on purge.
-        val queueKeep = if (survivor != null) {
-            dao.subscriptions()
-                .filter { it.provider == accountId && parseFeedFollowers(it.followers).contains(survivor.id) }
-                .map { it.id }.toSet()
-        } else emptySet()
         if (survivor != null) {
             dao.reassignSubscriptions(accountId, survivor.id)
         } else {
@@ -386,9 +378,19 @@ class PressRepository(
         // statistiques, qui ne doivent pas repartir de zéro parce qu'un compte est supprimé
         // (au plus leurs lectures s'affichent sous « Flux supprimé »). Seule la file montante
         // du compte part avec lui — y compris les lignes « par compte » du marquage global,
-        // qui portent son identifiant dans `feedId`.
-        ((feedsBefore.filterNot { it in queueKeep }) + accountId).distinct()
-            .chunked(500).forEach { dao.deleteQueueOfFeeds(it) }
+        // qui portent son identifiant dans `feedId`. Les actions des autres comptes sur un
+        // flux conservé (même service ou autre service) restent en file.
+        val currentSubs = dao.subscriptions().associateBy { it.id }
+        val removedFeeds = feedsBefore.filter { it !in currentSubs }
+        dao.deleteQueueOfAccount(accountId)
+        (removedFeeds + accountId).distinct().chunked(500).forEach { dao.deleteQueueOfFeeds(it) }
+        // Lignes héritées sans `accountId` d'un flux passé à un autre service : leurs
+        // identifiants d'articles appartiennent à l'ancien service et ne seraient pas acceptés.
+        feedsBefore.filter { it in currentSubs }.forEach { fid ->
+            if (providerBase(currentSubs[fid]?.provider) != providerBase(accountId)) {
+                dao.deleteQueuedAccountActionsOfFeed(fid, listOf(""))
+            }
+        }
 
         // Deux comptes du même service : le marquage est rangé par service, si bien que
         // `clearLaterOrphans` ci-dessus a pu retirer du survivant une marque d'article non
@@ -633,7 +635,10 @@ class PressRepository(
         // les notifications ; une règle peut avoir l'un, l'autre, ou les deux.
         val system = ArrayList<RuleNotice>()
         active.forEach { rule ->
-            val ids = searchAllIds(rule.query, rule.feedId, rule.categoryId, rule.withBody)
+            val needsIds = rule.markRead || rule.star || rule.highlight
+            val ids = if (needsIds) {
+                searchAllIds(rule.query, rule.feedId, rule.categoryId, rule.withBody)
+            } else emptyList()
             if (rule.markRead && ids.isNotEmpty()) {
                 val todo = ids.chunked(500).flatMap { dao.unreadIdsOf(it) }
                 if (todo.isNotEmpty()) markArticlesRead(todo)
@@ -659,12 +664,14 @@ class PressRepository(
                 }
             }
         }
-        if (active.isNotEmpty()) {
-            val done = active.mapTo(HashSet()) { it.id }
+        // Seules les règles qui notifient utilisent `lastRunAt` : avancer le repère des autres
+        // réécrivait DataStore (et la copie automatique) à chaque synchronisation pour rien.
+        val dated = active.filter { it.notify || it.systemNotify }.mapTo(HashSet()) { it.id }
+        if (dated.isNotEmpty()) {
             rulesMutex.withLock {
                 prefs.set(
                     Prefs.RULES,
-                    encodeRules(storedRules().map { if (it.id in done) it.copy(lastRunAt = now) else it })
+                    encodeRules(storedRules().map { if (it.id in dated) it.copy(lastRunAt = now) else it })
                 )
             }
         }
@@ -2742,8 +2749,10 @@ class PressRepository(
         // mergeIncomingArticle). Un appelant qui écrit en boucle (paginations) la lit une fois
         // et la passe ; sinon une requête par écriture.
         val pending = pendingReads ?: dao.pendingReadIds().toSet()
+        val syncAt = System.currentTimeMillis()
         val merged = capped.map { a ->
-            mergeIncomingArticle(a, prev[a.id], keepRead, keepReadBeforeMs, pending)
+            val p = prev[a.id]
+            mergeIncomingArticle(withSyncDate(a, p, syncAt), p, keepRead, keepReadBeforeMs, pending)
         }
         // `distinct` : une page qui répète un identifiant (recouvrement de pagination, collision)
         // le comptait deux fois comme nouveau dans le message final.
@@ -3919,6 +3928,14 @@ fun pendingImageWork(
     thumbs: Set<String>
 ): List<Pair<String, Boolean>> =
     (perArticle.flatMap { it.second } + lostThumbs).distinct().map { it to (it in thumbs) }
+
+/**
+ * Une entrée sans date reçoit la date de la première synchronisation qui l'enregistre ; les
+ * synchronisations suivantes conservent cette date au lieu de la remettre à maintenant.
+ */
+internal fun withSyncDate(incoming: ArticleEntity, prev: ArticleFlags?, syncAt: Long): ArticleEntity =
+    if (incoming.published > 0L) incoming
+    else incoming.copy(published = prev?.published?.takeIf { it > 0L } ?: syncAt)
 
 /**
  * Reporte sur un article resynchronisé les drapeaux que seul l'appareil connaît : étoile

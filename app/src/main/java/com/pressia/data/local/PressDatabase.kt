@@ -356,7 +356,7 @@ interface PressDao {
      * retéléchargé à chaque fois).
      */
     @SuppressWarnings(androidx.room.RoomWarnings.CURSOR_MISMATCH)
-    @Query("SELECT id, starred, laterSaved, laterProvider, imageCached, unread, readAt, imageUrl, feedTitle, fullFetched, highlighted, sourceAccount FROM articles WHERE id IN (:ids)")
+    @Query("SELECT id, starred, laterSaved, laterProvider, imageCached, unread, readAt, imageUrl, feedTitle, fullFetched, highlighted, sourceAccount, published FROM articles WHERE id IN (:ids)")
     suspend fun flagsOf(ids: List<String>): List<ArticleFlags>
     /**
      * Corps HTML des seuls articles déjà extraits (Readability), relu à part : `flagsOf` ne
@@ -744,6 +744,9 @@ interface PressDao {
      * liste vide (`IN ()` invalide) — l'appelant garde le cas courant. */
     @Query("DELETE FROM sync_queue WHERE feedId IN (:feedIds)")
     suspend fun deleteQueueOfFeeds(feedIds: List<String>): Int
+    /** Actions explicitement routées vers un compte supprimé (sans toucher celles des autres). */
+    @Query("DELETE FROM sync_queue WHERE accountId = :accountId")
+    suspend fun deleteQueueOfAccount(accountId: String): Int
     /** Actions en file d'un compte retiré d'un flux : lignes de flux ou actions sur ses articles. */
     @Query("DELETE FROM sync_queue WHERE COALESCE(accountId, '') IN (:accountIds) AND (feedId = :feedId OR articleId IN (SELECT id FROM articles WHERE feedId = :feedId))")
     suspend fun deleteQueuedAccountActionsOfFeed(feedId: String, accountIds: List<String>): Int
@@ -958,7 +961,9 @@ data class ArticleFlags(
     val content: String? = null,
     /** Surbrillance des règles, conservée à travers la resynchronisation (recalculée ensuite). */
     val highlighted: Boolean = false,
-    val sourceAccount: String = ""
+    val sourceAccount: String = "",
+    /** Date de publication, ou de première synchronisation pour une entrée sans date. */
+    val published: Long = 0L
 )
 
 /**

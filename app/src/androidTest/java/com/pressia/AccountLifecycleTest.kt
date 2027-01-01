@@ -164,6 +164,56 @@ class AccountLifecycleTest : AppTest() {
         }
     }
 
+    /**
+     * Supprimer le propriétaire Feedly d'un flux partagé ne doit pas effacer l'action en file
+     * du compte Inoreader qui récupère le flux, seulement celles du compte supprimé.
+     */
+    @Test
+    fun suppression_du_proprietaire_garde_la_file_du_compte_qui_recupere_le_flux() = runBlocking {
+        withTimeout(180_000) {
+            val prefs = Prefs(ctx)
+            prepare(prefs)
+            val db = buildDatabase(ctx)
+            try {
+                val dao = db.dao()
+                dao.enqueueAll(
+                    listOf(
+                        SyncActionEntity(
+                            articleId = "a1", feedId = feedId, kind = "read",
+                            accountId = otherAccount.id
+                        ),
+                        SyncActionEntity(
+                            articleId = "a2", feedId = feedId, kind = "read",
+                            accountId = feedAccount.id
+                        ),
+                        SyncActionEntity(
+                            articleId = "", feedId = feedAccount.id, kind = "markAllRead"
+                        )
+                    )
+                )
+                val repo = PressRepository(
+                    ctx, db, prefs,
+                    feedly = FakeFeedly(),
+                    inoreader = FakeInoreader(followed = true)
+                )
+                repo.withSyncLock { repo.deleteAccount(feedAccount.id) }
+
+                assertEquals(
+                    "le flux est confié au compte Inoreader",
+                    otherAccount.id, dao.subscription(feedId)?.provider
+                )
+                val pending = dao.pendingSyncExcept(emptyList(), 1)
+                assertEquals(
+                    "seule l'action du compte survivant reste en file",
+                    listOf(otherAccount.id), pending.map { it.accountId }
+                )
+                assertEquals("a1", pending.single().articleId)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
     /** Ancienne base : un propriétaire écrit « feedly » / « inoreader » suit le compte migré. */
     @Test
     fun normalisation_des_anciens_proprietaires_rattache_flux_et_dossiers() = runBlocking {

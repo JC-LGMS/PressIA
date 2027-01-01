@@ -876,8 +876,35 @@ fun lastUnreadLazyIndex(items: List<StreamItem>): Int {
     return p + gaps.coerceAtLeast(0)
 }
 
-/** Ce qu'une lecture de liste rend au défilement : ligne mesurée et articles non lus passés. */
-internal data class ScrollScan(val linePx: Int, val ids: List<String>)
+/**
+ * Ce qu'une lecture de liste rend au défilement : ligne mesurée, articles non lus passés et
+ * repères de la liste (`source` = le jeu d'articles, clé/décalage du premier élément visible)
+ * pour ne réagir qu'à un vrai défilement, pas à une mutation de la liste.
+ */
+internal data class ScrollScan(
+    val linePx: Int,
+    val ids: List<String>,
+    val source: List<ArticleEntity>? = null,
+    val anchorKey: Any? = null,
+    val anchorOffset: Int = 0
+)
+
+/**
+ * Identifiants à marquer après un défilement : les articles devenus non lus au-dessus de la
+ * ligne alors que l'ancre a bougé. Si la liste a changé entre-temps (marquage lu, synchro), il
+ * faut en plus que l'article ait déjà été non lu dans la version précédente : une insertion, un
+ * article remis non lu ou une ligne retirée ne marquent donc rien.
+ */
+internal fun freshScrollReadIds(
+    prev: Set<String>,
+    current: Set<String>,
+    listChanged: Boolean,
+    anchorMoved: Boolean,
+    prevUnread: Set<String> = emptySet()
+): List<String> {
+    if (!anchorMoved) return emptyList()
+    return current.filter { it !in prev && (!listChanged || it in prevUnread) }
+}
 
 /**
  * Identifiants non lus passés strictement au-dessus de [linePx] : tous ceux placés avant le
@@ -1251,6 +1278,9 @@ private fun AutoReadOnScroll(
         if (!enabled) return@LaunchedEffect
         var initialized = false
         var prev = emptySet<String>()
+        var prevSource: List<ArticleEntity>? = null
+        var prevAnchorKey: Any? = null
+        var prevAnchorOffset = 0
         val pending = LinkedHashSet<String>()
         var flush: Job? = null
         try {
@@ -1264,9 +1294,17 @@ private fun AutoReadOnScroll(
                     if (!initialized) {
                         initialized = true
                         prev = current
+                        prevSource = res.source
+                        prevAnchorKey = res.anchorKey
+                        prevAnchorOffset = res.anchorOffset
                         return@collect
                     }
-                    val fresh = current.filter { it !in prev }
+                    val listChanged = res.source !== prevSource
+                    val anchorMoved = res.anchorKey != prevAnchorKey || res.anchorOffset != prevAnchorOffset
+                    val prevUnread = if (listChanged && anchorMoved) {
+                        prevSource?.filter { it.unread }?.mapTo(HashSet()) { it.id }.orEmpty()
+                    } else emptySet()
+                    val fresh = freshScrollReadIds(prev, current, listChanged, anchorMoved, prevUnread)
                     if (fresh.isNotEmpty()) {
                         pending += fresh
                         if (flush == null || !flush!!.isActive) {
@@ -1279,6 +1317,9 @@ private fun AutoReadOnScroll(
                         }
                     }
                     prev = current
+                    prevSource = res.source
+                    prevAnchorKey = res.anchorKey
+                    prevAnchorOffset = res.anchorOffset
                 }
             }
         } finally {
@@ -1400,7 +1441,13 @@ fun ArticleList(
                     }
                     if (vis.isEmpty()) null else {
                         val line = if (linePx > 0) linePx else vis.minBy { it.first }.third
-                        ScrollScan(line, pastLineIds(articles, vis.map { it.first to it.second }, line))
+                        val anchor = gridState.layoutInfo.visibleItemsInfo.minByOrNull { it.index }
+                        ScrollScan(
+                            line, pastLineIds(articles, vis.map { it.first to it.second }, line),
+                            source = articles,
+                            anchorKey = anchor?.key,
+                            anchorOffset = anchor?.offset?.y ?: 0
+                        )
                     }
                 },
                 onMark = { vm.markScrolledRead(it) }
@@ -1520,7 +1567,13 @@ fun ArticleList(
                     }
                     if (vis.isEmpty()) null else {
                         val line = if (linePx > 0) linePx else vis.minBy { it.first }.third
-                        ScrollScan(line, pastLineIds(articles, vis.map { it.first to it.second }, line))
+                        val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                        ScrollScan(
+                            line, pastLineIds(articles, vis.map { it.first to it.second }, line),
+                            source = articles,
+                            anchorKey = anchor?.key,
+                            anchorOffset = anchor?.offset ?: 0
+                        )
                     }
                 },
                 onMark = { vm.markScrolledRead(it) }

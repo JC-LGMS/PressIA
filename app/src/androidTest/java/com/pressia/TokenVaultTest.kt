@@ -40,5 +40,7 @@ class TokenVaultTest {
         // Registre restauré depuis un autre appareil : la clé n'existe pas ici, on repart sans
         // compte plutôt que de planter.
         assertNull(TokenVault.reveal("v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))
+        val bad = TokenVault.revealResult("v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        assertTrue(bad is TokenVault.Reveal.Unreadable && bad.permanent)
     }
 }

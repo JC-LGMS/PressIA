@@ -230,7 +230,6 @@
     <string name="settings_lists">Artikellisten</string>
     <string name="settings_fonts">Schriftgrößen</string>
     <string name="settings_offline">Offline &amp; Synchronisierung</string>
-    <string name="settings_favicons">Favicons</string>
     <string name="settings_general">Allgemein</string>
     <string name="settings_speech">Vorlesen</string>
     <string name="settings_storage">Speicher &amp; Favicons</string>
@@ -637,7 +636,6 @@
     <string name="rules_highlight">Hervorheben</string>
     <string name="rules_active">Regel aktiv</string>
     <string name="deleted_feed">Gelöschter Feed</string>
-    <string name="settings_language_section">Sprache</string>
     <string name="settings_language_system">System</string>
     <string name="sync_favicons_progress">Favicons werden abgerufen.</string>
     <string name="home_empty">Füge einen RSS-Feed hinzu oder verbinde Feedly über Konten.</string>
@@ -778,8 +776,6 @@
     <string name="desc_back_to_list">zurück zur Liste</string>
     <string name="desc_unstar">Aus Favoriten entfernen</string>
     <string name="desc_star">Zu Favoriten hinzufügen</string>
-    <string name="action_copy">Kopieren</string>
-    <string name="action_select_all">Alles auswählen</string>
     <string name="search_in_app">In der App suchen</string>
     <string name="article_image_desc">Artikelbild</string>
     <string name="image_clip_label">Bild</string>

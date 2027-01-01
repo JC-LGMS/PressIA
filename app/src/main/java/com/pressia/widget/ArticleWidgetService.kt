@@ -34,13 +34,13 @@ private class ArticleWidgetFactory(private val context: Context, private val wid
 
     override fun onDataSetChanged() {
         val repo = Locator.repo(context)
-        config = runBlocking {
-            runCatching { repo.widgetConfigs().firstOrNull { it.id == widgetId } }
+        runBlocking {
+            val cfg = runCatching { repo.widgetConfigs().firstOrNull { it.id == widgetId } }
                 .getOrNull() ?: WidgetConfig(widgetId)
-        }.normalized()
-        articles = runBlocking {
-            runCatching { repo.widgetArticles(config, limit = widgetMaxArticles(config.maxArticles)) }
-                .getOrDefault(emptyList())
+            config = cfg.normalized()
+            articles = runCatching {
+                repo.widgetArticles(config, limit = widgetMaxArticles(config.maxArticles))
+            }.getOrDefault(emptyList())
         }
     }
 

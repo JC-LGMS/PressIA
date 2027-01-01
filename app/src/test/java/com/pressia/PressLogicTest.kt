@@ -3279,8 +3279,8 @@ class PressLogicTest {
         val arts = LocalRssFetcher.parse(xml, "f")
         assertEquals(1, arts.size)
         assertEquals("https://ex.com/article", arts[0].url)
-        // Une entree sans date reste sans date (0) : la dater de maintenant la ferait
-        // passer pour une nouveaute a chaque synchronisation.
+        // Le parsing laisse une entree sans date a 0 ; le depot lui donne ensuite la date de sa
+        // premiere synchronisation, conservee aux passes suivantes (voir withSyncDate).
         assertEquals(0L, arts[0].published)
     }
 
@@ -3459,12 +3459,72 @@ class PressLogicTest {
     @Test fun `un HTML d'article trop imbrique ne fait pas deborder la pile`() {
         // Un flux hostile peut livrer 20 000 <span> imbriques dans un paragraphe, sous le plafond
         // de 300 000 caractères. Avant MAX_NEST, `walk`/`inlineText` récursaient jusqu'au
-        // StackOverflowError — une Error que le catch de `articleBlocks` n'attrape pas : l'app se
+        // StackOverflowError - une Error que le catch de `articleBlocks` n'attrape pas : l'app se
         // fermait à l'ouverture de l'article.
         val depth = 20_000
         val html = "<p>" + "<span>".repeat(depth) + "texte final" + "</span>".repeat(depth) + "</p>"
         val blocks = com.pressia.ui.articleBlocks(html, "https://ex.com")
         assertTrue(blocks.isNotEmpty())
         assertTrue(blocks.joinToString(" ") { it.toString() }.contains("texte final"))
+    }
+
+    @Test fun `marquage au defilement ignore les mutations de liste et exige un mouvement`() {
+        // Rien de neuf au-dessus de la ligne : aucun marquage.
+        assertEquals(
+            emptyList<String>(),
+            com.pressia.ui.freshScrollReadIds(setOf("a"), setOf("a"), listChanged = false, anchorMoved = true)
+        )
+        // Un nouvel identifiant au-dessus de la ligne ne compte que si la liste n'a pas changé et
+        // que l'ancre a bougé : une insertion, un article remis non lu ou un retrait ne marquent rien.
+        assertEquals(
+            listOf("b"),
+            com.pressia.ui.freshScrollReadIds(setOf("a"), setOf("a", "b"), listChanged = false, anchorMoved = true)
+        )
+        assertEquals(
+            emptyList<String>(),
+            com.pressia.ui.freshScrollReadIds(setOf("a"), setOf("a", "b"), listChanged = true, anchorMoved = true)
+        )
+        // Après un marquage lu ou une synchro pendant le défilement, b reste marquable s'il était
+        // déjà non lu dans la liste précédente.
+        assertEquals(
+            listOf("b"),
+            com.pressia.ui.freshScrollReadIds(
+                setOf("a"), setOf("a", "b"), listChanged = true, anchorMoved = true, prevUnread = setOf("a", "b")
+            )
+        )
+        assertEquals(
+            emptyList<String>(),
+            com.pressia.ui.freshScrollReadIds(setOf("a"), setOf("a", "b"), listChanged = false, anchorMoved = false)
+        )
+    }
+
+    @Test fun `article sans date recoit la date de synchronisation puis la conserve`() {
+        val at = 1_700_000_000_000L
+        val incoming = com.pressia.data.local.ArticleEntity(id = "a", feedId = "f", title = "T", published = 0L)
+        val first = com.pressia.data.withSyncDate(incoming, null, at)
+        assertEquals(at, first.published)
+        val prev = com.pressia.data.local.ArticleFlags(
+            id = "a", starred = false, laterSaved = false, imageCached = false, published = at
+        )
+        val next = com.pressia.data.withSyncDate(incoming, prev, at + 60_000L)
+        assertEquals("la date de première synchro ne bouge plus", at, next.published)
+        val dated = incoming.copy(published = at - 5_000L)
+        assertEquals(at - 5_000L, com.pressia.data.withSyncDate(dated, prev, at).published)
+    }
+
+    @Test fun `followers d un flux importe remappes vers les comptes de l appareil`() {
+        val file = listOf(
+            com.pressia.data.local.SubscriptionEntity(
+                id = "feed/https://ex.fr/rss", title = "T", provider = "feedly#vieux",
+                followers = "feedly#vieux\ninoreader#b"
+            )
+        )
+        val kept = com.pressia.data.importedSubscriptions(
+            file,
+            knownAccounts = setOf("feedly#nouveau", "inoreader#b"),
+            remap = mapOf("feedly#vieux" to "feedly#nouveau")
+        )
+        assertEquals("feedly#nouveau\ninoreader#b", kept.single().followers)
+        assertEquals("feedly#nouveau", kept.single().provider)
     }
 }

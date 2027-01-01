@@ -38,18 +38,64 @@ class AccountService(
 
     // ----- Registre -----
 
+    private data class RegistryRead(val accounts: List<CloudAccount>, val unreadable: Boolean)
+
+    /**
+     * Lit le registre sans confondre un échec de déchiffrement avec un registre vide. Un échec
+     * passager du Keystore marque [RegistryRead.unreadable] ; les écritures automatiques
+     * s'arrêtent alors au lieu d'écraser des comptes encore récupérables. Un blob définitivement
+     * indéchiffrable (sauvegarde d'un autre appareil) laisse au contraire repartir l'application.
+     */
+    private fun readRegistry(data: androidx.datastore.preferences.core.Preferences): RegistryRead {
+        val rawAccounts = data[Prefs.ACCOUNTS]
+        if (!rawAccounts.isNullOrBlank()) {
+            when (val revealed = TokenVault.revealResult(rawAccounts)) {
+                is TokenVault.Reveal.Ok -> {
+                    val stored = AccountStore.parse(revealed.value)
+                    if (stored.isNotEmpty()) return RegistryRead(stored, unreadable = false)
+                }
+                is TokenVault.Reveal.Unreadable ->
+                    return RegistryRead(emptyList(), unreadable = !revealed.permanent)
+            }
+        }
+        val provider = data[Prefs.PROVIDER] ?: LOCAL_PROVIDER
+        if (provider == LOCAL_PROVIDER) return RegistryRead(emptyList(), unreadable = false)
+        val rawToken = data[Prefs.TOKEN]
+        if (rawToken.isNullOrBlank()) return RegistryRead(emptyList(), unreadable = false)
+        return when (val revealed = TokenVault.revealResult(rawToken)) {
+            is TokenVault.Reveal.Ok -> {
+                val token = revealed.value?.takeIf { it.isNotBlank() }
+                    ?: return RegistryRead(emptyList(), unreadable = false)
+                RegistryRead(
+                    listOf(CloudAccount(accountIdOf(provider, token), provider, token)),
+                    unreadable = false
+                )
+            }
+            is TokenVault.Reveal.Unreadable ->
+                RegistryRead(emptyList(), unreadable = !revealed.permanent)
+        }
+    }
+
     /**
      * Tous les comptes externes connectés. L'ancien couple [Prefs.PROVIDER] / [Prefs.TOKEN] est
      * repris tel quel au premier lancement : un utilisateur déjà connecté ne perd donc rien.
      */
     suspend fun all(): List<CloudAccount> {
-        val stored = AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
-        if (stored.isNotEmpty()) return stored
-        val data = prefs.data.first()
-        val provider = data[Prefs.PROVIDER] ?: LOCAL_PROVIDER
-        val token = TokenVault.reveal(data[Prefs.TOKEN])?.takeIf { it.isNotBlank() }
-        if (provider == LOCAL_PROVIDER || token == null) return emptyList()
-        return listOf(CloudAccount(accountIdOf(provider, token), provider, token))
+        val registry = readRegistry(prefs.data.first())
+        if (registry.unreadable) {
+            android.util.Log.e("PressIA", "registre des comptes illisible : lecture différée")
+        }
+        return registry.accounts
+    }
+
+    /** Lecture réservée aux écritures : refuse d'écraser un registre momentanément illisible. */
+    private suspend fun writableAccounts(): List<CloudAccount> {
+        val registry = readRegistry(prefs.data.first())
+        if (registry.unreadable) {
+            android.util.Log.e("PressIA", "registre des comptes illisible : écriture refusée")
+            throw IllegalStateException("account_registry_unreadable")
+        }
+        return registry.accounts
     }
 
     /**
@@ -83,10 +129,10 @@ class AccountService(
         val p = providerFor(svc)
         val userId = runCatching { p.userId(token) }.getOrDefault("")
         // Comptes préexistants sans identifiant distant (versions antérieures) : une seule
-        // résolution chacun, persistée — sinon chaque reconnexion recréerait un doublon.
+        // résolution chacun, persistée - sinon chaque reconnexion recréerait un doublon.
         // Les appels réseau se font **hors** d'`accountMutex` : il ne doit pas retenir le
         // registre pendant un délai réseau.
-        val resolved = all()
+        val resolved = writableAccounts()
             .filter { it.service == svc && it.userId.isBlank() }
             .mapNotNull { acc ->
                 runCatching { p.userId(acc.token) }.getOrNull()
@@ -94,7 +140,7 @@ class AccountService(
             }
             .toMap()
         val account = accountMutex.withLock {
-            var accounts = all().map { acc ->
+            var accounts = writableAccounts().map { acc ->
                 resolved[acc.id]?.let { acc.copy(userId = it) } ?: acc
             }
             accounts = AccountStore.refreshToken(accounts, service, token, name, userId, refreshToken)
@@ -118,7 +164,7 @@ class AccountService(
      */
     suspend fun remove(accountId: String): List<CloudAccount> {
         val remaining = accountMutex.withLock {
-            val accounts = all().filterNot { it.id == accountId }
+            val accounts = writableAccounts().filterNot { it.id == accountId }
             // Tout sceller avant la moindre écriture : un échec du Keystore ne doit pas laisser
             // le registre et son miroir désaccordés.
             val sealedAccounts = TokenVault.seal(AccountStore.encode(accounts))
@@ -138,7 +184,7 @@ class AccountService(
 
     /** Vérifie que le registre restant peut être scellé avant une opération destructive. */
     suspend fun verifyRemovable(accountId: String) {
-        val accounts = all().filterNot { it.id == accountId }
+        val accounts = writableAccounts().filterNot { it.id == accountId }
         TokenVault.seal(AccountStore.encode(accounts))
         accounts.firstOrNull()?.let { TokenVault.seal(it.token) }
     }
@@ -149,7 +195,7 @@ class AccountService(
      * multi-compte).
      */
     private suspend fun mirrorLegacy(accounts: List<CloudAccount>? = null) {
-        val list = accounts ?: AccountStore.parse(TokenVault.reveal(prefs.data.first()[Prefs.ACCOUNTS]))
+        val list = accounts ?: readRegistry(prefs.data.first()).accounts
         val first = list.firstOrNull()
         val provider = first?.provider ?: LOCAL_PROVIDER
         // Sceller avant d'écrire : le provider n'est plus modifié si le Keystore échoue.

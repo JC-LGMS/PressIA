@@ -70,6 +70,17 @@ data class ChangelogEntry(val version: String, val items: List<ChangelogItem>)
  */
 fun changelog(): List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        "1.78",
+        listOf(
+            ChangelogItem(
+                "2027-01-01",
+                "Correctifs d'audit : défilement, recherche, sauvegarde et dates",
+                "Corrections d'audit : le marquage au défilement ne marque plus sans défilement un article arrivé ou remis non lu ; le filtre « non-lus » de la recherche et des widgets de règle réaffiche favoris et « Read later » ; la sauvegarde restaure les `followers` des flux partagés ; la copie automatique n'est plus réécrite par le seul `lastRunAt` des règles et les règles sans action de masse n'énumèrent plus toute la base ; un registre de comptes momentanément illisible n'est plus écrasé ; supprimer le propriétaire d'un flux partagé garde la file du compte qui le reprend ; les liens et images relatifs d'un flux local sont résolus ; une entrée sans date reçoit la date de sa première synchronisation ; le widget antérieur à Android 12 ne lit plus sa configuration et ses articles en deux blocages ; quatre chaînes inutilisées sont retirées.",
+                time = "22:34"
+            )
+        )
+    ),
+    ChangelogEntry(
         "1.77",
         listOf(
             ChangelogItem(
